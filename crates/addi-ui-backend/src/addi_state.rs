@@ -50,6 +50,15 @@ impl AddiState {
         &self.ui_bridge
     }
 
+    /// Pull queued audio-thread updates into the live UI bridge.
+    ///
+    /// The GUI thread runs this after the audio thread sees host mono automation.
+    pub fn update_ui_bridge(&self) {
+        if let Some(bridge) = self.ui_bridge.lock().as_mut() {
+            bridge.update();
+        }
+    }
+
     /// Takes the published engine when the slot is free, leaving `None`.
     ///
     /// Returns `None` when the slot is empty or currently locked.

@@ -17,6 +17,10 @@ use std::sync::Arc;
 
 const DEFAULT_TEMPO: f64 = 120.0;
 
+pub enum Task {
+    SyncUi,
+}
+
 pub struct Additizer {
     addi_state: Arc<AddiState>,
     engine: Option<Box<SynthEngine<PluginLinks>>>,
@@ -53,10 +57,17 @@ impl Plugin for Additizer {
 
     type Editor = EguiEditor<PluginEditor>;
     type SysExMessage = ();
-    type BackgroundTask = ();
+    type BackgroundTask = Task;
 
     fn state(&self) -> Arc<dyn PluginState> {
         self.addi_state.clone()
+    }
+
+    fn task_executor(&mut self) -> TaskExecutor<Self> {
+        let addi_state = Arc::clone(&self.addi_state);
+        Box::new(move |task| match task {
+            Task::SyncUi => addi_state.update_ui_bridge(),
+        })
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
@@ -111,13 +122,19 @@ impl Plugin for Additizer {
         );
 
         let mut next_event = context.next_event();
+        let mut needs_sync_ui = false;
 
         for (block_start, mut block) in buffer.iter_blocks(block_size) {
             let samples = block.samples();
             let sample_to = block_start + samples;
 
             while let Some(event) = next_event.take_if(|e| (e.timing() as usize) < sample_to) {
-                host_events::process_event(&mut *synth, event, block_start, &mut host_transport);
+                needs_sync_ui |= host_events::process_event(
+                    &mut *synth,
+                    event,
+                    block_start,
+                    &mut host_transport,
+                );
                 next_event = context.next_event();
             }
 
@@ -139,6 +156,10 @@ impl Plugin for Additizer {
                     key: Key::Number(note.note),
                 });
             }
+        }
+
+        if needs_sync_ui && !update_ui {
+            context.execute_gui(Task::SyncUi);
         }
 
         ProcessStatus::KeepAlive
