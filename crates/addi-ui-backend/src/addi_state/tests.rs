@@ -74,11 +74,6 @@ fn inactive_state_reads_host_params_from_the_preset() {
         ParamFlags::HIDDEN | ParamFlags::NON_AUTOMATABLE
     );
     assert_eq!(state.param_name(1), "Param 2");
-
-    let signature = state.host_param_signature();
-    assert_eq!(signature[0], (false, "Cutoff".to_string()));
-    assert_eq!(signature[1], (true, "Param 2".to_string()));
-    assert_eq!(signature[2], (false, "Ext Param".to_string()));
 }
 
 #[test]
@@ -96,5 +91,5 @@ fn host_params_follow_the_preset_across_activation() {
     state.deactivate();
     assert_eq!(state.param_name(2), "Cutoff");
     assert_eq!(state.param_normalized_value(2), 0.5);
-    assert!(!state.host_param_signature()[2].0);
+    assert_eq!(state.param_flags(2), ParamFlags::empty());
 }

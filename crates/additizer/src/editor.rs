@@ -21,7 +21,7 @@ pub struct PluginEditor {
     addi_state: Arc<AddiState>,
     state: EguiEditor,
     gui_context: Option<GuiContext>,
-    host_param_signature: Option<Vec<(bool, String)>>,
+    host_param_signature: Option<u64>,
 }
 
 impl PluginEditor {
@@ -51,32 +51,12 @@ impl NiceEguiApp for PluginEditor {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut nice_plug_egui::Frame) {
-        let mut slot = self.addi_state.ui_bridge().lock();
-        if let Some(bridge) = slot.as_mut()
-            && bridge.is_new()
-        {
-            self.state.reset();
-            bridge.reset_new();
-        }
-        if let Some(bridge) = slot.as_mut() {
-            bridge.update();
-        }
-
-        ResizableWindow::new("res-wind")
-            .min_size(Vec2::new(MIN_WINDOW_SIZE.width, MIN_WINDOW_SIZE.height))
-            .show(ui, |ui| {
-                let Some(ui_bridge) = slot.as_mut() else {
-                    return;
-                };
-
-                self.state.show(ui, ui_bridge);
-            });
-        drop(slot);
+        self.show_ui_bridge(ui);
 
         if let Some(preset) = self.state.take_postponed_preset() {
             self.addi_state.load_preset(&preset);
         }
-        self.rescan_host_params_if_needed();
+        let _ = self.rescan_host_params_if_needed();
 
         // `request_repaint` wakes the display link without setting
         // `redraw_requested`, so baseview pauses it again when this frame
@@ -87,16 +67,38 @@ impl NiceEguiApp for PluginEditor {
 }
 
 impl PluginEditor {
-    fn rescan_host_params_if_needed(&mut self) {
-        let signature = self.addi_state.host_param_signature();
-        if self.host_param_signature.as_ref() == Some(&signature) {
+    fn show_ui_bridge(&mut self, ui: &mut Ui) {
+        let mut slot = self.addi_state.ui_bridge().lock();
+        let Some(bridge) = slot.as_mut() else {
             return;
-        }
+        };
 
-        self.host_param_signature = Some(signature);
-        if let Some(context) = &self.gui_context {
-            context.request_param_rescan();
+        if bridge.is_new() {
+            self.state.reset();
+            bridge.reset_new();
         }
+        bridge.update();
+
+        ResizableWindow::new("res-wind")
+            .min_size(Vec2::new(MIN_WINDOW_SIZE.width, MIN_WINDOW_SIZE.height))
+            .show(ui, |ui| {
+                self.state.show(ui, bridge);
+            });
+    }
+
+    fn rescan_host_params_if_needed(&mut self) -> Option<()> {
+        let signature = self
+            .addi_state
+            .ui_bridge()
+            .lock()
+            .as_ref()
+            .map(|bridge| bridge.host_param_signature())?;
+
+        self.host_param_signature
+            .replace(signature)
+            .filter(|previous| *previous != signature)?;
+        self.gui_context.as_ref()?.request_param_rescan();
+        Some(())
     }
 }
 

@@ -317,6 +317,29 @@ fn external_param_binds_a_host_parameter_by_index() {
 }
 
 #[test]
+fn host_param_signature_tracks_bound_names_and_slots() {
+    let mut harness = make_bridge(minimal_engine());
+    let initial = harness.host_param_signature();
+
+    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    sync(&mut harness);
+    let id = harness.take_placed_module().expect("module placed");
+    let bound = harness.host_param_signature();
+    assert_ne!(bound, initial);
+
+    harness.set_module_label(id, "Cutoff".into());
+    let named = harness.host_param_signature();
+    assert_ne!(named, bound);
+
+    harness.set_module_label(OSCILLATOR_ID, "Osc".into());
+    assert_eq!(harness.host_param_signature(), named);
+
+    harness.remove_module(id);
+    sync(&mut harness);
+    assert_eq!(harness.host_param_signature(), initial);
+}
+
+#[test]
 fn external_param_ignores_automation_until_assign_param_is_applied() {
     let mut harness = make_bridge(minimal_engine());
     harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));

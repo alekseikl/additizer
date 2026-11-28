@@ -1,3 +1,5 @@
+use std::hash::{Hash, Hasher};
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use addi_engine::{
@@ -73,6 +75,8 @@ pub struct UiBridge<E: EngineLinks = crate::links::PluginLinks> {
     reach_seen: FxHashSet<ModuleId>,
     /// Host-parameter slot owners. `None` is a free slot.
     ext_param_slots: [Option<ModuleId>; NUM_EXT_PARAMS],
+    /// Bound flag and name of every host parameter. Refreshed when a slot or its name changes.
+    host_param_signature: u64,
     /// The editor has not yet rebuilt its view around this bridge.
     is_new: bool,
 }
@@ -108,7 +112,7 @@ impl<E: EngineLinks> UiBridge<E> {
             module_bridges.insert(id, Some(bridge));
         }
 
-        let bridge = Self {
+        let mut bridge = Self {
             ui_config,
             ui_end,
             routing,
@@ -124,8 +128,10 @@ impl<E: EngineLinks> UiBridge<E> {
             reach_stack: Vec::new(),
             reach_seen: FxHashSet::default(),
             ext_param_slots,
+            host_param_signature: 0,
             is_new: true,
         };
+        bridge.refresh_host_param_signature();
 
         Some(bridge)
     }
@@ -262,6 +268,19 @@ impl<E: EngineLinks> UiBridge<E> {
         Some(HostParamBinding { name, value })
     }
 
+    /// Hash of which host parameters are bound and their names.
+    pub fn host_param_signature(&self) -> u64 {
+        self.host_param_signature
+    }
+
+    fn refresh_host_param_signature(&mut self) {
+        let names = self
+            .ext_param_slots
+            .map(|slot| slot.map(|module_id| self.display_module_label(module_id)));
+        self.host_param_signature =
+            host_param_signature_from_names(names.iter().map(|name| name.as_deref()));
+    }
+
     pub fn display_module_label(&self, module_id: ModuleId) -> String {
         let Some(module_type) = self.routing.modules.get(&module_id).map(|m| m.module_type) else {
             return String::new();
@@ -341,12 +360,17 @@ impl<E: EngineLinks> UiBridge<E> {
     }
 
     pub fn set_module_label(&mut self, module_id: ModuleId, label: String) {
-        let Some(module) = self.ui_config.modules.get_mut(&module_id) else {
-            debug_assert!(false, "Module with id {module_id} not found in ui_config");
-            return;
-        };
+        match self.ui_config.modules.get_mut(&module_id) {
+            Some(module) => module.label = label,
+            None => {
+                debug_assert!(false, "Module with id {module_id} not found in ui_config");
+                return;
+            }
+        }
 
-        module.label = label;
+        if self.ext_param_slots.contains(&Some(module_id)) {
+            self.refresh_host_param_signature();
+        }
     }
 
     pub fn has_active_voices(&self) -> bool {
@@ -721,6 +745,7 @@ impl<E: EngineLinks> UiBridge<E> {
 
         if assigned {
             self.ext_param_slots[index] = Some(id);
+            self.refresh_host_param_signature();
         }
     }
 
@@ -747,6 +772,7 @@ impl<E: EngineLinks> UiBridge<E> {
             .find(|slot| **slot == Some(id))
         {
             *slot = None;
+            self.refresh_host_param_signature();
         }
     }
 
@@ -802,6 +828,24 @@ impl<E: EngineLinks> UiBridge<E> {
     pub fn get_out_volume(&mut self) -> OutputMeter {
         self.ui_end.get_out_volume()
     }
+}
+
+/// Hash of one optional name per host-parameter slot. `Some` is bound.
+fn host_param_signature_from_names<'a>(
+    names: impl IntoIterator<Item = Option<&'a str>>,
+) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    NUM_EXT_PARAMS.hash(&mut hasher);
+    for name in names {
+        match name {
+            Some(name) => {
+                true.hash(&mut hasher);
+                name.hash(&mut hasher);
+            }
+            None => false.hash(&mut hasher),
+        }
+    }
+    hasher.finish()
 }
 
 #[cfg(test)]

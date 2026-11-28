@@ -121,17 +121,6 @@ impl AddiState {
         )
     }
 
-    /// Hidden flag and name of every host parameter. The editor uses this to notice when the host
-    /// should re-read parameter info.
-    pub fn host_param_signature(&self) -> Vec<(bool, String)> {
-        (0..NUM_EXT_PARAMS)
-            .map(|index| match self.binding(index as u32) {
-                Some(binding) => (false, binding.name),
-                None => (true, format!("Param {}", index + 1)),
-            })
-            .collect()
-    }
-
     /// Binding for `index`. The live bridge is current while the plugin is activated. Before
     /// activation and after deactivation the stored preset supplies the name, binding, and
     /// automation value.
