@@ -33,8 +33,8 @@ impl UiEnd {
         *self.automation.read()
     }
 
-    pub fn select_param(&mut self, index: usize) -> bool {
-        self.tx.push(UiEvent::SelectedParamIndex(index)).is_ok()
+    pub fn assign_param(&mut self, index: usize) -> bool {
+        self.tx.push(UiEvent::AssignParam(index)).is_ok()
     }
 
     pub fn set_sample_on_trigger(&mut self, value: bool) -> bool {
@@ -104,8 +104,8 @@ impl ExternalParamUiEnd for UiEnd {
     fn automation_value(&mut self) -> Smp {
         UiEnd::automation_value(self)
     }
-    fn select_param(&mut self, index: usize) -> bool {
-        UiEnd::select_param(self, index)
+    fn assign_param(&mut self, index: usize) -> bool {
+        UiEnd::assign_param(self, index)
     }
     fn set_sample_on_trigger(&mut self, value: bool) -> bool {
         UiEnd::set_sample_on_trigger(self, value)

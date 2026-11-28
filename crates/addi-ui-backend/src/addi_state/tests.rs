@@ -32,7 +32,7 @@ fn preset_with_params(modules: Vec<(i32, usize, &str, f32)>) -> Preset {
             );
             ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
                 id,
-                selected_param_index: index,
+                param_index: Some(index),
                 automation_value,
                 sample_on_trigger: false,
             }))

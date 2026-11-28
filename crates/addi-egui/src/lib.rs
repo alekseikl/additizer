@@ -134,10 +134,7 @@ impl EguiEditor {
             .as_ref()
             .and_then(|panel| panel.module_id());
 
-        let detail_key = self
-            .grid_module_ui
-            .as_ref()
-            .map(DetailViewKey::from_view);
+        let detail_key = self.grid_module_ui.as_ref().map(DetailViewKey::from_view);
 
         if let Some(detail_key) = detail_key {
             let postponed_preset = &mut self.postponed_preset;

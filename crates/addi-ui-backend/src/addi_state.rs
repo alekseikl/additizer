@@ -159,9 +159,7 @@ fn binding_from_preset(preset: &Preset, index: usize) -> Option<HostParamBinding
         .modules
         .iter()
         .filter_map(|module| match module {
-            ModuleConfig::ExternalParam(config)
-                if config.selected_param_index.min(NUM_EXT_PARAMS - 1) == index =>
-            {
+            ModuleConfig::ExternalParam(config) if config.param_index == Some(index) => {
                 Some(config.as_ref())
             }
             _ => None,

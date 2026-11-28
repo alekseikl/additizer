@@ -173,6 +173,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         );
 
         let mut max_module_id = MIN_MODULE_ID;
+        let mut ext_param_taken = [false; NUM_EXT_PARAMS];
 
         for module_cfg in cfg.modules.iter() {
             let mut module = ModuleHandle::<E>::from_config(module_cfg, buffer_size);
@@ -185,6 +186,16 @@ impl<E: EngineLinks> SynthEngine<E> {
 
             if module_id > max_module_id {
                 max_module_id = module_id;
+            }
+
+            if let ModuleHandle::ExternalParam(module) = &mut module {
+                match module.param_index() {
+                    Some(index) if index < NUM_EXT_PARAMS && !ext_param_taken[index] => {
+                        ext_param_taken[index] = true;
+                    }
+                    Some(_) => module.reset_param_index(),
+                    None => {}
+                }
             }
 
             engine.outputs_arena.allocate_slot(&mut module);
@@ -831,6 +842,11 @@ impl<E: EngineLinks> SynthEngine<E> {
         let new_id = self.alloc_module_id();
 
         config.set_id(new_id);
+
+        // The copy starts unassigned. The UI bridge allocates a free host slot.
+        if let ModuleConfig::ExternalParam(cfg) = &mut config {
+            cfg.param_index = None;
+        }
 
         let mut module = ModuleHandle::<E>::from_config(&config, self.buffer_size);
         let ui_link = module

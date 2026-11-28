@@ -22,7 +22,7 @@ use crate::synth_engine::{
 pub const NUM_EXT_PARAMS: usize = 8;
 
 struct Params {
-    selected_param_index: usize,
+    param_index: Option<usize>,
     automation_value: Smp,
     sample_on_trigger: bool,
 }
@@ -30,7 +30,7 @@ struct Params {
 impl Params {
     fn from_config(c: &config::ExternalParamConfig) -> Self {
         Self {
-            selected_param_index: c.selected_param_index.min(NUM_EXT_PARAMS - 1),
+            param_index: c.param_index.filter(|index| *index < NUM_EXT_PARAMS),
             automation_value: c.automation_value.clamp(0.0, 1.0),
             sample_on_trigger: c.sample_on_trigger,
         }
@@ -105,22 +105,28 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
     pub fn get_config(&self) -> ExternalParamConfig {
         ExternalParamConfig {
             id: self.id,
-            selected_param_index: self.params.selected_param_index,
+            param_index: self.params.param_index,
             automation_value: self.params.automation_value,
             sample_on_trigger: self.params.sample_on_trigger,
         }
     }
 
-    set_mono_param!(
-        select_param,
-        selected_param_index,
-        usize,
-        selected_param_index.min(NUM_EXT_PARAMS - 1)
-    );
     set_mono_param!(set_sample_on_trigger, sample_on_trigger, bool);
 
+    pub(crate) fn param_index(&self) -> Option<usize> {
+        self.params.param_index
+    }
+
+    pub(crate) fn reset_param_index(&mut self) {
+        self.params.param_index = None;
+    }
+
+    fn owns_param(&self, param_idx: usize) -> bool {
+        self.params.param_index == Some(param_idx)
+    }
+
     pub fn handle_mono_automation(&mut self, param_idx: usize, offset: usize, value: Smp) {
-        if param_idx == self.params.selected_param_index {
+        if self.owns_param(param_idx) {
             let value = value.clamp(0.0, 1.0);
             self.params.automation_value = value;
             self.values.set(value, offset);
@@ -129,7 +135,7 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
     }
 
     pub fn handle_mono_modulation(&mut self, param_idx: usize, offset: usize, value_offset: Smp) {
-        if param_idx == self.params.selected_param_index {
+        if self.owns_param(param_idx) {
             self.mod_values.set(value_offset, offset);
         }
     }
@@ -141,7 +147,7 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
         offset: usize,
         value_offset: Smp,
     ) {
-        if param_idx == self.params.selected_param_index {
+        if self.owns_param(param_idx) {
             self.voices[voice_idx].values.set(value_offset, offset);
         }
     }
@@ -248,7 +254,9 @@ impl<L: ExternalParamLinks> SynthModule for ExternalParam<L> {
     fn process_ui_events(&mut self) {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
-                UiEvent::SelectedParamIndex(index) => self.select_param(index),
+                UiEvent::AssignParam(index) => {
+                    self.params.param_index = (index < NUM_EXT_PARAMS).then_some(index);
+                }
                 UiEvent::SampleOnTrigger(value) => self.set_sample_on_trigger(value),
             }
         }

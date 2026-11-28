@@ -43,7 +43,7 @@ impl ExternalParamUiEnd for NoUi {
         self.diverge()
     }
 
-    fn select_param(&mut self, _index: usize) -> bool {
+    fn assign_param(&mut self, _index: usize) -> bool {
         self.diverge()
     }
 

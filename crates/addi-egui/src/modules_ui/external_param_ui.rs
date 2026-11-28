@@ -1,8 +1,8 @@
 use addi_ui_backend::ui_bridge::modules::external_param::ExternalParamUiBridge;
-use egui::{Checkbox, ComboBox, Ui};
+use egui::{Checkbox, Ui};
 
 use crate::{ModuleUi, module_label::ModuleLabel};
-use addi_engine::{ModuleId, ModuleType, external_param::NUM_EXT_PARAMS};
+use addi_engine::{ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct ExternalParamUI {
@@ -32,23 +32,15 @@ impl ExternalParamUI {
         ui.add_space(16.0);
 
         ui.horizontal(|ui| {
-            ui.label("Input");
-            ComboBox::from_id_salt("ext-param-select")
-                .selected_text(format!("Param #{}", config.selected_param_index + 1))
-                .show_ui(ui, |ui| {
-                    for i in 0..NUM_EXT_PARAMS {
-                        if ui
-                            .selectable_value(
-                                &mut config.selected_param_index,
-                                i,
-                                format!("Param #{}", i + 1),
-                            )
-                            .clicked()
-                        {
-                            param_bridge.select_param(i);
-                        }
-                    }
-                });
+            ui.label("Parameter");
+            let name = match config.param_index {
+                Some(index) => format!("Param #{}", index + 1),
+                None => "Unassigned".to_string(),
+            };
+            let response = ui.label(name);
+            if config.param_index.is_none() {
+                response.on_hover_text("All host parameters are in use");
+            }
 
             ui.add_space(8.0);
             if ui

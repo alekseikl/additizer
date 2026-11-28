@@ -4,7 +4,8 @@ use addi_engine::{
     EngineConfig, InputId, LinkConfig, MIN_MODULE_ID, ModuleId, ModuleType, OUTPUT_MODULE_ID,
     PITCH_MODULE_ID, Smp, StereoSample, SynthEngine,
     config::EngineParams,
-    engine_io::EngineLinks,
+    engine_io::{EngineLinks, ModuleUiLink},
+    external_param::NUM_EXT_PARAMS,
     routing::{DataType, Input, InputMeta, InputSource, data_types_compatible},
     routing_state::{ConnectedInputSource, ModuleIo, RoutingState},
 };
@@ -70,6 +71,8 @@ pub struct UiBridge<E: EngineLinks = crate::links::PluginLinks> {
     placed_module: Option<ModuleId>,
     reach_stack: Vec<ModuleId>,
     reach_seen: FxHashSet<ModuleId>,
+    /// Host-parameter slot owners. `None` is a free slot.
+    ext_param_slots: [Option<ModuleId>; NUM_EXT_PARAMS],
     /// The editor has not yet rebuilt its view around this bridge.
     is_new: bool,
 }
@@ -89,15 +92,23 @@ impl<E: EngineLinks> UiBridge<E> {
         Self::ensure_fixed_pitch_module(&mut ui_config);
 
         let mut module_bridges: FxHashMap<ModuleId, Option<ModuleBridge<E>>> = FxHashMap::default();
+        let mut ext_param_slots = [None; NUM_EXT_PARAMS];
 
         for link in module_links {
+            if let ModuleUiLink::ExternalParam(link) = &link
+                && let Some(index) = link.config.param_index
+                && index < ext_param_slots.len()
+            {
+                ext_param_slots[index] = Some(link.config.id);
+            }
+
             let bridge = ModuleBridge::new(link);
             let id = bridge.id();
 
             module_bridges.insert(id, Some(bridge));
         }
 
-        Some(Self {
+        let bridge = Self {
             ui_config,
             ui_end,
             routing,
@@ -112,8 +123,11 @@ impl<E: EngineLinks> UiBridge<E> {
             placed_module: None,
             reach_stack: Vec::new(),
             reach_seen: FxHashSet::default(),
+            ext_param_slots,
             is_new: true,
-        })
+        };
+
+        Some(bridge)
     }
 
     /// The editor has not yet rebuilt its view around this bridge.
@@ -231,17 +245,9 @@ impl<E: EngineLinks> UiBridge<E> {
         &self.voices
     }
 
-    /// External parameter module bound to `index`, preferring the lowest module id.
+    /// External parameter module bound to `index`.
     pub fn host_param_binding(&mut self, index: usize) -> Option<HostParamBinding> {
-        let mut ids: Vec<ModuleId> = self.module_bridges.keys().copied().collect();
-        ids.sort_unstable();
-
-        let module_id = ids.into_iter().find(|&id| {
-            matches!(
-                self.module_bridges.get(&id).and_then(Option::as_ref),
-                Some(ModuleBridge::ExternalParam(module)) if module.selected_index() == index
-            )
-        })?;
+        let module_id = (*self.ext_param_slots.get(index)?)?;
 
         let name = self.display_module_label(module_id);
         let value = match self
@@ -552,16 +558,30 @@ impl<E: EngineLinks> UiBridge<E> {
                     self.routing = self.ui_end.read_routing().clone();
                     let bridge = ModuleBridge::new(module);
                     let id = bridge.id();
+                    let is_external_param = matches!(bridge, ModuleBridge::ExternalParam(_));
 
                     self.module_bridges.insert(id, Some(bridge));
                     self.apply_pending_module(tag, id);
+                    if is_external_param {
+                        self.allocate_param(id);
+                    }
                 }
                 UiUpdate::ModuleRemoved(id) => {
+                    let param_freed = matches!(
+                        self.module_bridges.get(&id).and_then(Option::as_ref),
+                        Some(ModuleBridge::ExternalParam(_))
+                    );
+                    if param_freed {
+                        self.free_param(id);
+                    }
                     self.routing = self.ui_end.read_routing().clone();
                     self.module_bridges.remove(&id);
                     self.ui_config.modules.remove(&id);
                     self.modulated_inputs
                         .retain(|input_id, _| input_id.module_id != id);
+                    if param_freed {
+                        self.allocate_pending();
+                    }
                 }
             }
         }
@@ -682,6 +702,51 @@ impl<E: EngineLinks> UiBridge<E> {
 
     pub fn remove_output_links(&mut self, src: ModuleId) {
         let _ = self.ui_end.send_event(UiEvent::RemoveOutputLinks(src));
+    }
+
+    /// Give `id` the lowest free host-parameter slot.
+    fn allocate_param(&mut self, id: ModuleId) {
+        if self.ext_param_slots.contains(&Some(id)) {
+            return;
+        }
+
+        let Some(index) = self.ext_param_slots.iter().position(|slot| slot.is_none()) else {
+            return;
+        };
+
+        let assigned = match self.module_bridges.get_mut(&id).and_then(Option::as_mut) {
+            Some(ModuleBridge::ExternalParam(module)) => module.assign_param(index),
+            _ => false,
+        };
+
+        if assigned {
+            self.ext_param_slots[index] = Some(id);
+        }
+    }
+
+    /// Give the lowest free slot to one external-parameter module that has none.
+    fn allocate_pending(&mut self) {
+        let slots = self.ext_param_slots;
+        let pending = self.module_bridges.iter().find_map(|(&id, bridge)| {
+            match bridge.as_ref() {
+                Some(ModuleBridge::ExternalParam(_)) if !slots.contains(&Some(id)) => Some(id),
+                _ => None,
+            }
+        });
+
+        if let Some(id) = pending {
+            self.allocate_param(id);
+        }
+    }
+
+    fn free_param(&mut self, id: ModuleId) {
+        if let Some(slot) = self
+            .ext_param_slots
+            .iter_mut()
+            .find(|slot| **slot == Some(id))
+        {
+            *slot = None;
+        }
     }
 
     fn insert_ui_module(&mut self, id: ModuleId, label: String, position: GridVec) {
