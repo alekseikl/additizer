@@ -194,6 +194,16 @@ impl PluginState for AddiState {
             .unwrap_or(0.0)
     }
 
+    fn param_value_to_text(&self, index: u32, normalized: f32, include_unit: bool) -> String {
+        let value = self.param_normalized_to_plain(index, normalized);
+        let plain = format!("{value:.3}");
+        if include_unit {
+            format!("{plain}{}", self.param_unit(index))
+        } else {
+            plain
+        }
+    }
+
     fn serialize_fields(&self) -> BTreeMap<String, String> {
         let mut serialized = BTreeMap::new();
         let mut bridge = self.ui_bridge.lock();

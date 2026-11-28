@@ -77,6 +77,16 @@ fn inactive_state_reads_host_params_from_the_preset() {
 }
 
 #[test]
+fn value_text_uses_three_fractional_digits() {
+    let state = AddiState::new();
+    assert_eq!(state.param_value_to_text(0, 0.0, false), "0.000");
+    assert_eq!(state.param_value_to_text(0, 1.0, false), "1.000");
+    assert_eq!(state.param_value_to_text(0, 0.5, false), "0.500");
+    assert_eq!(state.param_value_to_text(0, 0.1234, false), "0.123");
+    assert_eq!(state.param_value_to_text(0, 0.1236, false), "0.124");
+}
+
+#[test]
 fn host_params_follow_the_preset_across_activation() {
     let state = AddiState::new();
     store_preset(&state, &preset_with_params(vec![(1, 2, "Cutoff", 0.5)]));
