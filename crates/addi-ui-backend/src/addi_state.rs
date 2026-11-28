@@ -177,7 +177,7 @@ impl PluginState for AddiState {
     fn param_name(&self, index: u32) -> String {
         self.binding(index)
             .map(|binding| binding.name)
-            .unwrap_or_else(|| format!("Param {}", index + 1))
+            .unwrap_or_else(|| format!("[unassigned {}]", index + 1))
     }
 
     fn param_flags(&self, index: u32) -> ParamFlags {

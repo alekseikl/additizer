@@ -645,15 +645,8 @@ impl<P: Vst3Plugin> IEditControllerTrait for Wrapper<P> {
             let param_index = param_index as u32;
             let state = &*self.inner.plugin_state;
             let flags = state.param_flags(param_index);
-            let hidden = flags.contains(ParamFlags::HIDDEN);
             let is_bypass = flags.contains(ParamFlags::BYPASS);
-            // Keep unused parameters in the host list. Hiding them makes hosts ignore later
-            // title updates when a parameter is assigned.
-            let name = if hidden {
-                String::from("Unassigned")
-            } else {
-                state.param_name(param_index)
-            };
+            let name = state.param_name(param_index);
 
             info.id = param_index;
             u16strlcpy(&mut info.title, &name);

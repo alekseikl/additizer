@@ -73,7 +73,7 @@ fn inactive_state_reads_host_params_from_the_preset() {
         state.param_flags(1),
         ParamFlags::HIDDEN | ParamFlags::NON_AUTOMATABLE
     );
-    assert_eq!(state.param_name(1), "Param 2");
+    assert_eq!(state.param_name(1), "[unassigned 2]");
 }
 
 #[test]

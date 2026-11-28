@@ -818,9 +818,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         let id = self.alloc_module_id();
 
         let mut module = ModuleHandle::<E>::new(module_type, id, self.buffer_size);
-        let ui_link = module
-            .take_ui_link()
-            .expect("inserted module has a ui link");
+        let ui_link = module.take_ui_link();
 
         self.outputs_arena.allocate_slot(&mut module);
         self.modules.insert(id, module);
@@ -828,7 +826,9 @@ impl<E: EngineLinks> SynthEngine<E> {
             .expect("routing should be consistent after a module is added");
 
         self.publish_routing_state();
-        self.audio_end.publish_module_added(ui_link, tag);
+        if let Some(ui_link) = ui_link {
+            self.audio_end.publish_module_added(ui_link, tag);
+        }
         id
     }
 
@@ -849,9 +849,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         }
 
         let mut module = ModuleHandle::<E>::from_config(&config, self.buffer_size);
-        let ui_link = module
-            .take_ui_link()
-            .expect("duplicated module has a ui link");
+        let ui_link = module.take_ui_link();
 
         self.outputs_arena.allocate_slot(&mut module);
         self.modules.insert(new_id, module);
@@ -859,7 +857,9 @@ impl<E: EngineLinks> SynthEngine<E> {
             .expect("routing should be consistent after a module is added");
 
         self.publish_routing_state();
-        self.audio_end.publish_module_added(ui_link, tag);
+        if let Some(ui_link) = ui_link {
+            self.audio_end.publish_module_added(ui_link, tag);
+        }
         Some(new_id)
     }
 
