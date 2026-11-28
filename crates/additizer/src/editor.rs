@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use addi_egui::{EguiEditor, install_fonts};
+use addi_ui_backend::addi_state::AddiState;
 use egui::{Ui, Vec2};
 use nice_plug::context::gui::GuiContext;
 use nice_plug::editor::dpi::LogicalSize;
@@ -8,8 +10,6 @@ use nice_plug_egui::{
     EguiEditorState, EguiNiceSettings, NiceEguiApp, RepaintNotifier, create_egui_editor,
     resizable_window::ResizableWindow,
 };
-use addi_egui::{EguiEditor, install_fonts};
-use addi_ui_backend::addi_state::AddiState;
 
 const MIN_WINDOW_SIZE: LogicalSize<f32> = LogicalSize::new(640.0, 480.0);
 const INITIAL_WINDOW_SIZE: LogicalSize<f32> = LogicalSize::new(900.0, 600.0);

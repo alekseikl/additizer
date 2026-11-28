@@ -244,7 +244,11 @@ impl<E: EngineLinks> UiBridge<E> {
         })?;
 
         let name = self.display_module_label(module_id);
-        let value = match self.module_bridges.get_mut(&module_id).and_then(Option::as_mut) {
+        let value = match self
+            .module_bridges
+            .get_mut(&module_id)
+            .and_then(Option::as_mut)
+        {
             Some(ModuleBridge::ExternalParam(module)) => module.automation_value(),
             _ => return None,
         };

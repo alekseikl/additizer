@@ -22,6 +22,13 @@ impl<L: ExternalParamLinks> ExternalParamUiBridge<L> {
         &self.config
     }
 
+    /// Config copy for preset save, with the latest published automation value.
+    pub fn save_config(&mut self) -> ExternalParamConfig {
+        let mut config = self.config.clone();
+        config.automation_value = self.ui_end.automation_value();
+        config
+    }
+
     pub fn get_value(&mut self) -> Smp {
         self.ui_end.get_value()
     }

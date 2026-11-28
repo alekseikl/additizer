@@ -63,13 +63,13 @@ fn addressed_note(voice_id: VoiceID, channel: Channel, key: Key, velocity: Smp) 
     })
 }
 
-/// Apply one host event. Returns `true` when sync with iu end is required.
+/// Apply one host event.
 pub fn process_event(
     synth: &mut SynthEngine<impl EngineLinks>,
     event: NoteEvent<()>,
     block_start: usize,
     transport: &mut HostTransport,
-) -> bool {
+) {
     match event {
         NoteEvent::NoteOn {
             timing,
@@ -249,6 +249,4 @@ pub fn process_event(
         }
         _ => (),
     }
-
-    matches!(event, NoteEvent::MonoAutomation { .. })
 }

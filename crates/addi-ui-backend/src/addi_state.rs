@@ -50,15 +50,6 @@ impl AddiState {
         &self.ui_bridge
     }
 
-    /// Pull queued audio-thread updates into the live UI bridge.
-    ///
-    /// The GUI thread runs this after the audio thread sees host mono automation.
-    pub fn update_ui_bridge(&self) {
-        if let Some(bridge) = self.ui_bridge.lock().as_mut() {
-            bridge.update();
-        }
-    }
-
     /// Takes the published engine when the slot is free, leaving `None`.
     ///
     /// Returns `None` when the slot is empty or currently locked.
@@ -142,8 +133,8 @@ impl AddiState {
     }
 
     /// Binding for `index`. The live bridge is current while the plugin is activated. Before
-    /// activation and after deactivation the stored preset supplies the name and which index is
-    /// bound. The preset does not store the automation value, so that stays `0.0`.
+    /// activation and after deactivation the stored preset supplies the name, binding, and
+    /// automation value.
     fn binding(&self, index: u32) -> Option<HostParamBinding> {
         let index = index as usize;
         if index >= NUM_EXT_PARAMS {
@@ -185,7 +176,10 @@ fn binding_from_preset(preset: &Preset, index: usize) -> Option<HostParamBinding
         .map(|module| module.label.clone())
         .unwrap_or_else(|| module_default_label(ModuleType::ExternalParam).to_string());
 
-    Some(HostParamBinding { name, value: 0.0 })
+    Some(HostParamBinding {
+        name,
+        value: module.automation_value,
+    })
 }
 
 impl PluginState for AddiState {

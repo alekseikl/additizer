@@ -23,6 +23,7 @@ pub const NUM_EXT_PARAMS: usize = 8;
 
 struct Params {
     selected_param_index: usize,
+    automation_value: Smp,
     sample_on_trigger: bool,
 }
 
@@ -30,6 +31,7 @@ impl Params {
     fn from_config(c: &config::ExternalParamConfig) -> Self {
         Self {
             selected_param_index: c.selected_param_index.min(NUM_EXT_PARAMS - 1),
+            automation_value: c.automation_value.clamp(0.0, 1.0),
             sample_on_trigger: c.sample_on_trigger,
         }
     }
@@ -80,15 +82,20 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
     }
 
     pub fn from_config(config: &config::ExternalParamConfig, buffer_size: usize) -> Self {
-        let (audio_end, ui_end) = L::create_link_pair();
+        let params = Params::from_config(config);
+        let (mut audio_end, ui_end) = L::create_link_pair();
+        audio_end.update_automation(params.automation_value);
+
+        let mut values = ValueBuffer::new(buffer_size);
+        values.set(params.automation_value, 0);
 
         Self {
             id: config.id,
-            params: Params::from_config(config),
+            params,
             audio_end,
             ui_end,
             output_slot: usize::MAX,
-            values: ValueBuffer::new(buffer_size),
+            values,
             mod_values: ValueBuffer::new(buffer_size),
             mono_buff: zero_buffer(buffer_size),
             voices: new_mono_voices_layout_with(|| Voice::new(buffer_size)),
@@ -99,6 +106,7 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
         ExternalParamConfig {
             id: self.id,
             selected_param_index: self.params.selected_param_index,
+            automation_value: self.params.automation_value,
             sample_on_trigger: self.params.sample_on_trigger,
         }
     }
@@ -113,8 +121,10 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
 
     pub fn handle_mono_automation(&mut self, param_idx: usize, offset: usize, value: Smp) {
         if param_idx == self.params.selected_param_index {
+            let value = value.clamp(0.0, 1.0);
+            self.params.automation_value = value;
             self.values.set(value, offset);
-            self.audio_end.update_automation(value.clamp(0.0, 1.0));
+            self.audio_end.update_automation(value);
         }
     }
 

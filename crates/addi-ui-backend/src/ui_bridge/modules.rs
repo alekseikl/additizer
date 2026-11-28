@@ -200,7 +200,7 @@ impl<E: EngineLinks> ModuleBridge<E> {
                 ModuleConfig::Expressions(Box::new(module.config().clone()))
             }
             Self::ExternalParam(module) => {
-                ModuleConfig::ExternalParam(Box::new(module.config().clone()))
+                ModuleConfig::ExternalParam(Box::new(module.save_config()))
             }
         }
     }
