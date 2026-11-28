@@ -361,6 +361,7 @@ impl<E: EngineLinks> UiBridge<E> {
 
     pub fn set_module_label(&mut self, module_id: ModuleId, label: String) {
         match self.ui_config.modules.get_mut(&module_id) {
+            Some(module) if module.label == label => return,
             Some(module) => module.label = label,
             None => {
                 debug_assert!(false, "Module with id {module_id} not found in ui_config");

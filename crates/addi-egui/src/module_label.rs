@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use egui::{
     Align2, Color32, FontFamily, FontId, Id, Response, RichText, Stroke, TextEdit, Ui, Widget,
     ecolor::Hsva,
 };
 
+use crate::debounce::Debounce;
 use crate::routing_ui_ext::ModuleTypeUi;
 use addi_engine::{ModuleId, ModuleType, PITCH_MODULE_ID};
 use addi_ui_backend::ui_bridge::UiBridge;
@@ -14,6 +17,7 @@ const REMOVE_TINT: Color32 = Color32::from_rgb(0xe0, 0x6a, 0x6a);
 
 const BG_COLOR: Hsva = hsva(0.115, 0.05, 0.0075, 1.0);
 const BORDER_COLOR: Hsva = hsva(0.115, 0.05, 0.2, 1.0);
+const LABEL_DEBOUNCE: Duration = Duration::from_secs(1);
 
 pub struct ModuleLabel<'a> {
     synth_bridge: &'a mut UiBridge,
@@ -45,16 +49,17 @@ impl Widget for ModuleLabel<'_> {
             let state_id = Id::unique(("module-label-edit", module_id));
             let input_id = state_id.with("text");
             let focused = ui.memory(|m| m.has_focus(input_id));
+            let debounce = Debounce::new(LABEL_DEBOUNCE);
+            let keep_draft = focused || debounce.is_pending(ui.ctx(), state_id);
 
-            let mut buffer = focused
-                .then(|| ui.data_mut(|d| d.remove_temp(state_id)))
-                .flatten()
+            let mut buffer = ui
+                .data_mut(|d| d.remove_temp::<String>(state_id))
+                .filter(|_| keep_draft)
                 .unwrap_or_else(|| bridge.get_module_label(module_id));
 
             let input = ui
                 .scope(|ui| {
                     // Always show the hover border, not only while hovered.
-                    // let stroke = ui.visuals().widgets.hovered.bg_stroke;
                     ui.visuals_mut().widgets.inactive.bg_stroke =
                         Stroke::new(1.0, Color32::from(BORDER_COLOR));
 
@@ -73,11 +78,10 @@ impl Widget for ModuleLabel<'_> {
                 })
                 .inner;
 
-            if input.changed() {
+            if debounce.update(ui.ctx(), state_id, input.changed()) {
                 bridge.set_module_label(module_id, buffer.trim().to_string());
             }
-
-            if focused {
+            if focused || debounce.is_pending(ui.ctx(), state_id) {
                 ui.data_mut(|d| d.insert_temp(state_id, buffer));
             }
 

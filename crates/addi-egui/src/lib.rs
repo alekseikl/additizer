@@ -14,6 +14,7 @@ use addi_ui_backend::{preset::Preset, ui_bridge::UiBridge};
 
 mod bin_slider;
 mod control_meter;
+mod debounce;
 mod fit_label;
 mod frequency_bins;
 mod grid;

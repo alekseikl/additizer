@@ -7,11 +7,15 @@ use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct ExternalParamUI {
     module_id: ModuleId,
+    height_ready: bool,
 }
 
 impl ExternalParamUI {
     pub fn new(module_id: ModuleId) -> Self {
-        Self { module_id }
+        Self {
+            module_id,
+            height_ready: false,
+        }
     }
 
     fn paint_ui(
@@ -32,7 +36,6 @@ impl ExternalParamUI {
         ui.add_space(16.0);
 
         ui.horizontal(|ui| {
-            ui.label("Parameter");
             let name = match config.param_index {
                 Some(index) => format!("Param #{}", index + 1),
                 None => "Unassigned".to_string(),
@@ -60,6 +63,11 @@ impl ModuleUi for ExternalParamUI {
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {
+        if !self.height_ready {
+            self.height_ready = true;
+            ui.ctx().request_discard("external param initial height");
+        }
+
         bridge.with_module_bridge(self.module_id, |bridge, module_bridge| {
             if let ModuleBridge::ExternalParam(param_bridge) = module_bridge {
                 self.paint_ui(bridge, param_bridge, ui);
