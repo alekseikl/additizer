@@ -727,12 +727,13 @@ impl<E: EngineLinks> UiBridge<E> {
     /// Give the lowest free slot to one external-parameter module that has none.
     fn allocate_pending(&mut self) {
         let slots = self.ext_param_slots;
-        let pending = self.module_bridges.iter().find_map(|(&id, bridge)| {
-            match bridge.as_ref() {
+        let pending = self
+            .module_bridges
+            .iter()
+            .find_map(|(&id, bridge)| match bridge.as_ref() {
                 Some(ModuleBridge::ExternalParam(_)) if !slots.contains(&Some(id)) => Some(id),
                 _ => None,
-            }
-        });
+            });
 
         if let Some(id) = pending {
             self.allocate_param(id);
