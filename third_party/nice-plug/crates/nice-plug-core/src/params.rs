@@ -9,14 +9,6 @@
 
 use std::collections::BTreeMap;
 
-// The proc-macro for deriving `PluginState` persistence.
-pub use nice_plug_derive::Params;
-
-pub mod enums;
-pub mod persist;
-pub mod range;
-pub mod smoothing;
-
 bitflags::bitflags! {
     /// Flags for controlling a parameter's behavior.
     #[repr(transparent)]

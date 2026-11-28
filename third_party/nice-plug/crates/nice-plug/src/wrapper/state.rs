@@ -8,7 +8,8 @@ use nice_plug_core::{
 
 /// Serialize a plugin's state to a state object. This is separate from [`serialize_json()`] to
 /// allow passing the raw object directly to the plugin. Parameter values are not included; the
-/// host delivers those as note events. Fields marked with `#[persist]` are saved.
+/// host delivers those as note events. Fields returned by
+/// [`PluginState::serialize_fields`][PluginState::serialize_fields] are saved.
 pub(crate) fn serialize_object<P: Plugin>(plugin_params: Arc<dyn PluginState>) -> SavedState {
     SavedState {
         version: String::from(P::VERSION),
@@ -45,8 +46,9 @@ pub(crate) fn serialize_json<P: Plugin>(plugin_params: Arc<dyn PluginState>) -> 
     }
 }
 
-/// Deserialize a plugin's state from a [`SavedState`] object. Restores fields marked with
-/// `#[persist]`. Parameter values in the state are ignored.
+/// Deserialize a plugin's state from a [`SavedState`] object. Restores fields through
+/// [`PluginState::deserialize_fields`][PluginState::deserialize_fields]. Parameter values in the
+/// state are ignored.
 ///
 /// The [`Plugin`] argument is used to call [`Plugin::filter_state()`] just before loading the
 /// state.

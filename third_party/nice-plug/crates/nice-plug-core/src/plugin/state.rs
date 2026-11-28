@@ -14,7 +14,7 @@ pub enum ParamValue {
     F32(f32),
     I32(i32),
     Bool(bool),
-    /// Only used for enum parameters that have the `#[id = "..."]` attribute set.
+    /// Only used for enum parameters that store a stable string id.
     String(String),
 }
 

@@ -126,6 +126,7 @@ impl<P: Plugin, B: Backend<P>> GuiContextInner for WrapperGuiContext<P, B> {
         PluginApi::Standalone
     }
 
+    #[cfg_attr(not(debug_assertions), allow(unused_variables))]
     unsafe fn raw_begin_set_parameter(&self, index: u32) {
         #[cfg(debug_assertions)]
         {
@@ -160,6 +161,7 @@ impl<P: Plugin, B: Backend<P>> GuiContextInner for WrapperGuiContext<P, B> {
         }
     }
 
+    #[cfg_attr(not(debug_assertions), allow(unused_variables))]
     unsafe fn raw_end_set_parameter(&self, index: u32) {
         #[cfg(debug_assertions)]
         {

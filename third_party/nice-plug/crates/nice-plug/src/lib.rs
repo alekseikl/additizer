@@ -67,8 +67,8 @@
 //!  - Plugin state is a [`PluginState`][prelude::PluginState] returned from
 //!    [`Plugin::state()`][prelude::Plugin::state()]. Host parameters are addressed by index. The
 //!    wrapper calls [`PluginState`][prelude::PluginState] when the host asks for a name, value, or
-//!    text conversion. Parameter value changes are delivered as note events. Persistent fields can
-//!    be stored by deriving [`Params`][prelude::Params].
+//!    text conversion. Parameter value changes are delivered as note events. Persistent fields are
+//!    saved and restored through [`PluginState`][prelude::PluginState].
 //!
 //! There's a whole lot more to discuss, but once you understand the above you should be able to
 //! figure out the rest by reading through the examples and the API documentation. Good luck!

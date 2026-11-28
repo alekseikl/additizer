@@ -1888,7 +1888,6 @@ dependencies = [
  "nice-assert-no-alloc",
  "nice-log",
  "nice-plug-core",
- "nice-plug-derive",
  "objc2 0.6.4",
  "parking_lot",
  "raw-window-handle",
@@ -1908,28 +1907,14 @@ name = "nice-plug-core"
 version = "0.4.2"
 dependencies = [
  "atomic_float",
- "atomic_refcell",
  "bitflags 2.13.1",
- "crossbeam-utils",
  "dpi",
  "midi-consts",
  "nice-assert-no-alloc",
- "nice-plug-derive",
- "parking_lot",
  "raw-window-handle",
  "serde",
- "serde_json",
  "thiserror 2.0.20",
  "tracing",
-]
-
-[[package]]
-name = "nice-plug-derive"
-version = "0.1.2"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 1.0.109",
 ]
 
 [[package]]
@@ -2997,17 +2982,6 @@ name = "symlink"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7973cce6668464ea31f176d85b13c7ab3bba2cb3b77a2ed26abd7801688010a"
-
-[[package]]
-name = "syn"
-version = "1.0.109"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
-dependencies = [
- "proc-macro2",
- "quote",
- "unicode-ident",
-]
 
 [[package]]
 name = "syn"

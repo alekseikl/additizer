@@ -242,10 +242,10 @@ pub trait Editor: Send {
 
     /// Create an instance of the plugin's editor and embed it in the parent window. As explained in
     /// [`Plugin::editor()`][crate::plugin::Plugin::editor()], you can then read the parameter
-    /// values directly from your [`Params`][crate::params::Params] object, and modifying the
+    /// values directly from your [`PluginState`][crate::params::PluginState] object, and modifying the
     /// values can be done using the functions on the [`ParamSetter`][crate::context::gui::ParamSetter].
     /// When you change a parameter value that way it will be broadcasted to the host and also
-    /// updated in your [`Params`][crate::params::Params] struct.
+    /// updated in your [`PluginState`][crate::params::PluginState].
     ///
     /// This function should return a handle to the editor, which will be dropped when the editor
     /// gets closed. Implement the [`Drop`] trait on the returned handle if you need to explicitly

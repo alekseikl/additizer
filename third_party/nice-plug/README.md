@@ -58,29 +58,9 @@ A [cookiecutter template](https://codeberg.org/RustAudio/nice-plug-template) is 
 - Standalone binaries can be made by calling `nice_export_standalone(Foo)` from
   your `main()` function. Standalones come with a CLI for configuration and full
   JACK audio, MIDI, and transport support.
-- Rich declarative parameter system without any boilerplate.
-  - Define parameters for your plugin by adding `FloatParam`, `IntParam`,
-    `BoolParam`, and `EnumParam<T>` fields to your parameter struct, assign
-    stable IDs to them with the `#[id = "foobar"]`, and a `#[derive(Params)]`
-    does all of the boring work for you.
-  - Parameters can have complex value distributions and the parameter objects
-    come with built-in smoothers and callbacks.
-  - Use simple enums deriving the `Enum` trait with the `EnumParam<T>` parameter
-    type for parameters that allow the user to choose between multiple discrete
-    options. That way you can use regular Rust pattern matching when working
-    with these values without having to do any conversions yourself.
-  - Store additional non-parameter state for your plugin by adding any field
-    that can be serialized with [Serde](https://serde.rs/) to your plugin's
-    `Params` object and annotating them with `#[persist = "key"]`.
-  - Optional support for state migrations, for handling breaking changes in
-    plugin parameters.
-  - Group your parameters into logical groups by nesting `Params` objects using
-    the `#[nested(group = "...")]`attribute.
-  - The `#[nested]` attribute also enables you to use multiple copies of the
-    same parameter, either as regular object fields or through arrays.
-  - When needed, you can also provide your own implementation for the `Params`
-    trait to enable compile time generated parameters and other bespoke
-    functionality.
+- Host parameters are reported through `PluginState`. Persistent fields are saved
+  and restored with `serialize_fields` and `deserialize_fields`. Parameter value
+  changes arrive as note events.
 - Stateful. Behaves mostly like JUCE, just without all of the boilerplate.
 - Comes with a simple yet powerful way to asynchronously run background tasks
   from a plugin that's both type-safe and realtime-safe.

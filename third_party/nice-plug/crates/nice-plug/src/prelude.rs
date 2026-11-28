@@ -1,7 +1,6 @@
 // Used in [`AudioIOLayout`]
 pub use std::num::NonZeroU32;
 
-// Re-export the macros, derive macros are already re-exported from their respective modules
 pub use crate::debug::*;
 
 pub use crate::nice_export_clap;
@@ -27,11 +26,7 @@ pub use crate::context::remote_controls::{
 pub use crate::editor::{Editor, Modifiers, ParentWindowHandle, ResizeHint, VirtualKeyCode};
 pub use crate::midi::sysex::SysExMessage;
 pub use crate::midi::{MidiConfig, NoteEvent, PluginNoteEvent, control_change};
-pub use crate::params::Params;
 pub use crate::params::PluginState;
-pub use crate::params::enums::Enum;
-pub use crate::params::range::{FloatRange, IntRange};
-pub use crate::params::smoothing::{AtomicF32, Smoothable, Smoother, SmoothingStyle};
 pub use crate::params::ParamFlags;
 pub use crate::plugin::SavedState;
 pub use crate::plugin::{Plugin, ProcessStatus, TaskExecutor};
