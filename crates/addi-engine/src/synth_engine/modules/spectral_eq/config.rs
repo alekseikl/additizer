@@ -4,11 +4,12 @@ use addi_dsp::filters::{
     control::{MAX_DRIVE, MIN_DRIVE, q_from_resonance},
     spectral_filter::FilterType,
 };
+use addi_dsp::utils::sanitize;
 
 use crate::{
     synth_engine::MIN_CUTOFF,
     synth_engine::{
-        ModuleId, Smp, StereoSample,
+        MAX_CUTOFF, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, Smp, StereoSample,
         spectral_filter::{MAX_Q_ROLLOFF, MIN_Q_ROLLOFF},
     },
 };
@@ -40,13 +41,16 @@ impl Default for EqFilter {
 }
 
 impl EqFilter {
-    pub fn sanitized(self) -> Self {
-        Self {
-            filter_type: self.filter_type,
-            cutoff_hz: self.cutoff_hz.clamp(MIN_CUTOFF_HZ, MAX_CUTOFF_HZ),
-            q: self.q.clamp(MIN_Q, MAX_Q),
-            drive: self.drive.clamp(MIN_DRIVE, MAX_DRIVE),
-        }
+    /// Clamp cutoff, Q, and drive.
+    pub fn sanitize(&mut self) {
+        self.cutoff_hz = sanitize(self.cutoff_hz, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ);
+        self.q = sanitize(self.q, MIN_Q, MAX_Q);
+        self.drive = sanitize(self.drive, MIN_DRIVE, MAX_DRIVE);
+    }
+
+    pub fn sanitized(mut self) -> Self {
+        self.sanitize();
+        self
     }
 }
 
@@ -74,5 +78,22 @@ impl Default for SpectralEqConfig {
             cutoff: 0.0.into(),
             output_level: 0.0.into(),
         }
+    }
+}
+
+impl SpectralEqConfig {
+    /// Clamp each band and the shared cutoff, Q shelf, and output level.
+    pub fn sanitize(&mut self) {
+        self.filters.truncate(MAX_EQ_FILTERS);
+
+        for filter in &mut self.filters {
+            filter.sanitize();
+        }
+
+        self.keytrack = sanitize(self.keytrack, 0.0, 1.0);
+        self.q_cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
+        self.q_rolloff.sanitize(MIN_Q_ROLLOFF, MAX_Q_ROLLOFF);
+        self.cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
+        self.output_level.sanitize(MIN_LEVEL_DB, MAX_LEVEL_DB);
     }
 }

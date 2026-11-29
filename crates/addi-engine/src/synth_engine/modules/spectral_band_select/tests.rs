@@ -36,15 +36,15 @@ fn frequency_gap_between_harmonics_selects_nothing() {
 
 #[test]
 fn config_clamps_harmonic_and_frequency_limits() {
-    let module = <SpectralBandSelect>::from_config(&SpectralBandSelectConfig {
+    let mut config = SpectralBandSelectConfig {
         id: 3,
         mode: BandSelectMode::Frequency,
         harmonic_from: 0,
         harmonic_to: u16::MAX,
         freq_from: 1.0,
         freq_to: 100_000.0,
-    });
-    let config = module.get_config();
+    };
+    config.sanitize();
 
     assert_eq!(config.harmonic_from, MIN_HARMONIC);
     assert_eq!(config.harmonic_to, MAX_HARMONIC_END);

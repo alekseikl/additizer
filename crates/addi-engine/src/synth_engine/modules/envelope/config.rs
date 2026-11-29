@@ -1,9 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+use addi_dsp::utils::sanitize;
+
 use crate::{
     synth_engine::from_ms,
     synth_engine::{ModuleId, Smp, StereoSample},
 };
+
+/// Longest delay, attack, hold, decay, or release, in seconds.
+const MAX_STAGE_TIME: Smp = 8.0;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct EnvelopeConfig {
@@ -38,5 +43,20 @@ impl Default for EnvelopeConfig {
             release: from_ms(300.0).into(),
             release_slope: 0.2,
         }
+    }
+}
+
+impl EnvelopeConfig {
+    /// Clamp stage times, slopes, and sustain.
+    pub fn sanitize(&mut self) {
+        self.delay.sanitize(0.0, MAX_STAGE_TIME);
+        self.attack.sanitize(0.0, MAX_STAGE_TIME);
+        self.attack_slope = sanitize(self.attack_slope, -1.0, 1.0);
+        self.hold.sanitize(0.0, MAX_STAGE_TIME);
+        self.decay.sanitize(0.0, MAX_STAGE_TIME);
+        self.decay_slope = sanitize(self.decay_slope, -1.0, 1.0);
+        self.sustain.sanitize(0.0, 1.0);
+        self.release.sanitize(0.0, MAX_STAGE_TIME);
+        self.release_slope = sanitize(self.release_slope, -1.0, 1.0);
     }
 }

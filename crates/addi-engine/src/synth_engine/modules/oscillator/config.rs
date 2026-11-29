@@ -1,9 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+use addi_dsp::utils::sanitize;
+
 use crate::{
     synth_engine::from_st,
     synth_engine::{ModuleId, Smp, StereoSample, oscillator::MAX_UNISON_VOICES},
 };
+
+const MAX_FREQUENCY_SHIFT: Smp = 1_000.0;
+const MAX_UNISON_GAIN: Smp = 10.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnisonStyle {
@@ -43,6 +48,17 @@ impl Default for UnisonConfig {
             gain: 1.0.into(),
             gain_to: 1.0.into(),
         }
+    }
+}
+
+impl UnisonConfig {
+    /// Clamp phases and per-voice gains.
+    pub fn sanitize(&mut self) {
+        self.initial_phase.sanitize(-1.0, 1.0);
+        self.phase_shift.sanitize(-1.0, 1.0);
+        self.phase_shift_to.sanitize(-1.0, 1.0);
+        self.gain.sanitize(0.0, MAX_UNISON_GAIN);
+        self.gain_to.sanitize(0.0, MAX_UNISON_GAIN);
     }
 }
 
@@ -91,6 +107,27 @@ impl Default for OscillatorConfig {
             phases_blend: 0.0.into(),
             gains_blend: 0.8.into(),
             unison: Default::default(),
+        }
+    }
+}
+
+impl OscillatorConfig {
+    /// Clamp unison, detune, phase, and frequency shift.
+    pub fn sanitize(&mut self) {
+        self.unison_voices = self.unison_voices.clamp(1, MAX_UNISON_VOICES);
+        self.unison_stereo = sanitize(self.unison_stereo, 0.0, 1.0);
+        self.phase_random = sanitize(self.phase_random, 0.0, 1.0);
+        self.phase_random_stereo = sanitize(self.phase_random_stereo, 0.0, 1.0);
+        self.detune.sanitize(0.0, from_st(1.0));
+        self.detune_focus.sanitize(-1.0, 1.0);
+        self.phase_shift.sanitize(-1.0, 1.0);
+        self.frequency_shift
+            .sanitize(-MAX_FREQUENCY_SHIFT, MAX_FREQUENCY_SHIFT);
+        self.phases_blend.sanitize(0.0, 1.0);
+        self.gains_blend.sanitize(0.0, 1.0);
+
+        for unison in &mut self.unison {
+            unison.sanitize();
         }
     }
 }

@@ -122,17 +122,14 @@ fn set_segments_rebakes_the_table() {
 }
 
 #[test]
-fn from_config_sanitizes_params() {
-    let lfo = TestLfo::from_config(
-        &LfoConfig {
-            rate: StereoSample::new(1_000.0, Smp::NAN),
-            phase_shift: StereoSample::new(-4.0, 0.25),
-            segments: RelSegments::from_points(&[(0.0, -2.0), (1.0, 3.0)], false),
-            ..LfoConfig::default()
-        },
-        16,
-    );
-    let config = lfo.get_config();
+fn sanitize_clamps_params() {
+    let mut config = LfoConfig {
+        rate: StereoSample::new(1_000.0, Smp::NAN),
+        phase_shift: StereoSample::new(-4.0, 0.25),
+        segments: RelSegments::from_points(&[(0.0, -2.0), (1.0, 3.0)], false),
+        ..LfoConfig::default()
+    };
+    config.sanitize();
 
     assert_eq!(config.rate, StereoSample::new(100.0, 0.0));
     assert_eq!(config.phase_shift, StereoSample::new(-1.0, 0.25));

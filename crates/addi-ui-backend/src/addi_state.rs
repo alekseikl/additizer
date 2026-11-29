@@ -77,7 +77,10 @@ impl AddiState {
         self.ui_bridge.lock().take();
     }
 
-    pub fn load_preset(&self, preset: &Preset) -> bool {
+    pub fn load_preset(&self, mut preset: Box<Preset>) -> bool {
+        preset.info = PresetInfo::default();
+        preset.engine.sanitize();
+
         let Some(mut engine) = self.build_engine(&preset.engine, preset.oversampling) else {
             return false;
         };
@@ -86,12 +89,7 @@ impl AddiState {
             return false;
         };
 
-        **self.preset.lock() = Preset {
-            info: PresetInfo::default(),
-            engine: preset.engine.clone(),
-            oversampling: preset.oversampling,
-            ui: preset.ui.clone(),
-        };
+        *self.preset.lock() = preset;
         *self.engine.lock() = Some(Box::new(engine));
         self.ui_bridge.lock().replace(Box::new(bridge));
         true
@@ -216,7 +214,7 @@ impl PluginState for AddiState {
         let Some(data) = serialized.get(PRESET_FIELD) else {
             return;
         };
-        let preset = match serde_json::from_str::<Preset>(data) {
+        let mut preset = match serde_json::from_str::<Box<Preset>>(data) {
             Ok(preset) => preset,
             Err(err) => {
                 tracing::error!("Could not deserialize '{PRESET_FIELD}': {err}");
@@ -225,9 +223,10 @@ impl PluginState for AddiState {
         };
 
         if self.host_sample_rate.load(Ordering::Acquire) != 0.0 {
-            self.load_preset(&preset);
+            self.load_preset(preset);
         } else {
-            **self.preset.lock() = preset;
+            preset.engine.sanitize();
+            *self.preset.lock() = preset;
         }
     }
 }

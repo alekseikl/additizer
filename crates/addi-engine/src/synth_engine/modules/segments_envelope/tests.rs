@@ -416,14 +416,14 @@ fn keep_alive_is_ignored_without_a_release_point() {
 }
 
 #[test]
-fn from_config_sanitizes_params() {
-    let env: SegmentsEnvelope = SegmentsEnvelope::from_config(&SegmentsEnvelopeConfig {
+fn sanitize_clamps_params() {
+    let mut config = SegmentsEnvelopeConfig {
         rate: StereoSample::new(1_000.0, Smp::NAN),
         phase_shift: StereoSample::new(-4.0, 2.0),
         segments: RelSegments::from_points(&[(0.0, -2.0), (1.0, 3.0)], false),
         ..SegmentsEnvelopeConfig::default()
-    });
-    let config = env.get_config();
+    };
+    config.sanitize();
 
     assert_eq!(config.rate, StereoSample::new(50.0, 0.0));
     assert_eq!(config.phase_shift, StereoSample::new(0.0, 1.0));

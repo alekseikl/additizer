@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use addi_dsp::utils::sanitize;
+
 use crate::{
     synth_engine::from_ms,
     synth_engine::{
@@ -11,7 +13,8 @@ use crate::{
         segments_envelope::SegmentsEnvelopeConfig, spectral_band_select::SpectralBandSelectConfig,
         spectral_blend::SpectralBlendConfig, spectral_eq::SpectralEqConfig,
         spectral_filter::SpectralFilterConfig, spectral_mixer::SpectralMixerConfig,
-        spectral_noise::SpectralNoiseConfig, svf::SvfConfig, wave_shaper::WaveShaperConfig,
+        spectral_noise::SpectralNoiseConfig, svf::SvfConfig, voices::AVAILABLE_VOICES,
+        wave_shaper::WaveShaperConfig,
     },
 };
 
@@ -154,6 +157,32 @@ impl ModuleConfig {
             Self::ExternalParam(cfg) => cfg.id = id,
         }
     }
+
+    /// Clamp the contained module.
+    pub fn sanitize(&mut self) {
+        match self {
+            Self::Oscillator(cfg) => cfg.sanitize(),
+            Self::Envelope(cfg) => cfg.sanitize(),
+            Self::Lfo(cfg) => cfg.sanitize(),
+            Self::ModMap(cfg) => cfg.sanitize(),
+            Self::MultiEnvelope(cfg) => cfg.sanitize(),
+            Self::SegmentsEnvelope(cfg) => cfg.sanitize(),
+            Self::Pitch(cfg) => cfg.sanitize(),
+            Self::Amplifier(cfg) => cfg.sanitize(),
+            Self::Mixer(cfg) => cfg.sanitize(),
+            Self::WaveShaper(cfg) => cfg.sanitize(),
+            Self::Svf(cfg) => cfg.sanitize(),
+            Self::SpectralFilter(cfg) => cfg.sanitize(),
+            Self::SpectralEq(cfg) => cfg.sanitize(),
+            Self::SpectralBandSelect(cfg) => cfg.sanitize(),
+            Self::SpectralBlend(cfg) => cfg.sanitize(),
+            Self::SpectralMixer(cfg) => cfg.sanitize(),
+            Self::HarmonicEditor(cfg) => cfg.sanitize(),
+            Self::SpectralNoise(cfg) => cfg.sanitize(),
+            Self::Expressions(cfg) => cfg.sanitize(),
+            Self::ExternalParam(cfg) => cfg.sanitize(),
+        }
+    }
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -162,3 +191,19 @@ pub struct EngineConfig {
     pub modules: Vec<ModuleConfig>,
     pub links: Vec<LinkConfig>,
 }
+
+impl EngineConfig {
+    /// Clamp polyphony, voice kill time, output gain, and every module.
+    pub fn sanitize(&mut self) {
+        self.engine.num_voices = self.engine.num_voices.clamp(1, AVAILABLE_VOICES);
+        self.engine.voice_kill_time = sanitize(self.engine.voice_kill_time, 0.0, from_ms(50.0));
+        self.engine.output_gain.sanitize(0.0, 4.0);
+
+        for module in &mut self.modules {
+            module.sanitize();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

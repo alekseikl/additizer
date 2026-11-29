@@ -56,6 +56,13 @@ impl StereoSample {
     pub fn clamp(&self, min: Smp, max: Smp) -> Self {
         self.map(|channel| channel.clamp(min, max))
     }
+
+    /// Clamp each channel into `[min, max]`. Non-finite channels become `0`.
+    pub fn sanitize(&mut self, min: Smp, max: Smp) {
+        for channel in &mut self.channels {
+            *channel = crate::utils::sanitize(*channel, min, max);
+        }
+    }
 }
 
 impl Default for StereoSample {
@@ -132,5 +139,18 @@ impl FromIterator<Smp> for StereoSample {
             *lhs = rhs;
         }
         value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_clamps_each_channel_and_replaces_non_finite_values() {
+        let mut sample = StereoSample::new(8.0, Smp::NAN);
+        sample.sanitize(-1.0, 1.0);
+
+        assert_eq!(sample, StereoSample::new(1.0, 0.0));
     }
 }

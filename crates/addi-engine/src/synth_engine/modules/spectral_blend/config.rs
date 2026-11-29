@@ -16,3 +16,10 @@ impl Default for SpectralBlendConfig {
         }
     }
 }
+
+impl SpectralBlendConfig {
+    /// Clamp the blend.
+    pub fn sanitize(&mut self) {
+        self.blend.sanitize(0.0, 1.0);
+    }
+}

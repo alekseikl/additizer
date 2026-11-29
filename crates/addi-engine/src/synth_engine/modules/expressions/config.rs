@@ -18,3 +18,8 @@ impl Default for ExpressionsConfig {
         }
     }
 }
+
+impl ExpressionsConfig {
+    /// Expression and the release-velocity flag are already discrete.
+    pub fn sanitize(&mut self) {}
+}

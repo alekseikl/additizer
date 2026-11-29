@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::{segments::rel_segments::RelSegments, utils::sanitize};
+use addi_dsp::segments::rel_segments::RelSegments;
 
 use super::Timebase;
 use crate::synth_engine::{ModuleId, Smp, StereoSample};
@@ -50,10 +50,8 @@ impl Default for LfoConfig {
 impl LfoConfig {
     /// Clamp rate, phase shift, and the breakpoint curve.
     pub fn sanitize(&mut self) {
-        self.rate = self.rate.map(|rate| sanitize(rate, MIN_RATE, MAX_RATE));
-        self.phase_shift = self
-            .phase_shift
-            .map(|phase_shift| sanitize(phase_shift, MIN_PHASE_SHIFT, MAX_PHASE_SHIFT));
+        self.rate.sanitize(MIN_RATE, MAX_RATE);
+        self.phase_shift.sanitize(MIN_PHASE_SHIFT, MAX_PHASE_SHIFT);
         self.segments.sanitize();
     }
 }

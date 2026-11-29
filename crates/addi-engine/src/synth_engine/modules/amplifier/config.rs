@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::synth_engine::{ModuleId, StereoSample};
+use crate::synth_engine::{MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, StereoSample};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AmplifierConfig {
@@ -20,5 +20,14 @@ impl Default for AmplifierConfig {
             level: 0.0.into(),
             pan: 0.0.into(),
         }
+    }
+}
+
+impl AmplifierConfig {
+    /// Clamp gain, level, and pan.
+    pub fn sanitize(&mut self) {
+        self.gain.sanitize(-1.0, 1.0);
+        self.level.sanitize(MIN_LEVEL_DB, MAX_LEVEL_DB);
+        self.pan.sanitize(-1.0, 1.0);
     }
 }

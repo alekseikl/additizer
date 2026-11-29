@@ -205,16 +205,13 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
     }
 
     pub fn from_config(config: &config::SegmentsEnvelopeConfig) -> Self {
-        let mut config = config.clone();
-        config.sanitize();
-
         let (audio_end, ui_end) = L::create_link_pair();
 
         Self {
             id: config.id,
-            params: Params::from_config(&config),
+            params: Params::from_config(config),
             channel_params: array::from_fn(|channel_idx| {
-                ChannelParams::from_config(&config, channel_idx)
+                ChannelParams::from_config(config, channel_idx)
             }),
             audio_end,
             ui_end,

@@ -1,10 +1,17 @@
 use serde::{Deserialize, Serialize};
 
+use addi_dsp::filters::{
+    control::{MAX_DRIVE, MAX_RESONANCE, MIN_DRIVE, MIN_RESONANCE},
+    spectral_filter::FilterType,
+};
+use addi_dsp::utils::sanitize;
+
 use crate::{
     synth_engine::from_st,
-    synth_engine::{ModuleId, Smp, StereoSample},
+    synth_engine::{MAX_CUTOFF, MIN_CUTOFF, ModuleId, Smp, StereoSample},
 };
-use addi_dsp::filters::spectral_filter::FilterType;
+
+use super::{MAX_Q_ROLLOFF, MIN_Q_ROLLOFF};
 
 fn default_keytrack() -> Smp {
     1.0
@@ -37,5 +44,17 @@ impl Default for SpectralFilterConfig {
             resonance: 0.0.into(),
             drive: 0.0.into(),
         }
+    }
+}
+
+impl SpectralFilterConfig {
+    /// Clamp keytrack, cutoff, resonance, drive, and the Q shelf.
+    pub fn sanitize(&mut self) {
+        self.keytrack = sanitize(self.keytrack, 0.0, 1.0);
+        self.q_cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
+        self.q_rolloff.sanitize(MIN_Q_ROLLOFF, MAX_Q_ROLLOFF);
+        self.cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
+        self.resonance.sanitize(MIN_RESONANCE, MAX_RESONANCE);
+        self.drive.sanitize(MIN_DRIVE, MAX_DRIVE);
     }
 }

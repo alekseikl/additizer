@@ -41,8 +41,6 @@ struct Params {
 
 impl Params {
     fn from_config(c: &SpectralBandSelectConfig) -> Self {
-        let c = c.clone().sanitized();
-
         Self {
             mode: c.mode,
             harmonic_from: c.harmonic_from,

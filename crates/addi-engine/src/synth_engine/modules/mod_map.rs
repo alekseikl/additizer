@@ -175,17 +175,14 @@ impl<L: ModMapLinks> ModMap<L> {
     }
 
     pub fn from_config(config: &ModMapConfig, buffer_size: usize) -> Self {
-        let mut config = config.clone();
-        config.sanitize();
-
         let (audio_end, ui_end) = L::create_link_pair();
 
         let mut module = Self {
             id: config.id,
-            params: Params::from_config(&config),
+            params: Params::from_config(config),
             remap: false,
             channel_params: array::from_fn(|channel_idx| {
-                ChannelParams::from_config(&config, channel_idx)
+                ChannelParams::from_config(config, channel_idx)
             }),
             table: [0.0; TABLE_BUFFER_SIZE],
             buffers: Buffers::new(buffer_size),

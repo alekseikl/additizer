@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::synth_engine::{LevelType, ModuleId, StereoSample};
+use crate::synth_engine::{LevelType, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, StereoSample};
 
 pub const MAX_INPUTS: u8 = 6;
 
@@ -18,6 +18,13 @@ impl Default for InputConfig {
             level: StereoSample::ZERO,
             gain: StereoSample::ONE,
         }
+    }
+}
+
+impl InputConfig {
+    fn sanitize(&mut self) {
+        self.level.sanitize(MIN_LEVEL_DB, MAX_LEVEL_DB);
+        self.gain.sanitize(-1.0, 1.0);
     }
 }
 
@@ -41,5 +48,19 @@ impl Default for MixerConfig {
             output_level: 0.0.into(),
             output_gain: 1.0.into(),
         }
+    }
+}
+
+impl MixerConfig {
+    /// Clamp the input count and each level.
+    pub fn sanitize(&mut self) {
+        self.num_inputs = self.num_inputs.clamp(1, MAX_INPUTS);
+
+        for input in &mut self.inputs {
+            input.sanitize();
+        }
+
+        self.output_level.sanitize(MIN_LEVEL_DB, MAX_LEVEL_DB);
+        self.output_gain.sanitize(-1.0, 1.0);
     }
 }

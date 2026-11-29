@@ -54,7 +54,7 @@ impl NiceEguiApp for PluginEditor {
         self.show_ui_bridge(ui);
 
         if let Some(preset) = self.state.take_postponed_preset() {
-            self.addi_state.load_preset(&preset);
+            self.addi_state.load_preset(preset);
         }
         self.rescan_host_params_if_needed();
 

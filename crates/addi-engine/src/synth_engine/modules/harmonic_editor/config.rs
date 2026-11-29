@@ -2,9 +2,12 @@ use std::array;
 
 use serde::{Deserialize, Serialize};
 
+use addi_dsp::utils::sanitize;
+
 use crate::synth_engine::{
-    ModuleId, Smp,
+    MAX_BANDWIDTH, MAX_LEVEL_DB, ModuleId, Smp,
     buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE},
+    db_to_gain,
     voices::NUM_CHANNELS,
 };
 
@@ -47,6 +50,38 @@ impl Default for HarmonicEditorConfig {
             stereo: true,
             capture_input: false,
         }
+    }
+}
+
+impl HarmonicEditorConfig {
+    /// Clamp bandwidth and fit each channel's bins.
+    pub fn sanitize(&mut self) {
+        self.bandwidth = self.bandwidth.clamp(0, MAX_BANDWIDTH as i32);
+
+        let gain_limit = db_to_gain(MAX_LEVEL_DB);
+
+        for (amplitudes, phases) in self.amplitudes.iter_mut().zip(self.phases.iter_mut()) {
+            fit_bins(amplitudes, |amplitude| {
+                if amplitude.is_finite() {
+                    amplitude.min(gain_limit)
+                } else {
+                    0.0
+                }
+            });
+            fit_bins(phases, |phase| sanitize(phase, 0.0, 1.0));
+        }
+    }
+}
+
+fn fit_bins(values: &mut Vec<Smp>, clamp: impl Fn(Smp) -> Smp) {
+    values.resize(SPECTRAL_BUFFER_SIZE, 0.0);
+
+    if let Some(dc) = values.first_mut() {
+        *dc = 0.0;
+    }
+
+    for value in values.iter_mut().skip(DC_OFFSET) {
+        *value = clamp(*value);
     }
 }
 

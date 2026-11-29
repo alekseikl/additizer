@@ -42,7 +42,7 @@ impl Default for ModMapConfig {
 
 impl ModMapConfig {
     pub fn sanitize(&mut self) {
-        self.amount = self.amount.map(|amount| sanitize(amount, 0.0, 1.0));
+        self.amount.sanitize(0.0, 1.0);
         self.smooth = sanitize(self.smooth, 0.0, MAX_SMOOTH);
         self.segments.sanitize();
     }

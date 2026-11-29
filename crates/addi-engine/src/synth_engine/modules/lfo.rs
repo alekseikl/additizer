@@ -171,16 +171,13 @@ impl<L: LfoLinks> Lfo<L> {
     }
 
     pub fn from_config(config: &config::LfoConfig, buffer_size: usize) -> Self {
-        let mut config = config.clone();
-        config.sanitize();
-
         let (audio_end, ui_end) = L::create_link_pair();
 
         let mut lfo = Self {
             id: config.id,
-            params: Params::from_config(&config),
+            params: Params::from_config(config),
             channel_params: array::from_fn(|channel_idx| {
-                ChannelParams::from_config(&config, channel_idx)
+                ChannelParams::from_config(config, channel_idx)
             }),
             wave: [0.0; WAVEFORM_BUFFER_SIZE],
             buffers: Buffers::new(buffer_size),
