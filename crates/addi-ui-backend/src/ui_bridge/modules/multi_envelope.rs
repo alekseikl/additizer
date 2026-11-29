@@ -1,10 +1,40 @@
+use serde::{Deserialize, Serialize};
+
 use super::ModuleUiBridge;
-use addi_dsp::segments::time_segments::TimeSegments;
+use addi_dsp::segments::time_segments::{MAX_TIME, TimeSegments};
+use addi_dsp::utils::sanitize;
 use addi_engine::multi_envelope::{
     MultiEnvelope, MultiEnvelopeConfig, MultiEnvelopeLinks, MultiEnvelopePhase, MultiEnvelopeUiEnd,
     UiUpdate,
 };
 use addi_engine::{Input, ModuleId, StereoSample};
+
+/// Rows and visible time of the multi-envelope editor.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MultiEnvelopeViewCfg {
+    pub rows: i32,
+    /// Seconds across the plot.
+    pub span: f32,
+}
+
+impl Default for MultiEnvelopeViewCfg {
+    fn default() -> Self {
+        Self { rows: 4, span: 4.0 }
+    }
+}
+
+impl MultiEnvelopeViewCfg {
+    const MIN_ROWS: i32 = 1;
+    const MAX_ROWS: i32 = 24;
+    /// Shortest window the plot can show, in seconds.
+    const MIN_SPAN: f32 = 0.125;
+
+    /// Clamp the row count and the visible time into the range the plot can draw.
+    pub fn sanitize(&mut self) {
+        self.rows = self.rows.clamp(Self::MIN_ROWS, Self::MAX_ROWS);
+        self.span = sanitize(self.span, Self::MIN_SPAN, MAX_TIME).clamp(Self::MIN_SPAN, MAX_TIME);
+    }
+}
 
 pub struct MultiEnvelopeUiBridge<L: MultiEnvelopeLinks = crate::links::multi_envelope::Links> {
     ui_end: L::UiEnd,

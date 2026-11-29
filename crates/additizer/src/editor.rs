@@ -56,7 +56,7 @@ impl NiceEguiApp for PluginEditor {
         if let Some(preset) = self.state.take_postponed_preset() {
             self.addi_state.load_preset(&preset);
         }
-        let _ = self.rescan_host_params_if_needed();
+        self.rescan_host_params_if_needed();
 
         // `request_repaint` wakes the display link without setting
         // `redraw_requested`, so baseview pauses it again when this frame

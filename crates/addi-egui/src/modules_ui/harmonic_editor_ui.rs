@@ -1,6 +1,6 @@
 use crate::{
     ModuleUi,
-    bin_slider::{BinSlider, BinSliderMode},
+    bin_slider::BinSlider,
     module_label::ModuleLabel,
     slider::Slider,
     units::Units,
@@ -11,7 +11,10 @@ use addi_engine::{
     StereoSample,
     harmonic_editor::{EditRequest, HarmonicsRange, sawtooth_phase},
 };
-use addi_ui_backend::ui_bridge::modules::harmonic_editor::HarmonicEditorUiBridge;
+use addi_ui_backend::ui_bridge::modules::harmonic_editor::{
+    HarmonicBinMode, HarmonicEditorUiBridge,
+};
+use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 use egui::{
     Checkbox, ComboBox, DragValue, FontFamily, Grid, Id, Modal, RichText, ScrollArea, Sides, Ui,
@@ -103,7 +106,7 @@ impl EditFormState {
 pub struct HarmonicEditorUI {
     module_id: ModuleId,
     edit_form: Option<EditFormState>,
-    bin_mode: BinSliderMode,
+    bin_mode: HarmonicBinMode,
 }
 
 impl HarmonicEditorUI {
@@ -111,7 +114,7 @@ impl HarmonicEditorUI {
         Self {
             module_id,
             edit_form: None,
-            bin_mode: BinSliderMode::Amplitude,
+            bin_mode: HarmonicBinMode::Amplitude,
         }
     }
 
@@ -131,13 +134,17 @@ impl HarmonicEditorUI {
 
         ui.add_space(16.0);
 
+        let mut bin_mode_changed = false;
+
         ui.horizontal(|ui| {
             ComboBox::from_id_salt(("harmonic-bin-view", module_id))
                 .selected_text(self.bin_mode.label())
                 .width(0.0)
                 .show_ui(ui, |ui| {
-                    for &mode in BinSliderMode::ALL {
-                        ui.selectable_value(&mut self.bin_mode, mode, mode.label());
+                    for &mode in HarmonicBinMode::ALL {
+                        bin_mode_changed |= ui
+                            .selectable_value(&mut self.bin_mode, mode, mode.label())
+                            .changed();
                     }
                 });
 
@@ -207,8 +214,8 @@ impl HarmonicEditorUI {
 
                             for idx in 1..SPECTRAL_BUFFER_SIZE {
                                 let mut value = match self.bin_mode {
-                                    BinSliderMode::Amplitude => harmonics.amplitude(idx),
-                                    BinSliderMode::Phase => harmonics.phase(idx),
+                                    HarmonicBinMode::Amplitude => harmonics.amplitude(idx),
+                                    HarmonicBinMode::Phase => harmonics.phase(idx),
                                 };
 
                                 if ui
@@ -216,10 +223,10 @@ impl HarmonicEditorUI {
                                         BinSlider::new(&mut value)
                                             .mode(self.bin_mode)
                                             .default(match self.bin_mode {
-                                                BinSliderMode::Amplitude => {
+                                                HarmonicBinMode::Amplitude => {
                                                     StereoSample::splat(1.0)
                                                 }
-                                                BinSliderMode::Phase => {
+                                                HarmonicBinMode::Phase => {
                                                     StereoSample::splat(sawtooth_phase(idx))
                                                 }
                                             })
@@ -229,10 +236,10 @@ impl HarmonicEditorUI {
                                     .changed()
                                 {
                                     match self.bin_mode {
-                                        BinSliderMode::Amplitude => {
+                                        HarmonicBinMode::Amplitude => {
                                             harmonics.set_amplitude(idx, value);
                                         }
-                                        BinSliderMode::Phase => {
+                                        HarmonicBinMode::Phase => {
                                             harmonics.set_phase(idx, value);
                                         }
                                     }
@@ -243,10 +250,10 @@ impl HarmonicEditorUI {
 
                         if let Some((idx, value)) = changed {
                             match self.bin_mode {
-                                BinSliderMode::Amplitude => {
+                                HarmonicBinMode::Amplitude => {
                                     editor_bridge.set_harmonic(idx, value);
                                 }
-                                BinSliderMode::Phase => {
+                                HarmonicBinMode::Phase => {
                                     editor_bridge.set_phase(idx, value);
                                 }
                             }
@@ -293,6 +300,12 @@ impl HarmonicEditorUI {
             && Self::show_edit_modal(editor_bridge, ui, self.module_id, &mut state)
         {
             self.edit_form.replace(state);
+        }
+
+        if bin_mode_changed
+            && let Some(ModuleViewCfg::HarmonicEditor(view_cfg)) = bridge.view_cfg_mut(module_id)
+        {
+            view_cfg.bin_mode = self.bin_mode;
         }
     }
 
@@ -501,6 +514,12 @@ impl HarmonicEditorUI {
 impl ModuleUi for HarmonicEditorUI {
     fn module_id(&self) -> Option<ModuleId> {
         Some(self.module_id)
+    }
+
+    fn on_open(&mut self, bridge: &mut UiBridge) {
+        if let Some(ModuleViewCfg::HarmonicEditor(view_cfg)) = bridge.view_cfg_mut(self.module_id) {
+            self.bin_mode = view_cfg.bin_mode;
+        }
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {

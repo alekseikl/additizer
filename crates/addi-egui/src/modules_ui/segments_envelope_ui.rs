@@ -1,4 +1,6 @@
-use addi_ui_backend::ui_bridge::modules::segments_envelope::SegmentsEnvelopeUiBridge;
+use addi_ui_backend::ui_bridge::modules::segments_envelope::{
+    SegmentsEnvelopeUiBridge, SegmentsEnvelopeViewCfg,
+};
 use egui::{Checkbox, ComboBox, Grid, Ui};
 
 use crate::{
@@ -7,6 +9,7 @@ use crate::{
 };
 use addi_engine::segments_envelope::Timebase;
 use addi_engine::{Input, ModuleId, ModuleType};
+use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct SegmentsEnvelopeUi {
@@ -47,11 +50,22 @@ impl SegmentsEnvelopeUi {
             None
         };
 
-        if self
-            .editor
-            .ui_at(ui, envelope_bridge.segments_mut(), playhead)
-        {
+        let (segments_changed, controls_changed) =
+            self.editor
+                .ui_at(ui, envelope_bridge.segments_mut(), playhead);
+
+        if segments_changed {
             envelope_bridge.sync_segments();
+        }
+
+        if controls_changed
+            && let Some(ModuleViewCfg::SegmentsEnvelope(stored)) = bridge.view_cfg_mut(module_id)
+        {
+            **stored = SegmentsEnvelopeViewCfg {
+                columns: self.editor.columns(),
+                rows: self.editor.rows(),
+                tool: self.editor.segment_tool(),
+            };
         }
 
         ui.add_space(12.0);
@@ -143,6 +157,14 @@ impl SegmentsEnvelopeUi {
 impl ModuleUi for SegmentsEnvelopeUi {
     fn module_id(&self) -> Option<ModuleId> {
         Some(self.module_id)
+    }
+
+    fn on_open(&mut self, bridge: &mut UiBridge) {
+        if let Some(ModuleViewCfg::SegmentsEnvelope(view_cfg)) = bridge.view_cfg_mut(self.module_id)
+        {
+            self.editor
+                .load_view(view_cfg.columns, view_cfg.rows, view_cfg.tool);
+        }
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {

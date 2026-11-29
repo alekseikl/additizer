@@ -1,7 +1,7 @@
 use addi_dsp::{from_ms, from_st};
 use addi_engine::{
-    EngineConfig, Input, LinkConfig, ModuleConfig, ModuleId, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
-    StereoSample, amplifier::AmplifierConfig, envelope::EnvelopeConfig,
+    EngineConfig, Input, LinkConfig, ModuleConfig, ModuleId, ModuleType, OUTPUT_MODULE_ID,
+    PITCH_MODULE_ID, StereoSample, amplifier::AmplifierConfig, envelope::EnvelopeConfig,
     harmonic_editor::HarmonicEditorConfig, oscillator::OscillatorConfig,
     spectral_filter::SpectralFilterConfig,
 };
@@ -11,7 +11,7 @@ use crate::{
     preset::{Preset, PresetInfo},
     ui_bridge::{
         GridVec,
-        ui_config::{UiConfig, UiModuleConfig},
+        ui_config::{ModuleViewCfg, UiConfig, UiModuleConfig},
     },
 };
 
@@ -43,6 +43,11 @@ fn default_ui_config() -> UiConfig {
                 position: GridVec {
                     x: grid_x,
                     y: grid_y,
+                },
+                view_cfg: if id == HARMONIC_EDITOR_ID {
+                    ModuleViewCfg::for_type(ModuleType::HarmonicEditor)
+                } else {
+                    ModuleViewCfg::None
                 },
             },
         );

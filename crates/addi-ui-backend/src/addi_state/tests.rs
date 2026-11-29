@@ -4,7 +4,7 @@ use addi_engine::external_param::ExternalParamConfig;
 use nice_plug_core::params::ParamFlags;
 use rustc_hash::FxHashMap;
 
-use crate::ui_bridge::ui_config::{UiConfig, UiModuleConfig};
+use crate::ui_bridge::ui_config::{ModuleViewCfg, UiConfig, UiModuleConfig};
 
 use super::*;
 
@@ -28,6 +28,7 @@ fn preset_with_params(modules: Vec<(i32, usize, &str, f32)>) -> Preset {
                     id,
                     label: label.to_string(),
                     position: Default::default(),
+                    view_cfg: ModuleViewCfg::None,
                 },
             );
             ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {

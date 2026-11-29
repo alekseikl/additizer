@@ -1,4 +1,4 @@
-use addi_ui_backend::ui_bridge::modules::lfo::LfoUiBridge;
+use addi_ui_backend::ui_bridge::modules::lfo::{LfoUiBridge, LfoViewCfg};
 use egui::{Checkbox, ComboBox, Grid, Ui};
 
 use crate::{
@@ -7,6 +7,7 @@ use crate::{
 };
 use addi_engine::lfo::Timebase;
 use addi_engine::{Input, ModuleId, ModuleType};
+use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct LfoUi {
@@ -30,8 +31,20 @@ impl LfoUi {
 
         let phase = bridge.has_active_voices().then(|| lfo_bridge.get_phase());
 
-        if self.editor.ui(ui, lfo_bridge.segments_mut(), phase) {
+        let (segments_changed, controls_changed) =
+            self.editor.ui(ui, lfo_bridge.segments_mut(), phase);
+
+        if segments_changed {
             lfo_bridge.sync_segments();
+        }
+
+        if controls_changed && let Some(ModuleViewCfg::Lfo(stored)) = bridge.view_cfg_mut(module_id)
+        {
+            **stored = LfoViewCfg {
+                columns: self.editor.columns(),
+                rows: self.editor.rows(),
+                tool: self.editor.segment_tool(),
+            };
         }
 
         ui.add_space(12.0);
@@ -110,6 +123,13 @@ impl LfoUi {
 impl ModuleUi for LfoUi {
     fn module_id(&self) -> Option<ModuleId> {
         Some(self.module_id)
+    }
+
+    fn on_open(&mut self, bridge: &mut UiBridge) {
+        if let Some(ModuleViewCfg::Lfo(view_cfg)) = bridge.view_cfg_mut(self.module_id) {
+            self.editor
+                .load_view(view_cfg.columns, view_cfg.rows, view_cfg.tool);
+        }
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {

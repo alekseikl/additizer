@@ -3,7 +3,15 @@ use std::ops::Add;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use addi_engine::ModuleId;
+use addi_engine::{ModuleId, ModuleType};
+
+pub use super::tool::{Pattern, Tool};
+
+use super::modules::harmonic_editor::HarmonicEditorViewCfg;
+use super::modules::lfo::LfoViewCfg;
+use super::modules::mod_map::ModMapViewCfg;
+use super::modules::multi_envelope::MultiEnvelopeViewCfg;
+use super::modules::segments_envelope::SegmentsEnvelopeViewCfg;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct GridVec {
@@ -43,9 +51,103 @@ pub struct UiModuleConfig {
     pub label: String,
     #[serde(default)]
     pub position: GridVec,
+    #[serde(default, skip_serializing_if = "ModuleViewCfg::is_none")]
+    pub view_cfg: ModuleViewCfg,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct UiConfig {
     pub modules: FxHashMap<ModuleId, UiModuleConfig>,
 }
+
+/// Per-module editor view.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum ModuleViewCfg {
+    #[default]
+    None,
+    Lfo(Box<LfoViewCfg>),
+    SegmentsEnvelope(Box<SegmentsEnvelopeViewCfg>),
+    ModMap(Box<ModMapViewCfg>),
+    MultiEnvelope(Box<MultiEnvelopeViewCfg>),
+    HarmonicEditor(Box<HarmonicEditorViewCfg>),
+}
+
+impl ModuleViewCfg {
+    pub fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+
+    /// Default view for a newly added module.
+    pub fn for_type(module_type: ModuleType) -> Self {
+        match module_type {
+            ModuleType::Lfo => Self::Lfo(Box::default()),
+            ModuleType::SegmentsEnvelope => Self::SegmentsEnvelope(Box::default()),
+            ModuleType::ModMap => Self::ModMap(Box::default()),
+            ModuleType::MultiEnvelope => Self::MultiEnvelope(Box::default()),
+            ModuleType::HarmonicEditor => Self::HarmonicEditor(Box::default()),
+            ModuleType::Output
+            | ModuleType::Envelope
+            | ModuleType::Amplifier
+            | ModuleType::Mixer
+            | ModuleType::Oscillator
+            | ModuleType::SpectralFilter
+            | ModuleType::SpectralEq
+            | ModuleType::SpectralBandSelect
+            | ModuleType::SpectralBlend
+            | ModuleType::SpectralMixer
+            | ModuleType::SpectralNoise
+            | ModuleType::ExternalParam
+            | ModuleType::Pitch
+            | ModuleType::WaveShaper
+            | ModuleType::Svf
+            | ModuleType::Expressions => Self::None,
+        }
+    }
+
+    /// Replace this view when it belongs to a different module type, or when an older preset
+    /// left [`Self::None`] on a module that now stores a view.
+    pub fn ensure(&mut self, module_type: ModuleType) {
+        if !self.fits(module_type) {
+            *self = Self::for_type(module_type);
+        }
+
+        self.sanitize();
+    }
+
+    fn sanitize(&mut self) {
+        match self {
+            Self::None => {}
+            Self::Lfo(view_cfg) => view_cfg.sanitize(),
+            Self::SegmentsEnvelope(view_cfg) => view_cfg.sanitize(),
+            Self::ModMap(view_cfg) => view_cfg.sanitize(),
+            Self::MultiEnvelope(view_cfg) => view_cfg.sanitize(),
+            Self::HarmonicEditor(view_cfg) => view_cfg.sanitize(),
+        }
+    }
+
+    fn stores_view(module_type: ModuleType) -> bool {
+        matches!(
+            module_type,
+            ModuleType::Lfo
+                | ModuleType::SegmentsEnvelope
+                | ModuleType::ModMap
+                | ModuleType::MultiEnvelope
+                | ModuleType::HarmonicEditor
+        )
+    }
+
+    fn fits(&self, module_type: ModuleType) -> bool {
+        match (self, module_type) {
+            (Self::Lfo(_), ModuleType::Lfo)
+            | (Self::SegmentsEnvelope(_), ModuleType::SegmentsEnvelope)
+            | (Self::ModMap(_), ModuleType::ModMap)
+            | (Self::MultiEnvelope(_), ModuleType::MultiEnvelope)
+            | (Self::HarmonicEditor(_), ModuleType::HarmonicEditor) => true,
+            (Self::None, module_type) => !Self::stores_view(module_type),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

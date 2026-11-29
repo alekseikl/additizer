@@ -1,9 +1,40 @@
+use serde::{Deserialize, Serialize};
+
 use super::ModuleUiBridge;
 use addi_engine::harmonic_editor::{
     EditRequest, HarmonicEditor, HarmonicEditorConfig, HarmonicEditorLinks, HarmonicEditorUiEnd,
     Harmonics, clamp_bandwidth,
 };
 use addi_engine::{ComplexSample, ModuleId, SPECTRAL_BUFFER_SIZE, StereoSample};
+
+/// Amplitude or phase columns in the harmonic editor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarmonicEditorViewCfg {
+    pub bin_mode: HarmonicBinMode,
+}
+
+impl HarmonicEditorViewCfg {
+    /// The bin mode is a closed set, so a loaded value is already in range.
+    pub fn sanitize(&mut self) {}
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HarmonicBinMode {
+    #[default]
+    Amplitude,
+    Phase,
+}
+
+impl HarmonicBinMode {
+    pub const ALL: &[Self] = &[Self::Amplitude, Self::Phase];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Amplitude => "Amplitudes",
+            Self::Phase => "Phases",
+        }
+    }
+}
 
 pub struct HarmonicEditorUiBridge<L: HarmonicEditorLinks = crate::links::harmonic_editor::Links> {
     ui_end: L::UiEnd,

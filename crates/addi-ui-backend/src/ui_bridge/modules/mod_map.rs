@@ -1,7 +1,41 @@
+use serde::{Deserialize, Serialize};
+
 use super::ModuleUiBridge;
+use crate::ui_bridge::ui_config::Tool;
 use addi_dsp::segments::rel_segments::RelSegments;
 use addi_engine::mod_map::{ModMap, ModMapConfig, ModMapLinks, ModMapUiEnd};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
+
+/// Grid and paint tool of the mod-map curve editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModMapViewCfg {
+    pub columns: i32,
+    pub rows: i32,
+    pub tool: Tool,
+}
+
+impl Default for ModMapViewCfg {
+    fn default() -> Self {
+        Self {
+            columns: 8,
+            rows: 1,
+            tool: Tool::Edit,
+        }
+    }
+}
+
+impl ModMapViewCfg {
+    const MIN_COLUMNS: i32 = 1;
+    const MAX_COLUMNS: i32 = 32;
+    const MIN_ROWS: i32 = 1;
+    const MAX_ROWS: i32 = 24;
+
+    /// Clamp the grid into the range the curve editor can draw.
+    pub fn sanitize(&mut self) {
+        self.columns = self.columns.clamp(Self::MIN_COLUMNS, Self::MAX_COLUMNS);
+        self.rows = self.rows.clamp(Self::MIN_ROWS, Self::MAX_ROWS);
+    }
+}
 
 pub struct ModMapUiBridge<L: ModMapLinks = crate::links::mod_map::Links> {
     ui_end: L::UiEnd,

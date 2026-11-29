@@ -4,8 +4,10 @@ use addi_dsp::{RelSegments, segments::rel_segments::MAX_POINTS};
 
 use crate::segment_presets;
 
+use addi_ui_backend::ui_bridge::tool::{Pattern, Tool};
+
 use super::RelSegmentsEditor;
-use super::utils::{Ctx, Pattern, Tool};
+use super::utils::Ctx;
 
 fn plot() -> Rect {
     Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0))

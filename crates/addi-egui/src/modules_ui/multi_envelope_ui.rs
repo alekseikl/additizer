@@ -1,4 +1,6 @@
-use addi_ui_backend::ui_bridge::modules::multi_envelope::MultiEnvelopeUiBridge;
+use addi_ui_backend::ui_bridge::modules::multi_envelope::{
+    MultiEnvelopeUiBridge, MultiEnvelopeViewCfg,
+};
 use egui::{Align, Checkbox, FontFamily, Grid, Layout, RichText, Ui};
 
 use crate::{
@@ -6,6 +8,7 @@ use crate::{
     stereo_input::StereoInput,
 };
 use addi_engine::{Input, ModuleId, ModuleType};
+use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct MultiEnvelopeUi {
@@ -56,29 +59,39 @@ impl MultiEnvelopeUi {
         let mut steal_level_changed = false;
         let mut keep_voice_alive_changed = false;
 
-        if self
-            .editor
-            .ui(ui, envelope_bridge.segments_mut(), playhead, |ui| {
-                steal_level_changed = ui
-                    .add(Checkbox::new(&mut steal_level, "Steal level"))
-                    .on_hover_text("New voice starts from the previous envelope level")
-                    .changed();
+        let (segments_changed, controls_changed) =
+            self.editor
+                .ui(ui, envelope_bridge.segments_mut(), playhead, |ui| {
+                    steal_level_changed = ui
+                        .add(Checkbox::new(&mut steal_level, "Steal level"))
+                        .on_hover_text("New voice starts from the previous envelope level")
+                        .changed();
 
-                ui.add_space(8.0);
+                    ui.add_space(8.0);
 
-                keep_voice_alive_changed = ui
-                    .add_enabled(
-                        has_release,
-                        Checkbox::new(&mut keep_voice_alive, "Keep alive"),
-                    )
-                    .on_hover_text("Keeps the voice alive until the release finishes")
-                    .on_disabled_hover_text(
-                        "Set a release point to hold the voice through the release",
-                    )
-                    .changed();
-            })
-        {
+                    keep_voice_alive_changed = ui
+                        .add_enabled(
+                            has_release,
+                            Checkbox::new(&mut keep_voice_alive, "Keep alive"),
+                        )
+                        .on_hover_text("Keeps the voice alive until the release finishes")
+                        .on_disabled_hover_text(
+                            "Set a release point to hold the voice through the release",
+                        )
+                        .changed();
+                });
+
+        if segments_changed {
             envelope_bridge.sync_segments();
+        }
+
+        if controls_changed
+            && let Some(ModuleViewCfg::MultiEnvelope(stored)) = bridge.view_cfg_mut(module_id)
+        {
+            **stored = MultiEnvelopeViewCfg {
+                rows: self.editor.rows(),
+                span: self.editor.span(),
+            };
         }
 
         if steal_level_changed {
@@ -152,6 +165,12 @@ impl MultiEnvelopeUi {
 impl ModuleUi for MultiEnvelopeUi {
     fn module_id(&self) -> Option<ModuleId> {
         Some(self.module_id)
+    }
+
+    fn on_open(&mut self, bridge: &mut UiBridge) {
+        if let Some(ModuleViewCfg::MultiEnvelope(view_cfg)) = bridge.view_cfg_mut(self.module_id) {
+            self.editor.load_view(view_cfg.rows, view_cfg.span);
+        }
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {

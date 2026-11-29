@@ -6,6 +6,7 @@ use addi_dsp::{
     utils::sanitize,
 };
 use addi_engine::Smp;
+use addi_ui_backend::ui_bridge::tool::{Pattern, Tool};
 use egui::{
     Color32, LayerId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2,
     epaint::Vertex, pos2,
@@ -16,13 +17,6 @@ use super::consts as C;
 
 pub(super) use super::super::common::{Drag, Handle, with_alpha};
 
-/// Point editing, or one paint shape. Clicking the active shape returns to points.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Tool {
-    Edit,
-    Paint(Pattern),
-}
-
 pub(super) const TOOLS: [Tool; 6] = [
     Tool::Edit,
     Tool::Paint(Pattern::Step),
@@ -32,18 +26,12 @@ pub(super) const TOOLS: [Tool; 6] = [
     Tool::Paint(Pattern::Tri),
 ];
 
-/// Shape stamped into one grid column. High samples sit at the pointer; low samples sit on the bottom.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Pattern {
-    Step,
-    Half,
-    Down,
-    Up,
-    Tri,
+pub(super) trait ToolPaint {
+    fn tip(self) -> &'static str;
 }
 
-impl Tool {
-    pub(super) fn tip(self) -> &'static str {
+impl ToolPaint for Tool {
+    fn tip(self) -> &'static str {
         match self {
             Self::Edit => "Edit points",
             Self::Paint(pattern) => pattern.tip(),
@@ -51,9 +39,15 @@ impl Tool {
     }
 }
 
-impl Pattern {
+pub(super) trait PatternPaint {
     /// `(along the column, height)`. Height `1` follows the pointer.
-    pub(super) fn shape(self) -> &'static [(Smp, Smp)] {
+    fn shape(self) -> &'static [(Smp, Smp)];
+    fn scaled(self, from_x: Smp, to_x: Smp, level: Smp) -> Vec<SegPoint>;
+    fn tip(self) -> &'static str;
+}
+
+impl PatternPaint for Pattern {
+    fn shape(self) -> &'static [(Smp, Smp)] {
         match self {
             Self::Step => &[(0.0, 1.0), (1.0, 1.0)],
             Self::Half => &[(0.0, 1.0), (0.5, 1.0), (0.5, 0.0), (1.0, 0.0)],
@@ -63,7 +57,7 @@ impl Pattern {
         }
     }
 
-    pub(super) fn scaled(self, from_x: Smp, to_x: Smp, level: Smp) -> Vec<SegPoint> {
+    fn scaled(self, from_x: Smp, to_x: Smp, level: Smp) -> Vec<SegPoint> {
         self.shape()
             .iter()
             .map(|&(t, height)| SegPoint {

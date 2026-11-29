@@ -5,6 +5,7 @@ use egui::{
 
 use addi_dsp::{db_to_gain, gain_to_db};
 use addi_engine::{MAX_LEVEL_DB, MIN_LEVEL_DB, Smp, StereoSample};
+use addi_ui_backend::ui_bridge::modules::harmonic_editor::HarmonicBinMode;
 
 use super::utils::hsva;
 
@@ -30,30 +31,12 @@ struct LabelState {
     hover_since: Option<f64>,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum BinSliderMode {
-    #[default]
-    Amplitude,
-    Phase,
-}
-
-impl BinSliderMode {
-    pub const ALL: &[Self] = &[Self::Amplitude, Self::Phase];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Amplitude => "Amplitudes",
-            Self::Phase => "Phases",
-        }
-    }
-}
-
 pub struct BinSlider<'a> {
     label: Option<&'a str>,
     value: &'a mut StereoSample,
     width: f32,
     height: Option<f32>,
-    mode: BinSliderMode,
+    mode: HarmonicBinMode,
     default: Option<StereoSample>,
 }
 
@@ -64,7 +47,7 @@ impl<'a> BinSlider<'a> {
             height: None,
             label: None,
             value,
-            mode: BinSliderMode::Amplitude,
+            mode: HarmonicBinMode::Amplitude,
             default: None,
         }
     }
@@ -79,7 +62,7 @@ impl<'a> BinSlider<'a> {
         self
     }
 
-    pub fn mode(mut self, mode: BinSliderMode) -> Self {
+    pub fn mode(mut self, mode: HarmonicBinMode) -> Self {
         self.mode = mode;
         self
     }
@@ -113,15 +96,15 @@ impl<'a> BinSlider<'a> {
 
     fn value_to_normalized(&self, value: Smp) -> Smp {
         match self.mode {
-            BinSliderMode::Amplitude => Self::gain_to_normalized(value),
-            BinSliderMode::Phase => value.clamp(0.0, 1.0),
+            HarmonicBinMode::Amplitude => Self::gain_to_normalized(value),
+            HarmonicBinMode::Phase => value.clamp(0.0, 1.0),
         }
     }
 
     fn normalized_to_value(&self, norm: Smp) -> Smp {
         match self.mode {
-            BinSliderMode::Amplitude => Self::normalized_to_gain(norm),
-            BinSliderMode::Phase => norm.clamp(0.0, 1.0),
+            HarmonicBinMode::Amplitude => Self::normalized_to_gain(norm),
+            HarmonicBinMode::Phase => norm.clamp(0.0, 1.0),
         }
     }
 
@@ -129,7 +112,7 @@ impl<'a> BinSlider<'a> {
         let height = rect.height();
 
         match self.mode {
-            BinSliderMode::Amplitude => {
+            HarmonicBinMode::Amplitude => {
                 let norm_value = Self::gain_to_normalized(value);
                 let zero_db_norm = Self::db_to_normalized(0.0);
 
@@ -161,7 +144,7 @@ impl<'a> BinSlider<'a> {
                     );
                 }
             }
-            BinSliderMode::Phase => {
+            HarmonicBinMode::Phase => {
                 let norm_value = value.clamp(0.0, 1.0);
 
                 ui.painter().rect_filled(
@@ -197,8 +180,8 @@ impl<'a> BinSlider<'a> {
 
     fn value_string(&self, value: f32) -> String {
         match self.mode {
-            BinSliderMode::Amplitude => Self::gain_to_db_string(value),
-            BinSliderMode::Phase => format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
+            HarmonicBinMode::Amplitude => Self::gain_to_db_string(value),
+            HarmonicBinMode::Phase => format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
         }
     }
 
@@ -208,15 +191,15 @@ impl<'a> BinSlider<'a> {
 
     fn reset_value(&self) -> StereoSample {
         self.default.unwrap_or_else(|| match self.mode {
-            BinSliderMode::Amplitude => StereoSample::splat(1.0),
-            BinSliderMode::Phase => StereoSample::splat(0.0),
+            HarmonicBinMode::Amplitude => StereoSample::splat(1.0),
+            HarmonicBinMode::Phase => StereoSample::splat(0.0),
         })
     }
 
     fn clear_value(&self) -> StereoSample {
         match self.mode {
-            BinSliderMode::Amplitude => StereoSample::splat(0.0),
-            BinSliderMode::Phase => StereoSample::splat(0.5),
+            HarmonicBinMode::Amplitude => StereoSample::splat(0.0),
+            HarmonicBinMode::Phase => StereoSample::splat(0.5),
         }
     }
 

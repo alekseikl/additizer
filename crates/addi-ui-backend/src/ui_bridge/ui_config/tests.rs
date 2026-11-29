@@ -1,0 +1,79 @@
+use super::*;
+
+#[test]
+fn missing_view_deserializes_as_none_and_ensure_fills_lfo() {
+    let json = r#"{"id":1,"label":"LFO","position":{"x":0,"y":0}}"#;
+    let config: UiModuleConfig = serde_json::from_str(json).expect("old config deserializes");
+
+    assert!(config.view_cfg.is_none());
+
+    let mut view_cfg = config.view_cfg;
+    view_cfg.ensure(ModuleType::Lfo);
+
+    assert_eq!(view_cfg, ModuleViewCfg::Lfo(Box::default()));
+}
+
+#[test]
+fn ensure_clamps_an_out_of_range_view() {
+    let mut lfo = ModuleViewCfg::Lfo(Box::new(LfoViewCfg {
+        columns: 0,
+        rows: 100,
+        tool: Tool::Edit,
+    }));
+    lfo.ensure(ModuleType::Lfo);
+
+    assert_eq!(
+        lfo,
+        ModuleViewCfg::Lfo(Box::new(LfoViewCfg {
+            columns: 1,
+            rows: 24,
+            tool: Tool::Edit,
+        }))
+    );
+
+    let mut envelope = ModuleViewCfg::MultiEnvelope(Box::new(MultiEnvelopeViewCfg {
+        rows: -3,
+        span: f32::NAN,
+    }));
+    envelope.ensure(ModuleType::MultiEnvelope);
+
+    assert_eq!(
+        envelope,
+        ModuleViewCfg::MultiEnvelope(Box::new(MultiEnvelopeViewCfg {
+            rows: 1,
+            span: 0.125,
+        }))
+    );
+}
+
+#[test]
+fn lfo_view_round_trips_grid_and_tool() {
+    let view_cfg = ModuleViewCfg::Lfo(Box::new(LfoViewCfg {
+        columns: 16,
+        rows: 4,
+        tool: Tool::Paint(Pattern::Tri),
+    }));
+    let config = UiModuleConfig {
+        id: 1,
+        label: "LFO".into(),
+        position: GridVec::new(2, 3),
+        view_cfg: view_cfg.clone(),
+    };
+    let json = serde_json::to_string(&config).expect("config serializes");
+    let back: UiModuleConfig = serde_json::from_str(&json).expect("config deserializes");
+
+    assert_eq!(back.view_cfg, view_cfg);
+}
+
+#[test]
+fn none_view_is_omitted() {
+    let config = UiModuleConfig {
+        id: 1,
+        label: "Amp".into(),
+        position: GridVec::ZERO,
+        view_cfg: ModuleViewCfg::None,
+    };
+    let json = serde_json::to_string(&config).expect("config serializes");
+
+    assert!(!json.contains("view_cfg"));
+}

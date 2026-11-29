@@ -22,11 +22,7 @@ pub struct AddiState {
     /// Host sample rate. Zero until [`activate`][Self::activate]; a non-zero value means the
     /// plugin is activated.
     host_sample_rate: AtomicF32,
-    /// Preset last published or last restored from the host. The open editor's bridge is newer;
-    /// [`serialize_fields`][PluginState::serialize_fields] reads that first.
-    ///
-    /// In place before [`activate`][Self::activate]: the default patch at construction, or the
-    /// host preset if state was restored first.
+    /// Preset last published or last restored from the host.
     preset: Mutex<Box<Preset>>,
     /// Newly published engine. The audio thread takes it when the mutex is free.
     engine: Mutex<Option<Box<SynthEngine<PluginLinks>>>>,
@@ -50,17 +46,12 @@ impl AddiState {
         &self.ui_bridge
     }
 
-    /// Takes the published engine when the slot is free, leaving `None`.
-    ///
-    /// Returns `None` when the slot is empty or currently locked.
+    /// Takes the published engine.
     pub fn try_take_engine(&self) -> Option<Box<SynthEngine<PluginLinks>>> {
         self.engine.try_lock()?.take()
     }
 
     /// Build the engine for `sample_rate` from the preset already stored here.
-    ///
-    /// The returned engine is for the audio thread. A replacement published later stays in
-    /// [`try_take_engine`][Self::try_take_engine].
     pub fn activate(&self, sample_rate: Smp) -> Option<Box<SynthEngine<PluginLinks>>> {
         self.host_sample_rate.store(sample_rate, Ordering::Release);
         self.engine.lock().take();
@@ -76,9 +67,6 @@ impl AddiState {
     }
 
     /// Copy the open editor's preset into `preset`, then drop the engine and the UI bridge.
-    ///
-    /// The host reactivates later without sending the preset again. `host_sample_rate` goes back
-    /// to zero.
     pub fn deactivate(&self) {
         let live = self.ui_bridge.lock().as_mut().map(|bridge| bridge.preset());
         if let Some(preset) = live {

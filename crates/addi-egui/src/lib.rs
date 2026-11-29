@@ -44,6 +44,11 @@ pub(crate) trait ModuleUi {
     fn module_id(&self) -> Option<ModuleId>;
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui);
 
+    /// The detail panel was just opened.
+    fn on_open(&mut self, bridge: &mut UiBridge) {
+        let _ = bridge;
+    }
+
     /// Draw the panel. A preset written to `postponed_preset` is applied after the bridge lock
     /// is released.
     fn ui_with(
@@ -124,7 +129,11 @@ impl EguiEditor {
 
         for event in self.grid.events() {
             if let GridEvent::Selected(module_id) = event {
-                self.grid_module_ui = module_ui_for_id(ui_bridge, *module_id);
+                let mut panel = module_ui_for_id(ui_bridge, *module_id);
+                if let Some(panel) = panel.as_mut() {
+                    panel.on_open(ui_bridge);
+                }
+                self.grid_module_ui = panel;
             }
         }
 

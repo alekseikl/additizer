@@ -8,6 +8,7 @@ use addi_dsp::{
     segments::rel_segments::{MAX_POINTS, RelSegments, SegPoint},
 };
 use addi_engine::{Smp, StereoSample};
+use addi_ui_backend::ui_bridge::tool::Tool;
 
 use crate::units::Units;
 use crate::utils::FillTexture;
@@ -17,7 +18,8 @@ use super::common;
 use consts as C;
 use menu::{Axis, PointAction, canvas_menu, open_menu, point_menu, power_menu};
 use utils::{
-    Ctx, Drag, Handle, TOOLS, Tool, curve_point, paint_edit_icon, paint_pattern_icon, with_alpha,
+    Ctx, Drag, Handle, PatternPaint, TOOLS, ToolPaint, curve_point, paint_edit_icon,
+    paint_pattern_icon, with_alpha,
 };
 
 mod consts;
@@ -86,6 +88,25 @@ impl RelSegmentsEditor {
         }
     }
 
+    /// Grid divisions and paint tool. Drag state stays as it is.
+    pub fn load_view(&mut self, columns: i32, rows: i32, tool: Tool) {
+        self.grid_x = columns.clamp(1, 32);
+        self.grid_y = rows.clamp(1, 24);
+        self.tool = tool;
+    }
+
+    pub fn columns(&self) -> i32 {
+        self.grid_x
+    }
+
+    pub fn rows(&self) -> i32 {
+        self.grid_y
+    }
+
+    pub fn segment_tool(&self) -> Tool {
+        self.tool
+    }
+
     /// Curve, fill, and playhead match the envelope module.
     pub fn envelope() -> Self {
         Self {
@@ -99,12 +120,14 @@ impl RelSegmentsEditor {
     }
 
     /// `phase` is the left and right playhead. Levels are read from the curve.
+    ///
+    /// The first flag is a curve edit. The second flag is a grid or paint-tool change.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         segments: &mut RelSegments,
         phase: Option<StereoSample>,
-    ) -> bool {
+    ) -> (bool, bool) {
         let playhead = phase.map(|phase| {
             [0, 1].map(|channel| {
                 let phase = phase[channel];
@@ -116,12 +139,14 @@ impl RelSegmentsEditor {
     }
 
     /// Like [`ui`](Self::ui). `playhead` is the left and right point, each `(phase, level)`.
+    ///
+    /// The first flag is a curve edit. The second flag is a grid or paint-tool change.
     pub fn ui_at(
         &mut self,
         ui: &mut Ui,
         segments: &mut RelSegments,
         playhead: Option<[(Smp, Smp); 2]>,
-    ) -> bool {
+    ) -> (bool, bool) {
         let revision = segments.revision();
         let size = vec2(ui.available_width(), C::EDITOR_HEIGHT);
         let (plot, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
@@ -141,9 +166,9 @@ impl RelSegmentsEditor {
         }
 
         ui.add_space(8.0);
-        self.toolbar(ui);
+        let controls_changed = self.toolbar(ui);
 
-        segments.revision() != revision
+        (segments.revision() != revision, controls_changed)
     }
 
     fn plot(&mut self, ctx: &mut Ctx<'_>, playhead: Option<[(Smp, Smp); 2]>) {
@@ -460,13 +485,17 @@ impl RelSegmentsEditor {
         }
     }
 
-    fn toolbar(&mut self, ui: &mut Ui) {
+    fn toolbar(&mut self, ui: &mut Ui) -> bool {
         ui.horizontal_wrapped(|ui| {
             ui.label("Grid")
                 .on_hover_text("Snap points while dragging. Hold Shift to place them freely.");
-            ui.add(DragValue::new(&mut self.grid_x).range(1..=32));
+            let mut changed = ui
+                .add(DragValue::new(&mut self.grid_x).range(1..=32))
+                .changed();
             ui.label("×");
-            ui.add(DragValue::new(&mut self.grid_y).range(1..=24));
+            changed |= ui
+                .add(DragValue::new(&mut self.grid_y).range(1..=24))
+                .changed();
 
             ui.separator();
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -475,9 +504,13 @@ impl RelSegmentsEditor {
             for tool in TOOLS {
                 if self.tool_button(ui, tool).clicked() {
                     self.choose(tool);
+                    changed = true;
                 }
             }
-        });
+
+            changed
+        })
+        .inner
     }
 
     fn choose(&mut self, tool: Tool) {

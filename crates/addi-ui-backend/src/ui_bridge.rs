@@ -15,10 +15,11 @@ use addi_engine::{
 use crate::preset::{Preset, PresetInfo};
 
 pub mod modules;
+pub mod tool;
 pub mod ui_config;
 
 pub use modules::{ModuleBridge, ModuleUiBridge, module_default_label};
-pub use ui_config::GridVec;
+pub use ui_config::{GridVec, ModuleViewCfg};
 
 pub use addi_engine::engine_io::{EngineUiEnd, OutputMeter, UiEvent, UiUpdate, VoicesStatus};
 use ui_config::{UiConfig, UiModuleConfig};
@@ -55,6 +56,7 @@ struct ModulatedInput {
 struct PendingModule {
     label: String,
     position: GridVec,
+    view_cfg: ModuleViewCfg,
     anchor: bool,
 }
 
@@ -71,7 +73,9 @@ pub struct UiBridge<E: EngineLinks = crate::links::PluginLinks> {
     next_tag: i32,
     pending_modules: FxHashMap<i32, PendingModule>,
     placed_module: Option<ModuleId>,
+    /// DFS stack of module ids for `routing_reaches`. Cleared and reused on each call.
     reach_stack: Vec<ModuleId>,
+    /// Modules already visited by the current `routing_reaches` walk.
     reach_seen: FxHashSet<ModuleId>,
     /// Host-parameter slot owners. `None` is a free slot.
     ext_param_slots: [Option<ModuleId>; NUM_EXT_PARAMS],
@@ -132,8 +136,26 @@ impl<E: EngineLinks> UiBridge<E> {
             is_new: true,
         };
         bridge.refresh_host_param_signature();
+        bridge.ensure_module_views();
 
         Some(bridge)
+    }
+
+    /// Fill a default view when a preset predates module views, and drop a view that belongs
+    /// to a different module type.
+    fn ensure_module_views(&mut self) {
+        let module_types: Vec<(ModuleId, ModuleType)> = self
+            .routing
+            .modules
+            .iter()
+            .map(|(&id, module)| (id, module.module_type))
+            .collect();
+
+        for (id, module_type) in module_types {
+            if let Some(module) = self.ui_config.modules.get_mut(&id) {
+                module.view_cfg.ensure(module_type);
+            }
+        }
     }
 
     /// The editor has not yet rebuilt its view around this bridge.
@@ -157,6 +179,7 @@ impl<E: EngineLinks> UiBridge<E> {
                 id: PITCH_MODULE_ID,
                 label: String::new(),
                 position: GridVec::new(0, 0),
+                view_cfg: ModuleViewCfg::None,
             },
         );
     }
@@ -357,6 +380,16 @@ impl<E: EngineLinks> UiBridge<E> {
             .get(&module_id)
             .map(|module| module.label.clone())
             .unwrap_or_default()
+    }
+
+    /// Editor view for `module_id`. A missing or mismatched view is replaced with that
+    /// module's default.
+    pub fn view_cfg_mut(&mut self, module_id: ModuleId) -> Option<&mut ModuleViewCfg> {
+        let module_type = self.routing.modules.get(&module_id)?.module_type;
+        let module = self.ui_config.modules.get_mut(&module_id)?;
+
+        module.view_cfg.ensure(module_type);
+        Some(&mut module.view_cfg)
     }
 
     pub fn set_module_label(&mut self, module_id: ModuleId, label: String) {
@@ -624,7 +657,7 @@ impl<E: EngineLinks> UiBridge<E> {
 
     pub fn add_module(&mut self, module_type: ModuleType, pos: GridVec) {
         if matches!(module_type, ModuleType::Output) {
-            self.insert_ui_module(OUTPUT_MODULE_ID, String::new(), pos);
+            self.insert_ui_module(OUTPUT_MODULE_ID, String::new(), pos, ModuleViewCfg::None);
             self.placed_module = Some(OUTPUT_MODULE_ID);
             return;
         }
@@ -640,6 +673,7 @@ impl<E: EngineLinks> UiBridge<E> {
                 PendingModule {
                     label: String::new(),
                     position: pos,
+                    view_cfg: ModuleViewCfg::for_type(module_type),
                     anchor: true,
                 },
             );
@@ -661,12 +695,19 @@ impl<E: EngineLinks> UiBridge<E> {
         }
 
         let label = self.get_module_label(module_id);
+        let view_cfg = self
+            .ui_config
+            .modules
+            .get(&module_id)
+            .map(|module| module.view_cfg.clone())
+            .unwrap_or_default();
 
         self.pending_modules.insert(
             tag,
             PendingModule {
                 label,
                 position,
+                view_cfg,
                 anchor: false,
             },
         );
@@ -696,7 +737,7 @@ impl<E: EngineLinks> UiBridge<E> {
             self.placed_module = Some(id);
         }
 
-        self.insert_ui_module(id, pending.label, pending.position);
+        self.insert_ui_module(id, pending.label, pending.position, pending.view_cfg);
     }
 
     pub fn remove_module(&mut self, module_id: ModuleId) {
@@ -777,13 +818,20 @@ impl<E: EngineLinks> UiBridge<E> {
         }
     }
 
-    fn insert_ui_module(&mut self, id: ModuleId, label: String, position: GridVec) {
+    fn insert_ui_module(
+        &mut self,
+        id: ModuleId,
+        label: String,
+        position: GridVec,
+        view_cfg: ModuleViewCfg,
+    ) {
         self.ui_config.modules.insert(
             id,
             UiModuleConfig {
                 id,
                 label,
                 position,
+                view_cfg,
             },
         );
     }
@@ -832,9 +880,7 @@ impl<E: EngineLinks> UiBridge<E> {
 }
 
 /// Hash of one optional name per host-parameter slot. `Some` is bound.
-fn host_param_signature_from_names<'a>(
-    names: impl IntoIterator<Item = Option<&'a str>>,
-) -> u64 {
+fn host_param_signature_from_names<'a>(names: impl IntoIterator<Item = Option<&'a str>>) -> u64 {
     let mut hasher = std::hash::DefaultHasher::new();
     NUM_EXT_PARAMS.hash(&mut hasher);
     for name in names {

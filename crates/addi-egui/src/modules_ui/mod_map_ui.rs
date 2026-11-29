@@ -1,4 +1,4 @@
-use addi_ui_backend::ui_bridge::modules::mod_map::ModMapUiBridge;
+use addi_ui_backend::ui_bridge::modules::mod_map::{ModMapUiBridge, ModMapViewCfg};
 use egui::{Checkbox, Grid, Ui};
 
 use crate::{
@@ -7,6 +7,7 @@ use crate::{
 };
 use addi_engine::mod_map::MAX_SMOOTH;
 use addi_engine::{Input, ModuleId, ModuleType};
+use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct ModMapUi {
@@ -28,8 +29,21 @@ impl ModMapUi {
         ui.add(ModuleLabel::new(module_id, ModuleType::ModMap, bridge));
         ui.add_space(12.0);
 
-        if self.editor.ui(ui, map_bridge.segments_mut(), None) {
+        let (segments_changed, controls_changed) =
+            self.editor.ui(ui, map_bridge.segments_mut(), None);
+
+        if segments_changed {
             map_bridge.sync_segments();
+        }
+
+        if controls_changed
+            && let Some(ModuleViewCfg::ModMap(stored)) = bridge.view_cfg_mut(module_id)
+        {
+            **stored = ModMapViewCfg {
+                columns: self.editor.columns(),
+                rows: self.editor.rows(),
+                tool: self.editor.segment_tool(),
+            };
         }
 
         ui.add_space(12.0);
@@ -82,6 +96,13 @@ impl ModMapUi {
 impl ModuleUi for ModMapUi {
     fn module_id(&self) -> Option<ModuleId> {
         Some(self.module_id)
+    }
+
+    fn on_open(&mut self, bridge: &mut UiBridge) {
+        if let Some(ModuleViewCfg::ModMap(view_cfg)) = bridge.view_cfg_mut(self.module_id) {
+            self.editor
+                .load_view(view_cfg.columns, view_cfg.rows, view_cfg.tool);
+        }
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {

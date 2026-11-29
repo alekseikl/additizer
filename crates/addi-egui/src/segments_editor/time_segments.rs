@@ -5,7 +5,7 @@ use egui::{
 
 use addi_dsp::{
     power_scale,
-    segments::time_segments::{TimePoint, TimeSegments},
+    segments::time_segments::{MAX_TIME, TimePoint, TimeSegments},
 };
 use addi_engine::Smp;
 
@@ -63,16 +63,33 @@ impl Default for TimeSegmentsEditor {
 }
 
 impl TimeSegmentsEditor {
+    /// Row divisions and the seconds visible across the plot. Drag state stays as it is.
+    pub fn load_view(&mut self, rows: i32, span: f32) {
+        self.grid_y = rows.clamp(1, 24);
+        self.time_span = span.clamp(C::MIN_WINDOW, MAX_TIME);
+    }
+
+    pub fn rows(&self) -> i32 {
+        self.grid_y
+    }
+
+    pub fn span(&self) -> Smp {
+        self.time_span
+    }
+
     /// `playhead` is the left and right point, each `(seconds, level)` on the drawn curve.
     /// `toolbar_extra` adds widgets to the row that holds the Rows field.
+    ///
+    /// The first flag is a curve edit. The second flag is a row-count or time-span change.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         segments: &mut TimeSegments,
         playhead: Option<[(Smp, Smp); 2]>,
         toolbar_extra: impl FnOnce(&mut Ui),
-    ) -> bool {
+    ) -> (bool, bool) {
         let revision = segments.revision();
+        let span = self.time_span;
         let size = vec2(ui.available_width(), C::EDITOR_HEIGHT);
         let (plot, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let plot = plot.shrink(PLOT_PAD);
@@ -82,9 +99,12 @@ impl TimeSegmentsEditor {
         }
 
         ui.add_space(8.0);
-        self.toolbar(ui, toolbar_extra);
+        let rows_changed = self.toolbar(ui, toolbar_extra);
 
-        segments.revision() != revision
+        (
+            segments.revision() != revision,
+            rows_changed || self.time_span != span,
+        )
     }
 
     fn plot(
@@ -445,15 +465,19 @@ impl TimeSegmentsEditor {
         }
     }
 
-    fn toolbar(&mut self, ui: &mut Ui, extra: impl FnOnce(&mut Ui)) {
+    fn toolbar(&mut self, ui: &mut Ui, extra: impl FnOnce(&mut Ui)) -> bool {
         ui.horizontal_wrapped(|ui| {
             ui.label("Rows").on_hover_text(
                 "Snap levels while dragging. Hold Shift to place them freely. Drag the magnifying glass to zoom time.",
             );
-            ui.add(DragValue::new(&mut self.grid_y).range(1..=24));
+            let changed = ui
+                .add(DragValue::new(&mut self.grid_y).range(1..=24))
+                .changed();
             ui.add_space(8.0);
             extra(ui);
-        });
+            changed
+        })
+        .inner
     }
 
     fn power_position(&self, ctx: &Ctx<'_>, index: usize) -> Option<Pos2> {
