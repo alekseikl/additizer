@@ -1,0 +1,11 @@
+title = "Additizer gitleaks config"
+
+[extend]
+# Keep the built-in secret rules. This file only adds project allowlists.
+useDefault = true
+
+[allowlist]
+description = "Paths that are not secret material"
+paths = [
+  '''(^|/)\.gitleaks\.toml$''',
+]

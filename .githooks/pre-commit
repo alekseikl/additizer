@@ -1,0 +1,10 @@
+#!/bin/sh
+# Scan staged changes before commit. Enable with:
+#   cp .githooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed. Install it with: brew install gitleaks" >&2
+  exit 1
+fi
+
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+exec gitleaks protect --staged --redact --no-banner --config "$repo_root/.gitleaks.toml"

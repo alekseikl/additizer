@@ -9,6 +9,7 @@
             "request": "launch",
             "name": "Debug",
             "program": "${workspaceFolder}/target/debug/additizer",
+            "sourceLanguages": ["rust"],
             "args": [
                 // "--midi-input",
             //    "MidiKeys"
@@ -22,6 +23,7 @@
             "name": "Attach Additizer to Bitwig process",
             "pid": "${command:pickProcess}",
             "program": "${workspaceFolder}/target/debug/libadditizer",
+            "sourceLanguages": ["rust"],
         }
     ]
 }
