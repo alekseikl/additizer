@@ -132,7 +132,7 @@ Editor surfaces:
   `crates/addi-egui/src/lib.rs`).
 - Grid tile (every module): `crates/addi-egui/src/grid/grid_widget/<name>_widget.rs` (wired in
   `grid_widget.rs`).
-- Value formatting (dB, Hz, st, ms, …) goes through `Units` in `crates/addi-egui/src/units.rs`;
+- Value formatting (dB, Hz, st, ms, …) goes through `Units` in `crates/addi-dsp/src/units.rs`;
   reuse it rather than formatting inline.
 
 `Output` is an exception: audio-only module in `modules/output.rs`, no config/link/ui_bridge
@@ -198,7 +198,7 @@ stereo/smoothed parameter plumbing.
   `crates/addi-engine/src/synth_engine/voices_handler/tests.rs`,
   `crates/addi-engine/src/synth_engine/modules/spectral_eq/tests.rs`,
   `crates/addi-dsp/src/filters/spectral_filter/tests.rs`,
-  `crates/addi-dsp/src/filters/svf/tests.rs`, `crates/addi-egui/src/units/tests.rs`). Run them
+  `crates/addi-dsp/src/filters/svf/tests.rs`, `crates/addi-dsp/src/units/tests.rs`). Run them
   with `cargo test`. When changing a module that has a `tests.rs`, update or extend it.
 - Performance benchmarks use [Criterion](https://github.com/bheisler/criterion.rs) in
   `crates/addi-engine/benches/synth_engine.rs`, `crates/addi-dsp/benches/svf.rs`, and `crates/addi-dsp/benches/spectral_filter.rs`. Coverage reports use

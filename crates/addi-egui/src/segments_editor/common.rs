@@ -1,6 +1,7 @@
 //! Shared breakpoint interaction: drag, menus, value entry, and plot drawing.
 
 use addi_dsp::{
+    Units,
     segments::rel_segments::{MAX_POWER, RelSegments},
     segments::time_segments::TimeSegments,
     utils::sanitize,
@@ -11,7 +12,6 @@ use egui::{
     Response, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2, ecolor::Hsva, epaint::Vertex, pos2,
 };
 
-use crate::units::Units;
 use crate::utils::hsva;
 use crate::value_entry::{self, ValueEntry, ValueEntryEvent};
 

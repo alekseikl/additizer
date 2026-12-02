@@ -1,7 +1,5 @@
-use crate::{
-    ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput, units::Units,
-};
-use addi_dsp::{db_to_gain, gain_to_db};
+use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use addi_dsp::{Units, db_to_gain, gain_to_db};
 use addi_engine::{
     Input, MIN_LEVEL_DB, ModuleId, ModuleType, Smp, StereoSample,
     oscillator::{OscillatorConfig, PhasesDst, UnisonStyle},

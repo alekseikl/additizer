@@ -1,11 +1,8 @@
 use egui::{Color32, ecolor::Hsva};
 
-use crate::{
-    slider::Slider,
-    units::{DisplayUnits, Units},
-};
+use crate::slider::Slider;
 use addi_dsp::{
-    MAX_CUTOFF, MIN_CUTOFF,
+    DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units,
     filters::control::{MAX_DRIVE, MIN_DRIVE},
     from_st,
 };

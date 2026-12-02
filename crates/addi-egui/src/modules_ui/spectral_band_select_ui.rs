@@ -3,11 +3,8 @@ use std::ops::RangeInclusive;
 
 use egui::{ComboBox, DragValue, Ui};
 
-use crate::{
-    ModuleUi,
-    module_label::ModuleLabel,
-    units::{DisplayUnits, Units},
-};
+use crate::{ModuleUi, module_label::ModuleLabel};
+use addi_dsp::{DisplayUnits, Units};
 use addi_engine::{
     ModuleId, ModuleType, Smp,
     spectral_band_select::{

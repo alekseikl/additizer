@@ -26,7 +26,6 @@ mod segment_presets;
 mod segments_editor;
 mod slider;
 mod stereo_input;
-mod units;
 mod utils;
 mod value_entry;
 mod volume_meter;

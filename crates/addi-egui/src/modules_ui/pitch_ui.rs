@@ -1,12 +1,8 @@
 use addi_ui_backend::ui_bridge::modules::pitch::PitchUiBridge;
 use egui::{Checkbox, Grid, Ui};
 
-use crate::{
-    ModuleUi,
-    module_label::ModuleLabel,
-    stereo_input::StereoInput,
-    units::{DisplayUnits, Units},
-};
+use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
+use addi_dsp::{DisplayUnits, Units};
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 

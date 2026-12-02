@@ -1,14 +1,10 @@
 use addi_ui_backend::ui_bridge::modules::spectral_filter::SpectralFilterUiBridge;
 use egui::{Checkbox, ComboBox, Grid, Ui};
 
-use crate::{
-    ModuleUi,
-    module_label::ModuleLabel,
-    slider::Slider,
-    stereo_input::StereoInput,
-    units::{DisplayUnits, Units},
+use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use addi_dsp::{
+    DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units, filters::spectral_filter::FilterType, from_st,
 };
-use addi_dsp::{MAX_CUTOFF, MIN_CUTOFF, filters::spectral_filter::FilterType, from_st};
 use addi_engine::{
     Input, ModuleId, ModuleType,
     spectral_filter::{MAX_Q_ROLLOFF, MIN_Q_ROLLOFF},

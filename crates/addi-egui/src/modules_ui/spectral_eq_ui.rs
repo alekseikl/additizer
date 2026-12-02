@@ -4,15 +4,9 @@ use egui::{
     Rect, RichText, Stroke, StrokeKind, Ui,
 };
 
-use crate::{
-    ModuleUi,
-    module_label::ModuleLabel,
-    slider::Slider,
-    stereo_input::StereoInput,
-    units::{DisplayUnits, Units},
-};
+use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
 use addi_dsp::{
-    MAX_CUTOFF, MIN_CUTOFF,
+    DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units,
     filters::{
         control::{MAX_DRIVE, MIN_DRIVE},
         spectral_filter::FilterType,

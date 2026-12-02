@@ -11,12 +11,10 @@ use egui::{
     vec2,
 };
 
+use addi_dsp::{DisplayUnits, Units};
 use addi_engine::{Smp, StereoSample};
 
-use super::{
-    units::{DisplayUnits, Units},
-    utils::hsva,
-};
+use super::utils::hsva;
 
 const BG_COLOR: Hsva = hsva(0.115, 0.05, 0.01, 1.0);
 const BORDER_COLOR: Hsva = hsva(0.115, 0.05, 0.2, 1.0);

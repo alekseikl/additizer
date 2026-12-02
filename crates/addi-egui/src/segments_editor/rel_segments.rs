@@ -10,9 +10,9 @@ use addi_dsp::{
 use addi_engine::{Smp, StereoSample};
 use addi_ui_backend::ui_bridge::tool::Tool;
 
-use crate::units::{DisplayUnits, Units};
 use crate::utils::FillTexture;
 use crate::value_entry::ValueEntryEvent;
+use addi_dsp::{DisplayUnits, Units};
 
 use super::common;
 use consts as C;

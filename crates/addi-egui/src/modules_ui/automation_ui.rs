@@ -1,7 +1,8 @@
 use addi_ui_backend::ui_bridge::modules::automation::AutomationUiBridge;
 use egui::{Checkbox, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, units::Units};
+use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider};
+use addi_dsp::Units;
 use addi_engine::automation::MAX_SMOOTH;
 use addi_engine::{ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};

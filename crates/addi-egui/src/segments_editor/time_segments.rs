@@ -9,9 +9,9 @@ use addi_dsp::{
 };
 use addi_engine::Smp;
 
-use crate::units::{DisplayUnits, Units};
 use crate::utils::FillTexture;
 use crate::value_entry::ValueEntryEvent;
+use addi_dsp::{DisplayUnits, Units};
 
 use super::common;
 use consts as C;

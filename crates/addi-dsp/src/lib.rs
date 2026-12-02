@@ -14,6 +14,7 @@ pub mod simd_utils;
 pub mod smooth;
 pub mod stereo_sample;
 pub mod types;
+pub mod units;
 pub mod utils;
 
 pub use consts::{C4_NOTE, C4_PITCH, MAX_CUTOFF, MIN_CUTOFF};
@@ -33,3 +34,4 @@ pub use simd_utils::{fill, map, map_in_place, zip_map, zip_map_in_place};
 pub use smooth::{SmoothedSample, SmoothedSampleParams, Smoother};
 pub use stereo_sample::StereoSample;
 pub use types::{ComplexSample, SIMD_LANES, Smp, WideI32, WideSmp, WideU32};
+pub use units::{DisplayUnits, Units};

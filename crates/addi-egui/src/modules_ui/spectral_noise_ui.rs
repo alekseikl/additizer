@@ -1,14 +1,8 @@
 use addi_ui_backend::ui_bridge::modules::spectral_noise::SpectralNoiseUiBridge;
 use egui::{Checkbox, ComboBox, DragValue, Grid, Ui};
 
-use crate::{
-    ModuleUi,
-    module_label::ModuleLabel,
-    slider::Slider,
-    stereo_input::StereoInput,
-    units::{DisplayUnits, Units},
-};
-use addi_dsp::{MAX_CUTOFF, MIN_CUTOFF, from_st};
+use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use addi_dsp::{DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units, from_st};
 use addi_engine::{
     Input, MAX_BANDWIDTH, ModuleId, ModuleType,
     spectral_noise::{MAX_ROLLOFF, MIN_ROLLOFF, NoiseColor},

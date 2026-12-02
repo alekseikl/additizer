@@ -3,8 +3,9 @@ use egui::{Checkbox, Grid, Ui};
 
 use crate::{
     ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor, slider::Slider,
-    stereo_input::StereoInput, units::Units,
+    stereo_input::StereoInput,
 };
+use addi_dsp::Units;
 use addi_engine::mod_map::MAX_SMOOTH;
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;

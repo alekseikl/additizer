@@ -1,5 +1,4 @@
-use addi_dsp::{C4_PITCH, freq_to_c4_pitch, pitch_to_freq};
-use addi_engine::{Smp, StereoSample};
+use crate::{C4_PITCH, Smp, StereoSample, freq_to_c4_pitch, pitch_to_freq};
 
 enum DisplayValue {
     Percents(Smp),
@@ -180,20 +179,15 @@ impl Units {
         self.display_value(value, display).format()
     }
 
-    pub(crate) fn format_input(&self, value: Smp, display: DisplayUnits) -> String {
+    pub fn format_input(&self, value: Smp, display: DisplayUnits) -> String {
         self.display_value(value, display).format_input()
     }
 
-    pub(crate) fn parse_mono(&self, text: &str, display: DisplayUnits) -> Option<Smp> {
+    pub fn parse_mono(&self, text: &str, display: DisplayUnits) -> Option<Smp> {
         Some(self.parse(text, false, display)?.left())
     }
 
-    pub(crate) fn parse(
-        &self,
-        text: &str,
-        stereo: bool,
-        display: DisplayUnits,
-    ) -> Option<StereoSample> {
+    pub fn parse(&self, text: &str, stereo: bool, display: DisplayUnits) -> Option<StereoSample> {
         let parts: Vec<&str> = text
             .split(',')
             .map(str::trim)

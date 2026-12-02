@@ -1,7 +1,7 @@
 use egui::{Grid, Ui};
 
-use crate::{ModuleUi, slider::Slider, units::Units};
-use addi_dsp::{db_to_gain, gain_to_db};
+use crate::{ModuleUi, slider::Slider};
+use addi_dsp::{Units, db_to_gain, gain_to_db};
 use addi_engine::{ModuleId, OUTPUT_MODULE_ID, StereoSample};
 use addi_ui_backend::ui_bridge::UiBridge;
 

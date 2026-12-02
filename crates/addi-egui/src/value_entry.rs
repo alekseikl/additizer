@@ -5,8 +5,8 @@ use egui::{
 
 use addi_engine::Smp;
 
-use crate::units::{DisplayUnits, Units};
 use crate::utils::hsva;
+use addi_dsp::{DisplayUnits, Units};
 
 const BG: Hsva = hsva(0.115, 0.05, 0.01, 1.0);
 const BORDER: Hsva = hsva(0.115, 0.05, 0.2, 1.0);

@@ -1,7 +1,5 @@
-use crate::{
-    ModuleUi, bin_slider::BinSlider, module_label::ModuleLabel, slider::Slider, units::Units,
-};
-use addi_dsp::db_to_gain;
+use crate::{ModuleUi, bin_slider::BinSlider, module_label::ModuleLabel, slider::Slider};
+use addi_dsp::{Units, db_to_gain};
 use addi_engine::{
     MAX_BANDWIDTH, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, ModuleType, SPECTRAL_BUFFER_SIZE, Smp,
     StereoSample,
