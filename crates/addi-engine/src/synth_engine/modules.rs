@@ -1,7 +1,7 @@
 pub mod amplifier;
+pub mod automation;
 pub mod envelope;
 pub mod expressions;
-pub mod external_param;
 pub mod harmonic_editor;
 pub mod lfo;
 pub mod mixer;
@@ -21,9 +21,9 @@ pub mod svf;
 pub mod wave_shaper;
 
 pub use amplifier::Amplifier;
+pub use automation::Automation;
 pub use envelope::Envelope;
 pub use expressions::Expressions;
-pub use external_param::ExternalParam;
 pub use lfo::Lfo;
 pub use mixer::Mixer;
 pub use mod_map::ModMap;

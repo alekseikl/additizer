@@ -1,4 +1,4 @@
-use super::{ExternalParamAudioEnd, ExternalParamLinks, ExternalParamUiEnd, UiEvent};
+use super::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UiEvent};
 
 use crate::synth_engine::Smp;
 
@@ -14,7 +14,7 @@ impl NoUi {
 
 pub struct Links;
 
-impl ExternalParamLinks for Links {
+impl AutomationLinks for Links {
     type AudioEnd = AudioEnd;
     type UiEnd = NoUi;
     type EngineEnd = crate::synth_engine::stub::AudioEnd;
@@ -24,7 +24,7 @@ impl ExternalParamLinks for Links {
     }
 }
 
-impl ExternalParamAudioEnd for AudioEnd {
+impl AutomationAudioEnd for AudioEnd {
     fn pop_event(&mut self) -> Option<UiEvent> {
         None
     }
@@ -34,7 +34,7 @@ impl ExternalParamAudioEnd for AudioEnd {
     fn update_automation(&mut self, _value: Smp) {}
 }
 
-impl ExternalParamUiEnd for NoUi {
+impl AutomationUiEnd for NoUi {
     fn get_value(&mut self) -> Smp {
         self.diverge()
     }

@@ -684,11 +684,10 @@ impl<P: Vst3Plugin> IEditControllerTrait for Wrapper<P> {
             return kInvalidArgument;
         }
 
-        let text = self.inner.plugin_state.param_value_to_text(
-            id,
-            value_normalized as f32,
-            false,
-        );
+        let text = self
+            .inner
+            .plugin_state
+            .param_value_to_text(id, value_normalized as f32, false);
         u16strlcpy(dest, &text);
         kResultOk
     }

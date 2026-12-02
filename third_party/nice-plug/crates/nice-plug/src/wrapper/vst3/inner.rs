@@ -1,12 +1,12 @@
 use atomic_refcell::AtomicRefCell;
 use crossbeam::atomic::AtomicCell;
+use crossbeam::queue::ArrayQueue;
 use nice_plug_core::audio_setup::{AudioIOLayout, BufferConfig, ProcessMode};
 use nice_plug_core::context::gui::GuiContext;
 use nice_plug_core::context::process::Transport;
 use nice_plug_core::editor::dpi::Size;
 use nice_plug_core::editor::{Editor, SpawnedEditor};
 use nice_plug_core::midi::{MidiConfig, PluginNoteEvent};
-use crossbeam::queue::ArrayQueue;
 use nice_plug_core::params::PluginState;
 use nice_plug_core::plugin::TrackInfo;
 use nice_plug_core::plugin::{Plugin, ProcessStatus, SavedState, TaskExecutor};

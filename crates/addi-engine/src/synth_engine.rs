@@ -3,7 +3,7 @@ use core::f32;
 use rustc_hash::FxHashMap;
 
 use crate::synth_engine::{
-    external_param::NUM_EXT_PARAMS,
+    automation::NUM_EXT_PARAMS,
     modules::Output,
     routing::{
         MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams, data_types_compatible,
@@ -18,13 +18,13 @@ pub use buffer::{
 pub use config::{EngineConfig, EngineParams, LinkConfig, MAX_BANDWIDTH, ModuleConfig};
 pub use module_handle::ModuleType;
 pub use modules::{
-    Amplifier, Envelope, Expressions, ExternalParam, Lfo, Mixer, ModMap, MultiEnvelope, Oscillator,
+    Amplifier, Automation, Envelope, Expressions, Lfo, Mixer, ModMap, MultiEnvelope, Oscillator,
     Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
     SpectralFilter, SpectralMixer, Svf, WaveShaper,
     amplifier::{self},
+    automation::{self},
     envelope::{self},
     expressions::{self},
-    external_param::{self},
     harmonic_editor::{self, HarmonicEditor},
     lfo::{self},
     mixer::{self},
@@ -188,7 +188,7 @@ impl<E: EngineLinks> SynthEngine<E> {
                 max_module_id = module_id;
             }
 
-            if let ModuleHandle::ExternalParam(module) = &mut module {
+            if let ModuleHandle::Automation(module) = &mut module {
                 match module.param_index() {
                     Some(index) if index < NUM_EXT_PARAMS && !ext_param_taken[index] => {
                         ext_param_taken[index] = true;
@@ -569,7 +569,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         let offset = self.to_internal_offset(offset);
 
         self.modules.values_mut().for_each(|m| {
-            if let ModuleHandle::ExternalParam(module) = m {
+            if let ModuleHandle::Automation(module) = m {
                 module.handle_mono_automation(param_idx, offset, value);
             }
         });
@@ -583,7 +583,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         let offset = self.to_internal_offset(offset);
 
         self.modules.values_mut().for_each(|m| {
-            if let ModuleHandle::ExternalParam(module) = m {
+            if let ModuleHandle::Automation(module) = m {
                 module.handle_mono_modulation(param_idx, offset, value_offset);
             }
         });
@@ -646,7 +646,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         let offset = self.to_internal_offset(offset);
 
         self.modules.values_mut().for_each(|m| {
-            if let ModuleHandle::ExternalParam(module) = m {
+            if let ModuleHandle::Automation(module) = m {
                 module.handle_poly_modulation(param_idx, voice_idx, offset, value_offset);
             }
         });
@@ -844,7 +844,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         config.set_id(new_id);
 
         // The copy starts unassigned. The UI bridge allocates a free host slot.
-        if let ModuleConfig::ExternalParam(cfg) = &mut config {
+        if let ModuleConfig::Automation(cfg) = &mut config {
             cfg.param_index = None;
         }
 

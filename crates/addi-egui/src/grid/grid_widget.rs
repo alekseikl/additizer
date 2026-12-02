@@ -9,8 +9,8 @@ use crate::grid::GridVecExt;
 use crate::grid::{
     GridEvent, WidgetCtx, WireDragState,
     grid_widget::{
-        amplifier_widget::AmplifierWidget, envelope_widget::EnvelopeWidget,
-        expressions_widget::ExpressionsWidget, external_param_widget::ExternalParamWidget,
+        amplifier_widget::AmplifierWidget, automation_widget::AutomationWidget,
+        envelope_widget::EnvelopeWidget, expressions_widget::ExpressionsWidget,
         harmonic_editor_widget::HarmonicEditorWidget, lfo_widget::LfoWidget,
         mixer_widget::MixerWidget, mod_map_widget::ModMapWidget,
         multi_envelope_widget::MultiEnvelopeWidget, oscillator_widget::OscillatorWidget,
@@ -35,9 +35,9 @@ use addi_engine::{
 use addi_ui_backend::ui_bridge::GridVec;
 
 mod amplifier_widget;
+mod automation_widget;
 mod envelope_widget;
 mod expressions_widget;
-mod external_param_widget;
 mod harmonic_editor_widget;
 mod lfo_widget;
 mod mixer_widget;
@@ -133,7 +133,7 @@ impl GridWidget {
                 ModuleType::SpectralBlend => Box::new(SpectralBlendWidget::default()),
                 ModuleType::SpectralMixer => Box::new(SpectralMixerWidget::default()),
                 ModuleType::Output => Box::new(OutputWidget::default()),
-                ModuleType::ExternalParam => Box::new(ExternalParamWidget::default()),
+                ModuleType::Automation => Box::new(AutomationWidget::default()),
                 ModuleType::Expressions => Box::new(ExpressionsWidget::default()),
                 ModuleType::WaveShaper => Box::new(WaveShaperWidget {}),
                 ModuleType::Svf => Box::new(SvfWidget::default()),

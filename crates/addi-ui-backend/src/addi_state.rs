@@ -5,7 +5,7 @@ use atomic_float::AtomicF32;
 use nice_plug_core::params::{ParamFlags, PluginState};
 use parking_lot::Mutex;
 
-use addi_engine::external_param::NUM_EXT_PARAMS;
+use addi_engine::automation::NUM_EXT_PARAMS;
 use addi_engine::{EngineConfig, ModuleConfig, ModuleType, Smp, SynthEngine};
 
 use crate::{
@@ -127,14 +127,14 @@ impl AddiState {
     }
 }
 
-/// Lowest-id external-parameter module in `preset` that is bound to `index`.
+/// Lowest-id automation module in `preset` that is bound to `index`.
 fn binding_from_preset(preset: &Preset, index: usize) -> Option<HostParamBinding> {
     let module = preset
         .engine
         .modules
         .iter()
         .filter_map(|module| match module {
-            ModuleConfig::ExternalParam(config) if config.param_index == Some(index) => {
+            ModuleConfig::Automation(config) if config.param_index == Some(index) => {
                 Some(config.as_ref())
             }
             _ => None,
@@ -147,7 +147,7 @@ fn binding_from_preset(preset: &Preset, index: usize) -> Option<HostParamBinding
         .get(&module.id)
         .filter(|module| !module.label.is_empty())
         .map(|module| module.label.clone())
-        .unwrap_or_else(|| module_default_label(ModuleType::ExternalParam).to_string());
+        .unwrap_or_else(|| module_default_label(ModuleType::Automation).to_string());
 
     Some(HostParamBinding {
         name,

@@ -21,7 +21,7 @@ const ADDABLE_MODULES: [ModuleType; 20] = [
     ModuleType::SpectralBandSelect,
     ModuleType::SpectralBlend,
     ModuleType::SpectralMixer,
-    ModuleType::ExternalParam,
+    ModuleType::Automation,
     ModuleType::Expressions,
     ModuleType::WaveShaper,
     ModuleType::Svf,

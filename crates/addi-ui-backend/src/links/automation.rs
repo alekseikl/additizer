@@ -2,9 +2,7 @@ use triple_buffer::triple_buffer;
 
 use addi_engine::{Smp, UI_TO_AUDIO_RING_CAPACITY};
 
-use addi_engine::external_param::{
-    ExternalParamAudioEnd, ExternalParamLinks, ExternalParamUiEnd, UiEvent,
-};
+use addi_engine::automation::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UiEvent};
 
 pub struct UiEnd {
     tx: rtrb::Producer<UiEvent>,
@@ -89,7 +87,7 @@ pub fn make_link_pair() -> (AudioEnd, UiEnd) {
     )
 }
 
-impl ExternalParamAudioEnd for AudioEnd {
+impl AutomationAudioEnd for AudioEnd {
     fn pop_event(&mut self) -> Option<UiEvent> {
         AudioEnd::pop_event(self)
     }
@@ -101,7 +99,7 @@ impl ExternalParamAudioEnd for AudioEnd {
     }
 }
 
-impl ExternalParamUiEnd for UiEnd {
+impl AutomationUiEnd for UiEnd {
     fn get_value(&mut self) -> Smp {
         UiEnd::get_value(self)
     }
@@ -121,7 +119,7 @@ impl ExternalParamUiEnd for UiEnd {
 
 pub struct Links;
 
-impl ExternalParamLinks for Links {
+impl AutomationLinks for Links {
     type AudioEnd = AudioEnd;
     type UiEnd = UiEnd;
     type EngineEnd = crate::links::engine::AudioEnd;

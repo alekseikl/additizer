@@ -1,4 +1,4 @@
-use addi_ui_backend::ui_bridge::modules::external_param::ExternalParamUiBridge;
+use addi_ui_backend::ui_bridge::modules::automation::AutomationUiBridge;
 use egui::{Rect, Vec2, emath::GuiRounding};
 
 use crate::{control_meter::ControlMeter, fit_label::FitLabel, grid::WidgetCtx};
@@ -10,16 +10,16 @@ use super::GridWidgetContent;
 const VERT_PADDING: Vec2 = egui::vec2(4.0, 6.0);
 
 #[derive(Default)]
-pub struct ExternalParamWidget {
+pub struct AutomationWidget {
     control_meter: ControlMeter,
 }
 
-impl ExternalParamWidget {
-    fn external_param_ui(
+impl AutomationWidget {
+    fn automation_ui(
         &mut self,
         ui: &mut egui::Ui,
         label: String,
-        param_bridge: &mut ExternalParamUiBridge,
+        param_bridge: &mut AutomationUiBridge,
     ) {
         ui.add_space(2.0);
         ui.add(FitLabel::new(&label, "Ext"));
@@ -44,7 +44,7 @@ impl ExternalParamWidget {
     }
 }
 
-impl GridWidgetContent for ExternalParamWidget {
+impl GridWidgetContent for AutomationWidget {
     fn grid_size(&self) -> GridVec {
         GridVec::new(2, 2)
     }
@@ -58,8 +58,8 @@ impl GridWidgetContent for ExternalParamWidget {
 
         ctx.bridge
             .with_module_bridge(module_id, |_bridge, module_bridge| {
-                if let ModuleBridge::ExternalParam(param_bridge) = module_bridge {
-                    self.external_param_ui(ui, label, param_bridge);
+                if let ModuleBridge::Automation(param_bridge) = module_bridge {
+                    self.automation_ui(ui, label, param_bridge);
                 }
             });
     }

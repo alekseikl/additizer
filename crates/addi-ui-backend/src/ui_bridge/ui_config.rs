@@ -96,7 +96,7 @@ impl ModuleViewCfg {
             | ModuleType::SpectralBlend
             | ModuleType::SpectralMixer
             | ModuleType::SpectralNoise
-            | ModuleType::ExternalParam
+            | ModuleType::Automation
             | ModuleType::Pitch
             | ModuleType::WaveShaper
             | ModuleType::Svf

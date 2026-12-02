@@ -1,17 +1,17 @@
-use addi_ui_backend::ui_bridge::modules::external_param::ExternalParamUiBridge;
+use addi_ui_backend::ui_bridge::modules::automation::AutomationUiBridge;
 use egui::{Checkbox, Ui};
 
 use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, units::Units};
-use addi_engine::external_param::MAX_SMOOTH;
+use addi_engine::automation::MAX_SMOOTH;
 use addi_engine::{ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
-pub struct ExternalParamUI {
+pub struct AutomationUI {
     module_id: ModuleId,
     height_ready: bool,
 }
 
-impl ExternalParamUI {
+impl AutomationUI {
     pub fn new(module_id: ModuleId) -> Self {
         Self {
             module_id,
@@ -22,17 +22,13 @@ impl ExternalParamUI {
     fn paint_ui(
         &mut self,
         bridge: &mut UiBridge,
-        param_bridge: &mut ExternalParamUiBridge,
+        param_bridge: &mut AutomationUiBridge,
         ui: &mut Ui,
     ) {
         let module_id = self.module_id;
         let mut config = param_bridge.config().clone();
 
-        ui.add(ModuleLabel::new(
-            module_id,
-            ModuleType::ExternalParam,
-            bridge,
-        ));
+        ui.add(ModuleLabel::new(module_id, ModuleType::Automation, bridge));
 
         ui.add_space(16.0);
 
@@ -73,7 +69,7 @@ impl ExternalParamUI {
     }
 }
 
-impl ModuleUi for ExternalParamUI {
+impl ModuleUi for AutomationUI {
     fn module_id(&self) -> Option<ModuleId> {
         Some(self.module_id)
     }
@@ -81,11 +77,11 @@ impl ModuleUi for ExternalParamUI {
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {
         if !self.height_ready {
             self.height_ready = true;
-            ui.ctx().request_discard("external param initial height");
+            ui.ctx().request_discard("automation initial height");
         }
 
         bridge.with_module_bridge(self.module_id, |bridge, module_bridge| {
-            if let ModuleBridge::ExternalParam(param_bridge) = module_bridge {
+            if let ModuleBridge::Automation(param_bridge) = module_bridge {
                 self.paint_ui(bridge, param_bridge, ui);
             }
         });

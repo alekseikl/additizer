@@ -1,10 +1,10 @@
 use super::{routing_helpers, *};
 use crate::{
-    external_param::NUM_EXT_PARAMS,
+    automation::NUM_EXT_PARAMS,
     synth_engine::{MAX_CUTOFF, MIN_CUTOFF, from_ms},
     synth_engine::{
-        amplifier::AmplifierConfig, envelope::EnvelopeConfig, expressions::ExpressionsConfig,
-        external_param::ExternalParamConfig, harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig,
+        amplifier::AmplifierConfig, automation::AutomationConfig, envelope::EnvelopeConfig,
+        expressions::ExpressionsConfig, harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig,
         mixer::MixerConfig, oscillator::OscillatorConfig, pitch::PitchConfig,
         spectral_blend::SpectralBlendConfig, spectral_filter::SpectralFilterConfig,
         spectral_mixer::SpectralMixerConfig, svf::SvfConfig, synth_module::SynthModule,
@@ -164,9 +164,9 @@ fn full_patch_engine_config(engine: EngineParams) -> EngineConfig {
                 id: WAVE_SHAPER_ID,
                 ..WaveShaperConfig::default()
             })),
-            ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+            ModuleConfig::Automation(Box::new(AutomationConfig {
                 id: EXTERNAL_PARAM_ID,
-                ..ExternalParamConfig::default()
+                ..AutomationConfig::default()
             })),
             ModuleConfig::Expressions(Box::new(ExpressionsConfig {
                 id: EXPRESSIONS_ID,
@@ -293,7 +293,7 @@ fn try_new_builds_full_patch() {
     ));
     assert!(matches!(
         engine.get_module(EXTERNAL_PARAM_ID),
-        Some(ModuleHandle::ExternalParam(_))
+        Some(ModuleHandle::Automation(_))
     ));
     assert!(matches!(
         engine.get_module(EXPRESSIONS_ID),
@@ -375,46 +375,46 @@ fn try_new_skips_duplicate_module_id() {
     ));
 }
 
-fn external_param_module(id: ModuleId, param_index: Option<usize>) -> ModuleConfig {
-    ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+fn automation_module(id: ModuleId, param_index: Option<usize>) -> ModuleConfig {
+    ModuleConfig::Automation(Box::new(AutomationConfig {
         id,
         param_index,
-        ..ExternalParamConfig::default()
+        ..AutomationConfig::default()
     }))
 }
 
 #[test]
-fn try_new_sanitizes_external_param_indices() {
+fn try_new_sanitizes_automation_indices() {
     let config = EngineConfig {
         modules: vec![
-            external_param_module(3, Some(0)),
-            external_param_module(1, Some(0)),
-            external_param_module(4, Some(99)),
-            external_param_module(2, None),
-            external_param_module(1, Some(5)),
+            automation_module(3, Some(0)),
+            automation_module(1, Some(0)),
+            automation_module(4, Some(99)),
+            automation_module(2, None),
+            automation_module(1, Some(5)),
         ],
         ..EngineConfig::default()
     };
     let engine = <SynthEngine>::try_new(&config, SAMPLE_RATE, false).expect("valid engine");
 
-    assert_eq!(external_param_config(&engine, 1).param_index, None);
-    assert_eq!(external_param_config(&engine, 2).param_index, None);
-    assert_eq!(external_param_config(&engine, 3).param_index, Some(0));
-    assert_eq!(external_param_config(&engine, 4).param_index, None);
+    assert_eq!(automation_config(&engine, 1).param_index, None);
+    assert_eq!(automation_config(&engine, 2).param_index, None);
+    assert_eq!(automation_config(&engine, 3).param_index, Some(0));
+    assert_eq!(automation_config(&engine, 4).param_index, None);
 }
 
 #[test]
-fn try_new_keeps_unassigned_external_params() {
+fn try_new_keeps_unassigned_automations() {
     let config = EngineConfig {
         modules: (1..=NUM_EXT_PARAMS as i32 + 1)
-            .map(|id| external_param_module(id, None))
+            .map(|id| automation_module(id, None))
             .collect(),
         ..EngineConfig::default()
     };
     let engine = <SynthEngine>::try_new(&config, SAMPLE_RATE, false).expect("valid engine");
 
     for id in 1..=NUM_EXT_PARAMS as i32 + 1 {
-        assert_eq!(external_param_config(&engine, id).param_index, None);
+        assert_eq!(automation_config(&engine, id).param_index, None);
     }
 }
 
@@ -1825,7 +1825,7 @@ fn runtime_add_all_module_types() {
         engine.add_module(ModuleType::SpectralBandSelect),
         engine.add_module(ModuleType::SpectralMixer),
         engine.add_module(ModuleType::Expressions),
-        engine.add_module(ModuleType::ExternalParam),
+        engine.add_module(ModuleType::Automation),
         engine.add_module(ModuleType::Svf),
         engine.add_module(ModuleType::SegmentsEnvelope),
         engine.add_module(ModuleType::MultiEnvelope),
@@ -1882,7 +1882,7 @@ fn runtime_add_all_module_types() {
     ));
     assert!(matches!(
         engine.get_module(ids[12]),
-        Some(ModuleHandle::ExternalParam(_))
+        Some(ModuleHandle::Automation(_))
     ));
     assert!(matches!(
         engine.get_module(ids[13]),
@@ -1898,16 +1898,16 @@ fn runtime_add_all_module_types() {
     ));
 }
 
-fn external_param_config(engine: &SynthEngine, id: ModuleId) -> ExternalParamConfig {
+fn automation_config(engine: &SynthEngine, id: ModuleId) -> AutomationConfig {
     match engine.get_module(id).and_then(|module| module.config()) {
-        Some(ModuleConfig::ExternalParam(config)) => (*config).clone(),
-        _ => panic!("module {id} is not an external parameter"),
+        Some(ModuleConfig::Automation(config)) => (*config).clone(),
+        _ => panic!("module {id} is not an automation"),
     }
 }
 
 #[test]
-fn new_external_param_starts_unassigned_and_ignores_automation() {
-    let mut module = ExternalParam::<external_param::stub::Links>::new(1, 16);
+fn new_automation_starts_unassigned_and_ignores_automation() {
+    let mut module = Automation::<automation::stub::Links>::new(1, 16);
 
     assert_eq!(module.get_config().param_index, None);
     module.handle_mono_automation(0, 0, 0.5);
@@ -1915,10 +1915,10 @@ fn new_external_param_starts_unassigned_and_ignores_automation() {
 }
 
 #[test]
-fn assigned_external_param_receives_only_its_slot() {
+fn assigned_automation_receives_only_its_slot() {
     let mut engine = SynthEngine::try_new(
         &EngineConfig {
-            modules: vec![ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+            modules: vec![ModuleConfig::Automation(Box::new(AutomationConfig {
                 id: 1,
                 param_index: Some(2),
                 automation_value: 0.1,
@@ -1933,10 +1933,10 @@ fn assigned_external_param_receives_only_its_slot() {
     .expect("valid engine");
 
     engine.handle_mono_automation(0, 0, 0.9);
-    assert_eq!(external_param_config(&engine, 1).automation_value, 0.1);
+    assert_eq!(automation_config(&engine, 1).automation_value, 0.1);
 
     engine.handle_mono_automation(2, 0, 0.6);
-    assert_eq!(external_param_config(&engine, 1).automation_value, 0.6);
+    assert_eq!(automation_config(&engine, 1).automation_value, 0.6);
 }
 
 // ---- SVF ----

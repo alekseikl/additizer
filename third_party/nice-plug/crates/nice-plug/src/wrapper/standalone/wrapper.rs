@@ -395,5 +395,4 @@ impl<P: Plugin, B: Backend<P>> Wrapper<P, B> {
             transport,
         }
     }
-
 }

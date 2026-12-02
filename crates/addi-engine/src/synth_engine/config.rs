@@ -6,15 +6,14 @@ use crate::{
     synth_engine::from_ms,
     synth_engine::{
         Input, SPECTRAL_BUFFER_SIZE, Smp, StereoSample, amplifier::AmplifierConfig,
-        envelope::EnvelopeConfig, expressions::ExpressionsConfig,
-        external_param::ExternalParamConfig, harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig,
-        mixer::MixerConfig, mod_map::ModMapConfig, multi_envelope::MultiEnvelopeConfig,
-        oscillator::OscillatorConfig, pitch::PitchConfig, routing::ModuleId,
-        segments_envelope::SegmentsEnvelopeConfig, spectral_band_select::SpectralBandSelectConfig,
-        spectral_blend::SpectralBlendConfig, spectral_eq::SpectralEqConfig,
-        spectral_filter::SpectralFilterConfig, spectral_mixer::SpectralMixerConfig,
-        spectral_noise::SpectralNoiseConfig, svf::SvfConfig, voices::AVAILABLE_VOICES,
-        wave_shaper::WaveShaperConfig,
+        automation::AutomationConfig, envelope::EnvelopeConfig, expressions::ExpressionsConfig,
+        harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig, mixer::MixerConfig,
+        mod_map::ModMapConfig, multi_envelope::MultiEnvelopeConfig, oscillator::OscillatorConfig,
+        pitch::PitchConfig, routing::ModuleId, segments_envelope::SegmentsEnvelopeConfig,
+        spectral_band_select::SpectralBandSelectConfig, spectral_blend::SpectralBlendConfig,
+        spectral_eq::SpectralEqConfig, spectral_filter::SpectralFilterConfig,
+        spectral_mixer::SpectralMixerConfig, spectral_noise::SpectralNoiseConfig, svf::SvfConfig,
+        voices::AVAILABLE_VOICES, wave_shaper::WaveShaperConfig,
     },
 };
 
@@ -129,7 +128,8 @@ pub enum ModuleConfig {
     HarmonicEditor(Box<HarmonicEditorConfig>),
     SpectralNoise(Box<SpectralNoiseConfig>),
     Expressions(Box<ExpressionsConfig>),
-    ExternalParam(Box<ExternalParamConfig>),
+    #[serde(alias = "ExternalParam")]
+    Automation(Box<AutomationConfig>),
 }
 
 impl ModuleConfig {
@@ -154,7 +154,7 @@ impl ModuleConfig {
             Self::HarmonicEditor(cfg) => cfg.id = id,
             Self::SpectralNoise(cfg) => cfg.id = id,
             Self::Expressions(cfg) => cfg.id = id,
-            Self::ExternalParam(cfg) => cfg.id = id,
+            Self::Automation(cfg) => cfg.id = id,
         }
     }
 
@@ -180,7 +180,7 @@ impl ModuleConfig {
             Self::HarmonicEditor(cfg) => cfg.sanitize(),
             Self::SpectralNoise(cfg) => cfg.sanitize(),
             Self::Expressions(cfg) => cfg.sanitize(),
-            Self::ExternalParam(cfg) => cfg.sanitize(),
+            Self::Automation(cfg) => cfg.sanitize(),
         }
     }
 }

@@ -2,10 +2,8 @@ mod config;
 mod link;
 pub mod stub;
 
-pub use config::{ExternalParamConfig, MAX_SMOOTH};
-pub use link::{
-    ExternalParamAudioEnd, ExternalParamLinks, ExternalParamUiEnd, ExternalParamUiLink, UiEvent,
-};
+pub use config::{AutomationConfig, MAX_SMOOTH};
+pub use link::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, AutomationUiLink, UiEvent};
 
 use addi_dsp::{
     filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
@@ -37,7 +35,7 @@ struct Params {
 }
 
 impl Params {
-    fn from_config(c: &config::ExternalParamConfig) -> Self {
+    fn from_config(c: &config::AutomationConfig) -> Self {
         Self {
             param_index: c.param_index.filter(|index| *index < NUM_EXT_PARAMS),
             automation_value: c.automation_value.clamp(0.0, 1.0),
@@ -65,7 +63,7 @@ impl Voice {
     }
 }
 
-pub struct ExternalParam<L: ExternalParamLinks = stub::Links> {
+pub struct Automation<L: AutomationLinks = stub::Links> {
     id: ModuleId,
     params: Params,
     audio_end: L::AudioEnd,
@@ -74,8 +72,6 @@ pub struct ExternalParam<L: ExternalParamLinks = stub::Links> {
     values: ValueBuffer,
     /// Monophonic modulation offsets. Merged into `values` while `polyphonic` is false.
     mod_values: ValueBuffer,
-    /// Set by poly modulation and cleared by mono modulation.
-    /// Selects per-voice offsets instead of `mod_values`.
     polyphonic: bool,
     mono_buff: Buffer,
     /// Slew for the shared buffer. Polyphonic voices keep their own filters.
@@ -85,22 +81,22 @@ pub struct ExternalParam<L: ExternalParamLinks = stub::Links> {
     coeffs: Option<CtrlFilterCoeffs>,
 }
 
-impl<L: ExternalParamLinks> ExternalParam<L> {
+impl<L: AutomationLinks> Automation<L> {
     pub fn take_ui_end(&mut self) -> Option<L::UiEnd> {
         self.ui_end.take()
     }
 
     pub fn new(id: ModuleId, buffer_size: usize) -> Self {
         Self::from_config(
-            &ExternalParamConfig {
+            &AutomationConfig {
                 id,
-                ..ExternalParamConfig::default()
+                ..AutomationConfig::default()
             },
             buffer_size,
         )
     }
 
-    pub fn from_config(config: &config::ExternalParamConfig, buffer_size: usize) -> Self {
+    pub fn from_config(config: &config::AutomationConfig, buffer_size: usize) -> Self {
         let params = Params::from_config(config);
         let (mut audio_end, ui_end) = L::create_link_pair();
         audio_end.update_automation(params.automation_value);
@@ -124,8 +120,8 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
         }
     }
 
-    pub fn get_config(&self) -> ExternalParamConfig {
-        ExternalParamConfig {
+    pub fn get_config(&self) -> AutomationConfig {
+        AutomationConfig {
             id: self.id,
             param_index: self.params.param_index,
             automation_value: self.params.automation_value,
@@ -281,7 +277,7 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
     }
 }
 
-impl<L: ExternalParamLinks> SynthModule for ExternalParam<L> {
+impl<L: AutomationLinks> SynthModule for Automation<L> {
     fn id(&self) -> ModuleId {
         self.id
     }

@@ -22,9 +22,7 @@ use vst3::{
 
 use vst3::Steinberg::Vst::IComponentHandlerTrait;
 
-use nice_plug_core::{
-    context::gui::GuiContextInner, plugin::SavedState,
-};
+use nice_plug_core::{context::gui::GuiContextInner, plugin::SavedState};
 
 use crate::wrapper::vst3::Vst3Plugin;
 use crate::wrapper::{

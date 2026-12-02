@@ -26,8 +26,8 @@ pub use crate::context::remote_controls::{
 pub use crate::editor::{Editor, Modifiers, ParentWindowHandle, ResizeHint, VirtualKeyCode};
 pub use crate::midi::sysex::SysExMessage;
 pub use crate::midi::{MidiConfig, NoteEvent, PluginNoteEvent, control_change};
-pub use crate::params::PluginState;
 pub use crate::params::ParamFlags;
+pub use crate::params::PluginState;
 pub use crate::plugin::SavedState;
 pub use crate::plugin::{Plugin, ProcessStatus, TaskExecutor};
 pub use crate::plugin::{TrackColor, TrackInfo};

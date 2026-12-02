@@ -1,8 +1,8 @@
 pub mod amplifier;
+pub mod automation;
 pub mod engine;
 pub mod envelope;
 pub mod expressions;
-pub mod external_param;
 pub mod harmonic_editor;
 pub mod lfo;
 pub mod mixer;
@@ -28,9 +28,9 @@ impl EngineLinks for PluginLinks {
     type AudioEnd = engine::AudioEnd;
     type UiEnd = engine::UiEnd;
     type Amplifier = amplifier::Links;
+    type Automation = automation::Links;
     type Envelope = envelope::Links;
     type Expressions = expressions::Links;
-    type ExternalParam = external_param::Links;
     type HarmonicEditor = harmonic_editor::Links;
     type Lfo = lfo::Links;
     type ModMap = mod_map::Links;

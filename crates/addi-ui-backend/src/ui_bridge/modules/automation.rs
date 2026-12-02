@@ -1,29 +1,29 @@
 use super::ModuleUiBridge;
-use addi_engine::external_param::{
-    ExternalParam, ExternalParamConfig, ExternalParamLinks, ExternalParamUiEnd, NUM_EXT_PARAMS,
+use addi_engine::automation::{
+    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS,
 };
 use addi_engine::{ModuleId, Smp};
 
-pub struct ExternalParamUiBridge<L: ExternalParamLinks = crate::links::external_param::Links> {
+pub struct AutomationUiBridge<L: AutomationLinks = crate::links::automation::Links> {
     ui_end: L::UiEnd,
-    config: ExternalParamConfig,
+    config: AutomationConfig,
 }
 
-impl<L: ExternalParamLinks> ExternalParamUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: ExternalParamConfig) -> Self {
+impl<L: AutomationLinks> AutomationUiBridge<L> {
+    pub fn new(ui_end: L::UiEnd, config: AutomationConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(param: &mut ExternalParam<L>) -> Option<Self> {
+    pub fn try_new(param: &mut Automation<L>) -> Option<Self> {
         Some(Self::new(param.take_ui_end()?, param.get_config()))
     }
 
-    pub fn config(&self) -> &ExternalParamConfig {
+    pub fn config(&self) -> &AutomationConfig {
         &self.config
     }
 
     /// Config copy for preset save, with the latest published automation value.
-    pub fn save_config(&mut self) -> ExternalParamConfig {
+    pub fn save_config(&mut self) -> AutomationConfig {
         let mut config = self.config.clone();
         config.automation_value = self.ui_end.automation_value();
         config
@@ -67,7 +67,7 @@ impl<L: ExternalParamLinks> ExternalParamUiBridge<L> {
     }
 }
 
-impl<L: ExternalParamLinks> ModuleUiBridge for ExternalParamUiBridge<L> {
+impl<L: AutomationLinks> ModuleUiBridge for AutomationUiBridge<L> {
     fn id(&self) -> ModuleId {
         self.config.id
     }

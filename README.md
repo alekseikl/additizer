@@ -20,7 +20,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 - `Band Select`: Passes a harmonic or frequency range.
 - `Spectral Blend`: Crossfades two spectra.
 - `Spectral Mixer`: Mixes up to six spectral inputs.
-- `External Parameter`: Host parameter as a modulation source.
+- `Automation`: Host parameter as a modulation source.
 - `Expressions`: Velocity, gain, pan, pitch, timbre, or pressure as a modulation source.
 - `Waveshaper`: Hard-clip or sigmoid distortion.
 - `SVF`: Time-domain state-variable filter with cutoff, resonance, drive, and keytrack.

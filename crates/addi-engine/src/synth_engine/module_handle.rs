@@ -1,13 +1,13 @@
 use crate::synth_engine::{
-    Amplifier, Envelope, Expressions, ExternalParam, HarmonicEditor, Input, Lfo, Mixer, ModMap,
+    Amplifier, Automation, Envelope, Expressions, HarmonicEditor, Input, Lfo, Mixer, ModMap,
     ModuleConfig, ModuleId, ModuleUiLink, MultiEnvelope, Oscillator, Pitch, SegmentsEnvelope,
     SpectralBandSelect, SpectralBlend, SpectralEq, SpectralFilter, SpectralMixer, SpectralNoise,
     StereoSample, Svf, VoiceEvent, WaveShaper,
     amplifier::AmplifierUiLink,
+    automation::AutomationUiLink,
     engine_io::EngineLinks,
     envelope::EnvelopeUiLink,
     expressions::ExpressionsUiLink,
-    external_param::ExternalParamUiLink,
     harmonic_editor::HarmonicEditorUiLink,
     lfo::LfoUiLink,
     mixer::MixerUiLink,
@@ -45,7 +45,7 @@ pub enum ModuleType {
     SpectralMixer,
     HarmonicEditor,
     SpectralNoise,
-    ExternalParam,
+    Automation,
     Lfo,
     ModMap,
     MultiEnvelope,
@@ -71,7 +71,7 @@ impl ModuleType {
             Self::SpectralMixer => "Spectral Mixer",
             Self::HarmonicEditor => "Harmonic Editor",
             Self::SpectralNoise => "Spectral Noise",
-            Self::ExternalParam => "Ext Parameter",
+            Self::Automation => "Automation",
             Self::Lfo => "LFO",
             Self::ModMap => "Mod Map",
             Self::MultiEnvelope => "Multi Envelope",
@@ -105,7 +105,7 @@ pub enum ModuleHandle<E: EngineLinks = crate::synth_engine::stub::StubLinks> {
     HarmonicEditor(Box<HarmonicEditor<E::HarmonicEditor>>),
     SpectralNoise(Box<SpectralNoise<E::SpectralNoise>>),
     Expressions(Box<Expressions<E::Expressions>>),
-    ExternalParam(Box<ExternalParam<E::ExternalParam>>),
+    Automation(Box<Automation<E::Automation>>),
     Output(Box<Output>),
 }
 
@@ -131,7 +131,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::HarmonicEditor(m) => m.process(ctx),
             Self::SpectralNoise(m) => m.process(ctx),
             Self::Expressions(m) => m.process(ctx),
-            Self::ExternalParam(m) => m.process(ctx),
+            Self::Automation(m) => m.process(ctx),
             Self::Output(m) => m.process(ctx),
         }
     }
@@ -158,7 +158,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::HarmonicEditor(_) => ModuleType::HarmonicEditor,
             Self::SpectralNoise(_) => ModuleType::SpectralNoise,
             Self::Expressions(_) => ModuleType::Expressions,
-            Self::ExternalParam(_) => ModuleType::ExternalParam,
+            Self::Automation(_) => ModuleType::Automation,
         }
     }
 
@@ -190,9 +190,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             ModuleType::Expressions => {
                 Self::Expressions(Box::new(Expressions::new(id, buffer_size)))
             }
-            ModuleType::ExternalParam => {
-                Self::ExternalParam(Box::new(ExternalParam::new(id, buffer_size)))
-            }
+            ModuleType::Automation => Self::Automation(Box::new(Automation::new(id, buffer_size))),
         }
     }
 
@@ -245,8 +243,8 @@ impl<E: EngineLinks> ModuleHandle<E> {
             ModuleConfig::Expressions(cfg) => {
                 Self::Expressions(Box::new(Expressions::from_config(cfg, buffer_size)))
             }
-            ModuleConfig::ExternalParam(cfg) => {
-                Self::ExternalParam(Box::new(ExternalParam::from_config(cfg, buffer_size)))
+            ModuleConfig::Automation(cfg) => {
+                Self::Automation(Box::new(Automation::from_config(cfg, buffer_size)))
             }
         }
     }
@@ -277,7 +275,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::HarmonicEditor(m) => Some(ModuleConfig::HarmonicEditor(Box::new(m.get_config()))),
             Self::SpectralNoise(m) => Some(ModuleConfig::SpectralNoise(Box::new(m.get_config()))),
             Self::Expressions(m) => Some(ModuleConfig::Expressions(Box::new(m.get_config()))),
-            Self::ExternalParam(m) => Some(ModuleConfig::ExternalParam(Box::new(m.get_config()))),
+            Self::Automation(m) => Some(ModuleConfig::Automation(Box::new(m.get_config()))),
         }
     }
 
@@ -377,12 +375,10 @@ impl<E: EngineLinks> ModuleHandle<E> {
                 ui_end: m.take_ui_end()?,
                 config: m.get_config(),
             }))),
-            Self::ExternalParam(m) => {
-                Some(ModuleUiLink::ExternalParam(Box::new(ExternalParamUiLink {
-                    ui_end: m.take_ui_end()?,
-                    config: m.get_config(),
-                })))
-            }
+            Self::Automation(m) => Some(ModuleUiLink::Automation(Box::new(AutomationUiLink {
+                ui_end: m.take_ui_end()?,
+                config: m.get_config(),
+            }))),
         }
     }
 }

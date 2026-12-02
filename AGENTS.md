@@ -11,7 +11,7 @@ framework with an `egui`-based editor (`nice_plug_egui`, OpenGL via `baseview`).
 The synth is a graph of **modules**. Some process audio in the time domain (oscillator,
 mixer, amplifier, waveshaper, output), others operate on spectra (harmonic editor, spectral
 noise, spectral filter/EQ/mixer/blend), and others are control sources (envelope, LFO, pitch
-with keytrack/glide, expressions/MPE, external params). Modules are connected by **links**
+with keytrack/glide, expressions/MPE, automation). Modules are connected by **links**
 into a routing graph that is topologically sorted and processed per voice/channel. See
 `README.md` for the user-facing module list and `docs/module-routing-rules.md` for
 link rules.
@@ -108,7 +108,7 @@ semantic matches (e.g. `LinLevel`, `Level`, `Cutoff`) and document units (dB vs.
 
 Current modules (`crates/addi-engine/src/synth_engine/modules/`): `oscillator`, `envelope`, `lfo`, `pitch`,
 `amplifier`, `mixer`, `wave_shaper`, `svf`, `spectral_filter`, `spectral_eq`, `spectral_blend`,
-`spectral_mixer`, `harmonic_editor`, `spectral_noise`, `expressions`, `external_param`, plus
+`spectral_mixer`, `harmonic_editor`, `spectral_noise`, `expressions`, `automation`, plus
 the special `output`.
 
 Every DSP module follows the **same four-part structure**. Using `amplifier` as the template:

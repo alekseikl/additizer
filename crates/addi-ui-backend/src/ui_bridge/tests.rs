@@ -3,7 +3,7 @@ use std::ops::{Deref, DerefMut};
 use addi_engine::{
     EngineConfig, EngineParams, Input, InputId, LinkConfig, ModuleConfig, ModuleId, ModuleType,
     OUTPUT_MODULE_ID, Smp, StereoSample, SynthEngine,
-    external_param::{ExternalParamConfig, NUM_EXT_PARAMS},
+    automation::{AutomationConfig, NUM_EXT_PARAMS},
     harmonic_editor::HarmonicEditorConfig,
     oscillator::{Oscillator, OscillatorConfig},
     spectral_eq::{EqFilter, SpectralEq, SpectralEqConfig},
@@ -302,9 +302,9 @@ fn move_filter_reorders_bands() {
 }
 
 #[test]
-fn external_param_binds_a_host_parameter_by_index() {
+fn automation_binds_a_host_parameter_by_index() {
     let mut harness = make_bridge(minimal_engine());
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
     sync(&mut harness);
 
     let id = harness.take_placed_module().expect("module placed");
@@ -321,7 +321,7 @@ fn host_param_signature_tracks_bound_names_and_slots() {
     let mut harness = make_bridge(minimal_engine());
     let initial = harness.host_param_signature();
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
     sync(&mut harness);
     let id = harness.take_placed_module().expect("module placed");
     let bound = harness.host_param_signature();
@@ -340,9 +340,9 @@ fn host_param_signature_tracks_bound_names_and_slots() {
 }
 
 #[test]
-fn external_param_ignores_automation_until_assign_param_is_applied() {
+fn automation_ignores_automation_until_assign_param_is_applied() {
     let mut harness = make_bridge(minimal_engine());
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
     sync(&mut harness);
 
     harness.engine.handle_mono_automation(0, 0, 0.4);
@@ -366,15 +366,15 @@ fn external_param_ignores_automation_until_assign_param_is_applied() {
 }
 
 #[test]
-fn external_param_slots_are_reused_after_removal() {
+fn automation_slots_are_reused_after_removal() {
     let mut harness = make_bridge(minimal_engine());
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
     sync(&mut harness);
     let first = harness.take_placed_module().expect("first placed");
     harness.set_module_label(first, "First".into());
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(2, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(2, 0));
     sync(&mut harness);
     let second = harness.take_placed_module().expect("second placed");
     harness.set_module_label(second, "Second".into());
@@ -387,7 +387,7 @@ fn external_param_slots_are_reused_after_removal() {
     assert!(harness.host_param_binding(0).is_none());
     assert_eq!(harness.host_param_binding(1).unwrap().name, "Second");
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(4, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(4, 0));
     sync(&mut harness);
     let third = harness.take_placed_module().expect("third placed");
     harness.set_module_label(third, "Third".into());
@@ -397,19 +397,19 @@ fn external_param_slots_are_reused_after_removal() {
 }
 
 #[test]
-fn bridge_records_sanitized_external_param_slots() {
+fn bridge_records_sanitized_automation_slots() {
     let engine = SynthEngine::<PluginLinks>::try_new(
         &EngineConfig {
             modules: vec![
-                ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+                ModuleConfig::Automation(Box::new(AutomationConfig {
                     id: 3,
                     param_index: Some(0),
-                    ..ExternalParamConfig::default()
+                    ..AutomationConfig::default()
                 })),
-                ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+                ModuleConfig::Automation(Box::new(AutomationConfig {
                     id: 1,
                     param_index: Some(0),
-                    ..ExternalParamConfig::default()
+                    ..AutomationConfig::default()
                 })),
             ],
             ..EngineConfig::default()
@@ -426,13 +426,13 @@ fn bridge_records_sanitized_external_param_slots() {
 }
 
 #[test]
-fn saved_external_param_keeps_its_slot() {
+fn saved_automation_keeps_its_slot() {
     let engine = SynthEngine::<PluginLinks>::try_new(
         &EngineConfig {
-            modules: vec![ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+            modules: vec![ModuleConfig::Automation(Box::new(AutomationConfig {
                 id: 3,
                 param_index: Some(2),
-                ..ExternalParamConfig::default()
+                ..AutomationConfig::default()
             }))],
             ..EngineConfig::default()
         },
@@ -442,22 +442,22 @@ fn saved_external_param_keeps_its_slot() {
     .expect("valid engine");
     let mut harness = make_bridge(engine);
 
-    assert_eq!(harness.host_param_binding(2).unwrap().name, "Ext Param");
+    assert_eq!(harness.host_param_binding(2).unwrap().name, "Automation");
     assert!(harness.host_param_binding(0).is_none());
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
     sync(&mut harness);
     let id = harness.take_placed_module().expect("module placed");
     harness.set_module_label(id, "New".into());
 
     assert_eq!(harness.host_param_binding(0).unwrap().name, "New");
-    assert_eq!(harness.host_param_binding(2).unwrap().name, "Ext Param");
+    assert_eq!(harness.host_param_binding(2).unwrap().name, "Automation");
 }
 
 #[test]
-fn duplicated_external_param_takes_the_next_free_slot() {
+fn duplicated_automation_takes_the_next_free_slot() {
     let mut harness = make_bridge(minimal_engine());
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 0));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
     sync(&mut harness);
     let first = harness.take_placed_module().expect("module placed");
     harness.set_module_label(first, "First".into());
@@ -468,9 +468,7 @@ fn duplicated_external_param_takes_the_next_free_slot() {
     let copy = harness
         .get_modules()
         .into_iter()
-        .find(|module| {
-            matches!(module.module_type, ModuleType::ExternalParam) && module.id != first
-        })
+        .find(|module| matches!(module.module_type, ModuleType::Automation) && module.id != first)
         .expect("duplicate")
         .id;
     harness.set_module_label(copy, "Copy".into());
@@ -480,17 +478,17 @@ fn duplicated_external_param_takes_the_next_free_slot() {
 }
 
 #[test]
-fn external_param_stays_unassigned_when_every_slot_is_taken() {
+fn automation_stays_unassigned_when_every_slot_is_taken() {
     let mut harness = make_bridge(minimal_engine());
 
     for index in 0..NUM_EXT_PARAMS {
-        harness.add_module(ModuleType::ExternalParam, GridVec::new(index as i32, 0));
+        harness.add_module(ModuleType::Automation, GridVec::new(index as i32, 0));
         sync(&mut harness);
         let id = harness.take_placed_module().expect("module placed");
         harness.set_module_label(id, format!("P{index}"));
     }
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 2));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 2));
     sync(&mut harness);
     let extra = harness.take_placed_module().expect("extra module");
     harness.set_module_label(extra, "Extra".into());
@@ -504,12 +502,12 @@ fn external_param_stays_unassigned_when_every_slot_is_taken() {
 }
 
 #[test]
-fn freed_slot_is_allocated_to_a_pending_external_param() {
+fn freed_slot_is_allocated_to_a_pending_automation() {
     let mut harness = make_bridge(minimal_engine());
     let mut first = None;
 
     for index in 0..NUM_EXT_PARAMS {
-        harness.add_module(ModuleType::ExternalParam, GridVec::new(index as i32, 0));
+        harness.add_module(ModuleType::Automation, GridVec::new(index as i32, 0));
         sync(&mut harness);
         let id = harness.take_placed_module().expect("module placed");
         if index == 0 {
@@ -518,7 +516,7 @@ fn freed_slot_is_allocated_to_a_pending_external_param() {
         harness.set_module_label(id, format!("P{index}"));
     }
 
-    harness.add_module(ModuleType::ExternalParam, GridVec::new(0, 2));
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 2));
     sync(&mut harness);
     let extra = harness.take_placed_module().expect("extra module");
     harness.set_module_label(extra, "Extra".into());

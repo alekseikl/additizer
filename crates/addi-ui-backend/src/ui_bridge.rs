@@ -5,9 +5,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use addi_engine::{
     EngineConfig, InputId, LinkConfig, MIN_MODULE_ID, ModuleId, ModuleType, OUTPUT_MODULE_ID,
     PITCH_MODULE_ID, Smp, StereoSample, SynthEngine,
+    automation::NUM_EXT_PARAMS,
     config::EngineParams,
     engine_io::{EngineLinks, ModuleUiLink},
-    external_param::NUM_EXT_PARAMS,
     routing::{DataType, Input, InputMeta, InputSource, data_types_compatible},
     routing_state::{ConnectedInputSource, ModuleIo, RoutingState},
 };
@@ -29,7 +29,7 @@ pub struct ModuleItem {
     pub module_type: ModuleType,
 }
 
-/// Host-facing description of an external parameter that is bound to a module.
+/// Host-facing description of a host parameter bound to an automation module.
 pub struct HostParamBinding {
     pub name: String,
     pub value: Smp,
@@ -103,7 +103,7 @@ impl<E: EngineLinks> UiBridge<E> {
         let mut ext_param_slots = [None; NUM_EXT_PARAMS];
 
         for link in module_links {
-            if let ModuleUiLink::ExternalParam(link) = &link
+            if let ModuleUiLink::Automation(link) = &link
                 && let Some(index) = link.config.param_index
                 && index < ext_param_slots.len()
             {
@@ -284,7 +284,7 @@ impl<E: EngineLinks> UiBridge<E> {
             .get_mut(&module_id)
             .and_then(Option::as_mut)
         {
-            Some(ModuleBridge::ExternalParam(module)) => module.automation_value(),
+            Some(ModuleBridge::Automation(module)) => module.automation_value(),
             _ => return None,
         };
 
@@ -616,18 +616,18 @@ impl<E: EngineLinks> UiBridge<E> {
                     self.routing = self.ui_end.read_routing().clone();
                     let bridge = ModuleBridge::new(module);
                     let id = bridge.id();
-                    let is_external_param = matches!(bridge, ModuleBridge::ExternalParam(_));
+                    let is_automation = matches!(bridge, ModuleBridge::Automation(_));
 
                     self.module_bridges.insert(id, Some(bridge));
                     self.apply_pending_module(tag, id);
-                    if is_external_param {
+                    if is_automation {
                         self.allocate_param(id);
                     }
                 }
                 UiUpdate::ModuleRemoved(id) => {
                     let param_freed = matches!(
                         self.module_bridges.get(&id).and_then(Option::as_ref),
-                        Some(ModuleBridge::ExternalParam(_))
+                        Some(ModuleBridge::Automation(_))
                     );
                     if param_freed {
                         self.free_param(id);
@@ -781,7 +781,7 @@ impl<E: EngineLinks> UiBridge<E> {
         };
 
         let assigned = match self.module_bridges.get_mut(&id).and_then(Option::as_mut) {
-            Some(ModuleBridge::ExternalParam(module)) => module.assign_param(index),
+            Some(ModuleBridge::Automation(module)) => module.assign_param(index),
             _ => false,
         };
 
@@ -791,14 +791,14 @@ impl<E: EngineLinks> UiBridge<E> {
         }
     }
 
-    /// Give the lowest free slot to one external-parameter module that has none.
+    /// Give the lowest free slot to one automation module that has none.
     fn allocate_pending(&mut self) {
         let slots = self.ext_param_slots;
         let pending = self
             .module_bridges
             .iter()
             .find_map(|(&id, bridge)| match bridge.as_ref() {
-                Some(ModuleBridge::ExternalParam(_)) if !slots.contains(&Some(id)) => Some(id),
+                Some(ModuleBridge::Automation(_)) if !slots.contains(&Some(id)) => Some(id),
                 _ => None,
             });
 

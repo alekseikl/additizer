@@ -6,9 +6,9 @@ use crate::synth_engine::{
 
 const SAMPLES: usize = 8;
 
-fn module() -> ExternalParam {
-    ExternalParam::from_config(
-        &ExternalParamConfig {
+fn module() -> Automation {
+    Automation::from_config(
+        &AutomationConfig {
             id: 1,
             param_index: Some(0),
             automation_value: 0.5,
@@ -23,7 +23,7 @@ fn voices() -> [PlayingVoice; 2] {
     [PlayingVoice::new(0, 60), PlayingVoice::new(1, 64)]
 }
 
-fn render(module: &mut ExternalParam, arena: &mut OutputsArena) {
+fn render(module: &mut Automation, arena: &mut OutputsArena) {
     let active = voices();
     let mut audio_end = AudioEnd;
     let mut ctx = ProcessContext {
@@ -155,8 +155,8 @@ fn flipping_modulation_mode_clears_the_other_offsets() {
 
 #[test]
 fn smooth_slews_toward_the_automation_value() {
-    let mut module = ExternalParam::from_config(
-        &ExternalParamConfig {
+    let mut module = Automation::from_config(
+        &AutomationConfig {
             id: 1,
             param_index: Some(0),
             automation_value: 0.0,

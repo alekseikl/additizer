@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use addi_engine::external_param::ExternalParamConfig;
+use addi_engine::automation::AutomationConfig;
 use nice_plug_core::params::ParamFlags;
 use rustc_hash::FxHashMap;
 
@@ -31,7 +31,7 @@ fn preset_with_params(modules: Vec<(i32, usize, &str, f32)>) -> Preset {
                     view_cfg: ModuleViewCfg::None,
                 },
             );
-            ModuleConfig::ExternalParam(Box::new(ExternalParamConfig {
+            ModuleConfig::Automation(Box::new(AutomationConfig {
                 id,
                 param_index: Some(index),
                 automation_value,
@@ -70,7 +70,7 @@ fn inactive_state_reads_host_params_from_the_preset() {
     assert_eq!(state.param_flags(0), ParamFlags::empty());
     assert_eq!(state.param_normalized_value(0), 0.35);
     assert_eq!(state.param_normalized_value(2), 0.2);
-    assert_eq!(state.param_name(2), "Ext Param");
+    assert_eq!(state.param_name(2), "Automation");
     assert_eq!(
         state.param_flags(1),
         ParamFlags::HIDDEN | ParamFlags::NON_AUTOMATABLE

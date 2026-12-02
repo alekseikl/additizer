@@ -10,7 +10,7 @@ use super::NUM_EXT_PARAMS;
 pub const MAX_SMOOTH: Smp = from_ms(50.0);
 
 #[derive(Clone, Serialize, Deserialize)]
-pub struct ExternalParamConfig {
+pub struct AutomationConfig {
     pub id: ModuleId,
     /// Host parameter slot. `None` until the UI bridge assigns one.
     #[serde(default)]
@@ -24,7 +24,7 @@ pub struct ExternalParamConfig {
     pub smooth: Smp,
 }
 
-impl Default for ExternalParamConfig {
+impl Default for AutomationConfig {
     fn default() -> Self {
         Self {
             id: -1,
@@ -36,7 +36,7 @@ impl Default for ExternalParamConfig {
     }
 }
 
-impl ExternalParamConfig {
+impl AutomationConfig {
     /// Clamp the host slot, the automation value, and the slew time.
     pub fn sanitize(&mut self) {
         self.param_index = self.param_index.filter(|index| *index < NUM_EXT_PARAMS);

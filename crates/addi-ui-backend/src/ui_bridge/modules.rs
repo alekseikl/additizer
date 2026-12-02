@@ -1,7 +1,7 @@
 pub mod amplifier;
+pub mod automation;
 pub mod envelope;
 pub mod expressions;
-pub mod external_param;
 pub mod harmonic_editor;
 pub mod lfo;
 pub mod mixer;
@@ -24,9 +24,9 @@ use enum_dispatch::enum_dispatch;
 use addi_engine::{ModuleConfig, ModuleId, ModuleType, ModuleUiLink, engine_io::EngineLinks};
 
 use amplifier::AmplifierUiBridge;
+use automation::AutomationUiBridge;
 use envelope::EnvelopeUiBridge;
 use expressions::ExpressionsUiBridge;
-use external_param::ExternalParamUiBridge;
 use harmonic_editor::HarmonicEditorUiBridge;
 use lfo::LfoUiBridge;
 use mixer::MixerUiBridge;
@@ -58,7 +58,7 @@ pub fn module_default_label(module_type: ModuleType) -> &'static str {
         ModuleType::SpectralMixer => "Spectral Mixer",
         ModuleType::HarmonicEditor => "Harmonics",
         ModuleType::SpectralNoise => "Spectral Noise",
-        ModuleType::ExternalParam => "Ext Param",
+        ModuleType::Automation => "Automation",
         ModuleType::Lfo => "LFO",
         ModuleType::ModMap => "Mod Map",
         ModuleType::MultiEnvelope => "Multi Envelope",
@@ -91,7 +91,7 @@ pub enum ModuleBridge<E: EngineLinks = crate::links::PluginLinks> {
     HarmonicEditor(Box<HarmonicEditorUiBridge<E::HarmonicEditor>>),
     SpectralNoise(Box<SpectralNoiseUiBridge<E::SpectralNoise>>),
     Expressions(Box<ExpressionsUiBridge<E::Expressions>>),
-    ExternalParam(Box<ExternalParamUiBridge<E::ExternalParam>>),
+    Automation(Box<AutomationUiBridge<E::Automation>>),
 }
 
 impl<E: EngineLinks> ModuleBridge<E> {
@@ -154,9 +154,9 @@ impl<E: EngineLinks> ModuleBridge<E> {
             ModuleUiLink::Expressions(link) => {
                 Self::Expressions(Box::new(ExpressionsUiBridge::new(link.ui_end, link.config)))
             }
-            ModuleUiLink::ExternalParam(link) => Self::ExternalParam(Box::new(
-                ExternalParamUiBridge::new(link.ui_end, link.config),
-            )),
+            ModuleUiLink::Automation(link) => {
+                Self::Automation(Box::new(AutomationUiBridge::new(link.ui_end, link.config)))
+            }
         }
     }
 
@@ -199,9 +199,7 @@ impl<E: EngineLinks> ModuleBridge<E> {
             Self::Expressions(module) => {
                 ModuleConfig::Expressions(Box::new(module.config().clone()))
             }
-            Self::ExternalParam(module) => {
-                ModuleConfig::ExternalParam(Box::new(module.save_config()))
-            }
+            Self::Automation(module) => ModuleConfig::Automation(Box::new(module.save_config())),
         }
     }
 }

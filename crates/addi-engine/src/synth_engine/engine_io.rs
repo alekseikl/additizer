@@ -1,9 +1,9 @@
 use crate::synth_engine::{
     Input, InputId, ModuleId, ModuleType, NUM_CHANNELS, Smp, StereoSample,
     amplifier::{AmplifierLinks, AmplifierUiLink},
+    automation::{AutomationLinks, AutomationUiLink},
     envelope::{EnvelopeLinks, EnvelopeUiLink},
     expressions::{ExpressionsLinks, ExpressionsUiLink},
-    external_param::{ExternalParamLinks, ExternalParamUiLink},
     harmonic_editor::{HarmonicEditorLinks, HarmonicEditorUiLink},
     lfo::{LfoLinks, LfoUiLink},
     mixer::{MixerLinks, MixerUiLink},
@@ -111,7 +111,7 @@ pub enum ModuleUiLink<E: EngineLinks> {
     HarmonicEditor(Box<HarmonicEditorUiLink<<E::HarmonicEditor as HarmonicEditorLinks>::UiEnd>>),
     SpectralNoise(Box<SpectralNoiseUiLink<<E::SpectralNoise as SpectralNoiseLinks>::UiEnd>>),
     Expressions(Box<ExpressionsUiLink<<E::Expressions as ExpressionsLinks>::UiEnd>>),
-    ExternalParam(Box<ExternalParamUiLink<<E::ExternalParam as ExternalParamLinks>::UiEnd>>),
+    Automation(Box<AutomationUiLink<<E::Automation as AutomationLinks>::UiEnd>>),
 }
 
 pub enum UiUpdate<M> {
@@ -194,9 +194,9 @@ pub trait EngineLinks: Sized + Send {
     type AudioEnd: EngineAudioEnd<ModuleUi = ModuleUiLink<Self>>;
     type UiEnd: EngineUiEnd<ModuleUi = ModuleUiLink<Self>>;
     type Amplifier: AmplifierLinks<EngineEnd = Self::AudioEnd>;
+    type Automation: AutomationLinks<EngineEnd = Self::AudioEnd>;
     type Envelope: EnvelopeLinks<EngineEnd = Self::AudioEnd>;
     type Expressions: ExpressionsLinks<EngineEnd = Self::AudioEnd>;
-    type ExternalParam: ExternalParamLinks<EngineEnd = Self::AudioEnd>;
     type HarmonicEditor: HarmonicEditorLinks<EngineEnd = Self::AudioEnd>;
     type Lfo: LfoLinks<EngineEnd = Self::AudioEnd>;
     type ModMap: ModMapLinks<EngineEnd = Self::AudioEnd>;

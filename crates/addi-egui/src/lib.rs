@@ -34,7 +34,7 @@ mod waveform;
 
 use grid::GridEvent;
 use modules_ui::{
-    AmplifierUI, EnvelopeUI, ExpressionsUi, ExternalParamUI, HarmonicEditorUI, LfoUi, MixerUi,
+    AmplifierUI, AutomationUI, EnvelopeUI, ExpressionsUi, HarmonicEditorUI, LfoUi, MixerUi,
     ModMapUi, MultiEnvelopeUi, OscillatorUI, OutputUi, ParamsUi, PitchUi, SegmentsEnvelopeUi,
     SpectralBandSelectUi, SpectralBlendUi, SpectralEqUi, SpectralFilterUI, SpectralMixerUi,
     SpectralNoiseUi, SvfUi, WaveShaperUI,
@@ -218,7 +218,7 @@ impl ModuleTypeEditor for ModuleType {
             Self::Mixer => Box::new(MixerUi::new(id)),
             Self::Oscillator => Box::new(OscillatorUI::new(id)),
             Self::Envelope => Box::new(EnvelopeUI::new(id)),
-            Self::ExternalParam => Box::new(ExternalParamUI::new(id)),
+            Self::Automation => Box::new(AutomationUI::new(id)),
             Self::Lfo => Box::new(LfoUi::new(id)),
             Self::ModMap => Box::new(ModMapUi::new(id)),
             Self::MultiEnvelope => Box::new(MultiEnvelopeUi::new(id)),
