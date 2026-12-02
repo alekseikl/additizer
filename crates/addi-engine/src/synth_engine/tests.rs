@@ -1923,6 +1923,7 @@ fn assigned_external_param_receives_only_its_slot() {
                 param_index: Some(2),
                 automation_value: 0.1,
                 sample_on_trigger: false,
+                smooth: 0.0,
             }))],
             ..EngineConfig::default()
         },

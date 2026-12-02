@@ -59,6 +59,12 @@ impl<L: ExternalParamLinks> ExternalParamUiBridge<L> {
             self.config.sample_on_trigger = value;
         }
     }
+
+    pub fn set_smooth(&mut self, value: Smp) {
+        if self.ui_end.set_smooth(value) {
+            self.config.smooth = value;
+        }
+    }
 }
 
 impl<L: ExternalParamLinks> ModuleUiBridge for ExternalParamUiBridge<L> {

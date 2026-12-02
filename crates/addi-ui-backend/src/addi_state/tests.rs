@@ -36,6 +36,7 @@ fn preset_with_params(modules: Vec<(i32, usize, &str, f32)>) -> Preset {
                 param_index: Some(index),
                 automation_value,
                 sample_on_trigger: false,
+                smooth: 0.0,
             }))
         })
         .collect();

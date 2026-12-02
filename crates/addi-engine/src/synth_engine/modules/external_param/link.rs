@@ -1,10 +1,11 @@
 use super::config::ExternalParamConfig;
 
-use crate::synth_engine::{engine_io, Smp};
+use crate::synth_engine::{Smp, engine_io};
 
 pub enum UiEvent {
     AssignParam(usize),
     SampleOnTrigger(bool),
+    Smooth(Smp),
 }
 
 pub trait ExternalParamAudioEnd: Send {
@@ -19,6 +20,7 @@ pub trait ExternalParamUiEnd: Send {
     fn automation_value(&mut self) -> Smp;
     fn assign_param(&mut self, index: usize) -> bool;
     fn set_sample_on_trigger(&mut self, value: bool) -> bool;
+    fn set_smooth(&mut self, value: Smp) -> bool;
 }
 
 pub trait ExternalParamLinks: Send {

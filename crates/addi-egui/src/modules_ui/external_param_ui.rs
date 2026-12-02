@@ -1,7 +1,8 @@
 use addi_ui_backend::ui_bridge::modules::external_param::ExternalParamUiBridge;
 use egui::{Checkbox, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel};
+use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, units::Units};
+use addi_engine::external_param::MAX_SMOOTH;
 use addi_engine::{ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
@@ -52,6 +53,21 @@ impl ExternalParamUI {
                 .changed()
             {
                 param_bridge.set_sample_on_trigger(config.sample_on_trigger);
+            }
+
+            ui.add_space(8.0);
+            ui.label("Smooth");
+            let mut smooth = config.smooth;
+            if ui
+                .add(
+                    Slider::mono(&mut smooth, 0.0..=MAX_SMOOTH, None)
+                        .default(0.0)
+                        .skew(2.0)
+                        .units(Units::Time),
+                )
+                .changed()
+            {
+                param_bridge.set_smooth(smooth);
             }
         });
     }

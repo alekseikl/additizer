@@ -23,6 +23,15 @@ pub struct CtrlFilterCoeffs {
     pub min_time: Smp,
 }
 
+impl Default for CtrlFilterCoeffs {
+    fn default() -> Self {
+        Self {
+            g: 0.0,
+            min_time: 1.0,
+        }
+    }
+}
+
 impl CtrlFilter {
     pub fn reset(&mut self, value: Smp) {
         self.ic1eq = 0.0;
@@ -30,16 +39,26 @@ impl CtrlFilter {
     }
 
     /// `g = tan(π f / sample_rate)` for a cutoff whose time constant is `time` seconds.
-    /// `min_time` is that time constant at the highest cutoff below Nyquist.
-    pub fn coeffs(time: Smp, sample_rate: Smp) -> CtrlFilterCoeffs {
+    /// `None` when `time` is shorter than the Nyquist limit: smoothing is disabled.
+    #[must_use]
+    pub fn coeffs(time: Smp, sample_rate: Smp) -> Option<CtrlFilterCoeffs> {
+        if sample_rate <= 0.0 {
+            return None;
+        }
+
         let min_time = (TAU * MAX_FREQ_RATIO * sample_rate).recip();
-        let fc = (TAU * time.max(min_time)).recip();
+
+        if time < min_time {
+            return None;
+        }
+
+        let fc = (TAU * time).recip();
         let ratio = (fc / sample_rate).min(MAX_FREQ_RATIO);
 
-        CtrlFilterCoeffs {
+        Some(CtrlFilterCoeffs {
             g: (PI * ratio).tan(),
             min_time,
-        }
+        })
     }
 
     #[inline(always)]

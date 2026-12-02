@@ -50,4 +50,8 @@ impl ExternalParamUiEnd for NoUi {
     fn set_sample_on_trigger(&mut self, _value: bool) -> bool {
         self.diverge()
     }
+
+    fn set_smooth(&mut self, _value: Smp) -> bool {
+        self.diverge()
+    }
 }

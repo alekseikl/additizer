@@ -152,7 +152,8 @@ pub struct ModMap<L: ModMapLinks = stub::Links> {
     table: [Smp; TABLE_BUFFER_SIZE],
     buffers: Buffers,
     smoothers: VoicesLayout<CtrlFilter>,
-    coeffs: CtrlFilterCoeffs,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
     audio_end: L::AudioEnd,
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
@@ -187,10 +188,7 @@ impl<L: ModMapLinks> ModMap<L> {
             table: [0.0; TABLE_BUFFER_SIZE],
             buffers: Buffers::new(buffer_size),
             smoothers: new_voices_layout(),
-            coeffs: CtrlFilterCoeffs {
-                g: 0.0,
-                min_time: 0.0,
-            },
+            coeffs: None,
             audio_end,
             ui_end,
             inputs: Inputs::default(),
@@ -295,8 +293,7 @@ impl<L: ModMapLinks> ModMap<L> {
             });
         }
 
-        if self.params.smooth >= self.coeffs.min_time {
-            let g = self.coeffs.g;
+        if let Some(g) = self.coeffs.map(|coeffs| coeffs.g) {
             let smoother = self.smoothers.at_mut(target.channel_idx, target.voice_idx);
 
             if router.triggered() {

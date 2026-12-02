@@ -1,12 +1,12 @@
 use std::ops::{Deref, DerefMut};
 
 use crate::synth_engine::{
-    buffer::{add_to_buffer, new_voices_layout_with, zero_buffer, VoicesLayout},
-    routing::{
-        outputs::{SamplesOutput, SpectralOutput},
-        DataType, InputSlot,
-    },
     ComplexSample, Smp, SynthModule,
+    buffer::{VoicesLayout, add_to_buffer, new_voices_layout_with, zero_buffer},
+    routing::{
+        DataType, InputSlot,
+        outputs::{SamplesOutput, SpectralOutput},
+    },
 };
 
 pub(super) struct ArenaSlot<T: Send> {

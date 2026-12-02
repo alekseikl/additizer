@@ -1,9 +1,5 @@
 use crate::{
-    ModuleUi,
-    bin_slider::BinSlider,
-    module_label::ModuleLabel,
-    slider::Slider,
-    units::Units,
+    ModuleUi, bin_slider::BinSlider, module_label::ModuleLabel, slider::Slider, units::Units,
 };
 use addi_dsp::db_to_gain;
 use addi_engine::{

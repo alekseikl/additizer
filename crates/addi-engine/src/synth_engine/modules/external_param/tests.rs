@@ -1,7 +1,7 @@
 use super::*;
 use crate::synth_engine::{
-    routing::OutputsArena, stub::AudioEnd, synth_module::SynthModule, HostTimeline, PlayingVoice,
-    ProcessContext, ProcessParams, SmoothedSampleParams,
+    HostTimeline, PlayingVoice, ProcessContext, ProcessParams, SmoothedSampleParams,
+    routing::OutputsArena, stub::AudioEnd, synth_module::SynthModule,
 };
 
 const SAMPLES: usize = 8;
@@ -13,6 +13,7 @@ fn module() -> ExternalParam {
             param_index: Some(0),
             automation_value: 0.5,
             sample_on_trigger: false,
+            smooth: 0.0,
         },
         SAMPLES,
     )
@@ -150,4 +151,30 @@ fn flipping_modulation_mode_clears_the_other_offsets() {
     render(&mut module, &mut arena);
     assert_eq!(voice_sample_at(&arena, slot, 0, 0), 0.5);
     assert_eq!(voice_sample_at(&arena, slot, 0, 4), 0.5);
+}
+
+#[test]
+fn smooth_slews_toward_the_automation_value() {
+    let mut module = ExternalParam::from_config(
+        &ExternalParamConfig {
+            id: 1,
+            param_index: Some(0),
+            automation_value: 0.0,
+            sample_on_trigger: false,
+            smooth: MAX_SMOOTH,
+        },
+        SAMPLES,
+    );
+    let mut arena = OutputsArena::new(SAMPLES);
+    arena.allocate_slot(&mut module);
+
+    module.handle_mono_automation(0, 0, 1.0);
+    render(&mut module, &mut arena);
+
+    let slot = module.output_slot();
+    let first = voice_sample_at(&arena, slot, 0, 0);
+    let last = voice_sample_at(&arena, slot, 0, SAMPLES - 1);
+
+    assert!(first > 0.0 && first < 1.0);
+    assert!(last > first && last < 1.0);
 }

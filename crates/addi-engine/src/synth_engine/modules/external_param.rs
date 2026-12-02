@@ -2,21 +2,29 @@ mod config;
 mod link;
 pub mod stub;
 
-pub use config::ExternalParamConfig;
+pub use config::{ExternalParamConfig, MAX_SMOOTH};
 pub use link::{
     ExternalParamAudioEnd, ExternalParamLinks, ExternalParamUiEnd, ExternalParamUiLink, UiEvent,
 };
 
-use crate::synth_engine::{
-    buffer::{
-        new_mono_voices_layout_with, zero_buffer, MonoVoicesLayout, ValueBuffer, VoicesLayout,
+use addi_dsp::{
+    filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
+    utils::sanitize,
+};
+
+use crate::{
+    synth_engine::{
+        Buffer, ModuleId, Smp,
+        buffer::{
+            MonoVoicesLayout, ValueBuffer, VoicesLayout, new_mono_voices_layout_with, zero_buffer,
+        },
+        routing::{
+            ControlRouterType, DataType, InputMeta, ProcessContext, RouterFactory, SamplesOutput,
+            VoiceEvent, VoiceTarget,
+        },
+        synth_module::SynthModule,
     },
-    routing::{
-        ControlRouterType, DataType, InputMeta, ProcessContext, RouterFactory, SamplesOutput,
-        VoiceEvent, VoiceTarget,
-    },
-    synth_module::SynthModule,
-    Buffer, ModuleId, Smp,
+    voices::LEFT_CHANNEL,
 };
 
 pub const NUM_EXT_PARAMS: usize = 8;
@@ -25,6 +33,7 @@ struct Params {
     param_index: Option<usize>,
     automation_value: Smp,
     sample_on_trigger: bool,
+    smooth: Smp,
 }
 
 impl Params {
@@ -33,6 +42,7 @@ impl Params {
             param_index: c.param_index.filter(|index| *index < NUM_EXT_PARAMS),
             automation_value: c.automation_value.clamp(0.0, 1.0),
             sample_on_trigger: c.sample_on_trigger,
+            smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
         }
     }
 }
@@ -41,6 +51,7 @@ struct Voice {
     values: ValueBuffer,
     value_at_trigger: Smp,
     buffer: Buffer,
+    smoother: CtrlFilter,
 }
 
 impl Voice {
@@ -49,6 +60,7 @@ impl Voice {
             values: ValueBuffer::new(buffer_size),
             value_at_trigger: 0.0,
             buffer: zero_buffer(buffer_size),
+            smoother: CtrlFilter::default(),
         }
     }
 }
@@ -66,7 +78,11 @@ pub struct ExternalParam<L: ExternalParamLinks = stub::Links> {
     /// Selects per-voice offsets instead of `mod_values`.
     polyphonic: bool,
     mono_buff: Buffer,
+    /// Slew for the shared buffer. Polyphonic voices keep their own filters.
+    mono_smoother: CtrlFilter,
     voices: MonoVoicesLayout<Voice>,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
 }
 
 impl<L: ExternalParamLinks> ExternalParam<L> {
@@ -102,7 +118,9 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
             mod_values: ValueBuffer::new(buffer_size),
             polyphonic: false,
             mono_buff: zero_buffer(buffer_size),
+            mono_smoother: CtrlFilter::default(),
             voices: new_mono_voices_layout_with(|| Voice::new(buffer_size)),
+            coeffs: None,
         }
     }
 
@@ -112,10 +130,12 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
             param_index: self.params.param_index,
             automation_value: self.params.automation_value,
             sample_on_trigger: self.params.sample_on_trigger,
+            smooth: self.params.smooth,
         }
     }
 
     set_mono_param!(set_sample_on_trigger, sample_on_trigger, bool);
+    set_mono_param!(set_smooth, smooth, Smp, sanitize(smooth, 0.0, MAX_SMOOTH));
 
     pub(crate) fn param_index(&self) -> Option<usize> {
         self.params.param_index
@@ -162,6 +182,30 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
         }
     }
 
+    fn process_module(&mut self, rf: &RouterFactory<ControlRouterType, L::EngineEnd>) {
+        let polyphonic = self.polyphonic;
+        let samples = rf.params().samples;
+        let buff = &mut self.mono_buff[..samples];
+
+        self.values.read_and_reset(buff);
+
+        if !polyphonic && !self.mod_values.is_empty() {
+            self.mod_values.add_and_reset(buff);
+
+            for sample in buff.iter_mut() {
+                *sample = sample.clamp(0.0, 1.0);
+            }
+        }
+
+        self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
+
+        if !polyphonic && let Some(coeffs) = self.coeffs {
+            for sample in &mut self.mono_buff[..samples] {
+                *sample = self.mono_smoother.tick(coeffs.g, *sample);
+            }
+        }
+    }
+
     fn process_voice(
         &mut self,
         target: &VoiceTarget,
@@ -169,15 +213,18 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
         let block_samples = rf.params().samples;
-        let voice = &mut self.voices[target.voice_idx];
         let (router, mut voice_output) = rf.for_voice(target, outputs);
+        let trigger = target.triggered;
+        let polyphonic = self.polyphonic;
+        let update_ui = router.need_update_ui();
 
         // Mono voice state is shared across channels; prepare it once.
-        if target.channel_idx == 0 {
+        if target.channel_idx == LEFT_CHANNEL {
+            let voice = &mut self.voices[target.voice_idx];
             let buff = &mut voice.buffer[..block_samples];
             let mono = &self.mono_buff[..block_samples];
 
-            if self.polyphonic && !voice.values.is_empty() {
+            if polyphonic && !voice.values.is_empty() {
                 voice.values.read_and_reset(buff);
 
                 for (out, &mono_value) in buff.iter_mut().zip(mono) {
@@ -195,34 +242,34 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
                 buff.fill(voice.value_at_trigger);
             }
 
-            if router.need_update_ui() {
-                let shown = target
-                    .triggered
-                    .map(|offset| buff[offset])
-                    .unwrap_or(buff[0]);
+            if polyphonic && let Some(coeffs) = self.coeffs {
+                let offset = trigger.unwrap_or(0);
+
+                assert!(offset < block_samples);
+
+                if trigger.is_some() {
+                    voice.smoother.reset(voice.buffer[offset]);
+                }
+
+                for sample in &mut voice.buffer[offset..block_samples] {
+                    *sample = voice.smoother.tick(coeffs.g, *sample);
+                }
+            }
+
+            if update_ui {
+                let buff = &self.voices[target.voice_idx].buffer;
+                let shown = trigger.map(|offset| buff[offset]).unwrap_or(buff[0]);
 
                 self.audio_end.update_value(shown);
             }
         }
 
-        voice_output.fill_with_ext_control(&voice.buffer[..block_samples]);
+        voice_output.fill_with_ext_control(&self.voices[target.voice_idx].buffer[..block_samples]);
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
-            .for_module(|rf| {
-                let buff = &mut self.mono_buff[..rf.params().samples];
-
-                self.values.read_and_reset(buff);
-
-                if !self.polyphonic && !self.mod_values.is_empty() {
-                    self.mod_values.add_and_reset(buff);
-
-                    for sample in buff.iter_mut() {
-                        *sample = sample.clamp(0.0, 1.0);
-                    }
-                }
-            })
+            .for_module(|rf| self.process_module(rf))
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             })
@@ -270,6 +317,7 @@ impl<L: ExternalParamLinks> SynthModule for ExternalParam<L> {
                     self.params.param_index = (index < NUM_EXT_PARAMS).then_some(index);
                 }
                 UiEvent::SampleOnTrigger(value) => self.set_sample_on_trigger(value),
+                UiEvent::Smooth(value) => self.set_smooth(value),
             }
         }
     }

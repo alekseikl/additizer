@@ -40,6 +40,10 @@ impl UiEnd {
     pub fn set_sample_on_trigger(&mut self, value: bool) -> bool {
         self.tx.push(UiEvent::SampleOnTrigger(value)).is_ok()
     }
+
+    pub fn set_smooth(&mut self, value: Smp) -> bool {
+        self.tx.push(UiEvent::Smooth(value)).is_ok()
+    }
 }
 
 pub struct AudioEnd {
@@ -109,6 +113,9 @@ impl ExternalParamUiEnd for UiEnd {
     }
     fn set_sample_on_trigger(&mut self, value: bool) -> bool {
         UiEnd::set_sample_on_trigger(self, value)
+    }
+    fn set_smooth(&mut self, value: Smp) -> bool {
+        UiEnd::set_smooth(self, value)
     }
 }
 

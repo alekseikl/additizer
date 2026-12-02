@@ -59,8 +59,7 @@ impl SegmentsEnvelopeConfig {
     /// Clamp the length, phase shift, and the breakpoint curve.
     pub fn sanitize(&mut self) {
         self.rate.sanitize(MIN_RATE, MAX_RATE);
-        self.phase_shift
-            .sanitize(MIN_PHASE_SHIFT, MAX_PHASE_SHIFT);
+        self.phase_shift.sanitize(MIN_PHASE_SHIFT, MAX_PHASE_SHIFT);
         self.segments.sanitize();
     }
 }

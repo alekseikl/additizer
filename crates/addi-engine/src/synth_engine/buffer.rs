@@ -1,10 +1,10 @@
 use std::mem::MaybeUninit;
 
 use crate::synth_engine::{
+    SIMD_LANES,
     routing::SamplesOutput,
     types::{ComplexSample, Smp},
     voices::{MAX_VOICES, NUM_CHANNELS, VOICE_BLOCK_LEN},
-    SIMD_LANES,
 };
 
 pub const SPECTRUM_BITS: usize = 10;
