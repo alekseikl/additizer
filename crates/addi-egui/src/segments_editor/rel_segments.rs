@@ -10,7 +10,7 @@ use addi_dsp::{
 use addi_engine::{Smp, StereoSample};
 use addi_ui_backend::ui_bridge::tool::Tool;
 
-use crate::units::Units;
+use crate::units::{DisplayUnits, Units};
 use crate::utils::FillTexture;
 use crate::value_entry::ValueEntryEvent;
 
@@ -573,7 +573,7 @@ impl RelSegmentsEditor {
                 ctx.ui,
                 ctx.handle_layer(),
                 pos,
-                Units::Normalized.format(self.pointer_level(ctx, pos)),
+                Units::Normalized.format(self.pointer_level(ctx, pos), DisplayUnits::default()),
             );
             self.stamp_column(ctx, pos);
         }
@@ -858,8 +858,8 @@ impl RelSegmentsEditor {
         let dragging = self.dragged() == Some(handle);
         let hovered = hover == Some(handle);
         let label = if (dragging || hovered) && common::editing_index(ctx.ui) != Some(index) {
-            let phase = Units::Normalized.format(point.x.clamp(0.0, 1.0));
-            let level = Units::Normalized.format(point.y.clamp(0.0, 1.0));
+            let phase = Units::Normalized.format(point.x.clamp(0.0, 1.0), DisplayUnits::default());
+            let level = Units::Normalized.format(point.y.clamp(0.0, 1.0), DisplayUnits::default());
 
             Some(format!("{phase}  {level}"))
         } else {

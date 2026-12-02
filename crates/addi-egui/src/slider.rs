@@ -13,7 +13,10 @@ use egui::{
 
 use addi_engine::{Smp, StereoSample};
 
-use super::{units::Units, utils::hsva};
+use super::{
+    units::{DisplayUnits, Units},
+    utils::hsva,
+};
 
 const BG_COLOR: Hsva = hsva(0.115, 0.05, 0.01, 1.0);
 const BORDER_COLOR: Hsva = hsva(0.115, 0.05, 0.2, 1.0);
@@ -156,6 +159,7 @@ pub struct Slider<'a> {
     inverse_to: Option<Smp>,
     over_from: Option<Smp>,
     units: Units,
+    display_units: DisplayUnits,
     skew: Smp,
     /// Positive range is spaced by ratio. The inverse side, if any, mirrors it.
     logarithmic: bool,
@@ -181,6 +185,7 @@ impl<'a> Slider<'a> {
             inverse_to,
             over_from: None,
             units: Units::Normalized,
+            display_units: DisplayUnits::default(),
             skew: 1.0,
             logarithmic: false,
             default: None,
@@ -215,6 +220,12 @@ impl<'a> Slider<'a> {
 
     pub fn units(mut self, units: Units) -> Self {
         self.units = units;
+        self
+    }
+
+    /// How `Units::Octaves` is shown and parsed. Other units ignore this.
+    pub fn display_units(mut self, display_units: DisplayUnits) -> Self {
+        self.display_units = display_units;
         self
     }
 
@@ -464,7 +475,9 @@ impl<'a> Slider<'a> {
     }
 
     fn parse_entered(&self, text: &str) -> Option<StereoSample> {
-        let parsed = self.units.parse(text, self.is_stereo())?;
+        let parsed = self
+            .units
+            .parse(text, self.is_stereo(), self.display_units)?;
         let min = self.inverse_to.unwrap_or(*self.range.start());
         let max = *self.range.end();
         Some(parsed.clamp(min, max))
@@ -869,25 +882,25 @@ impl<'a> Slider<'a> {
 
     fn format_label(&self) -> String {
         match &self.value {
-            Value::Mono(value) => self.units.format(**value),
+            Value::Mono(value) => self.units.format(**value, self.display_units),
             Value::Stereo(value) if value.left() != value.right() => format!(
                 "L: {}, R: {}",
-                self.units.format(value.left()),
-                self.units.format(value.right())
+                self.units.format(value.left(), self.display_units),
+                self.units.format(value.right(), self.display_units)
             ),
-            Value::Stereo(value) => self.units.format(value.left()),
+            Value::Stereo(value) => self.units.format(value.left(), self.display_units),
         }
     }
 
     fn format_edit_text(&self) -> String {
         match &self.value {
-            Value::Mono(value) => self.units.format_input(**value),
+            Value::Mono(value) => self.units.format_input(**value, self.display_units),
             Value::Stereo(value) if value.left() != value.right() => format!(
                 "{}, {}",
-                self.units.format_input(value.left()),
-                self.units.format_input(value.right())
+                self.units.format_input(value.left(), self.display_units),
+                self.units.format_input(value.right(), self.display_units)
             ),
-            Value::Stereo(value) => self.units.format_input(value.left()),
+            Value::Stereo(value) => self.units.format_input(value.left(), self.display_units),
         }
     }
 

@@ -9,7 +9,7 @@ use crate::{
     module_label::ModuleLabel,
     slider::Slider,
     stereo_input::StereoInput,
-    units::{OctavesDisplay, Units},
+    units::{DisplayUnits, Units},
 };
 use addi_dsp::{
     MAX_CUTOFF, MIN_CUTOFF,
@@ -63,7 +63,9 @@ impl SpectralEqUi {
                     .add(
                         StereoInput::new(Input::Cutoff, module_id, &mut config.cutoff, bridge)
                             .slider(|slider| {
-                                slider.units(Units::Octaves(OctavesDisplay::Semitones))
+                                slider
+                                    .units(Units::Octaves)
+                                    .display_units(DisplayUnits::Semitones)
                             }),
                     )
                     .changed()
@@ -76,7 +78,8 @@ impl SpectralEqUi {
                     .add(
                         Slider::stereo(&mut config.q_cutoff, MIN_CUTOFF..=MAX_CUTOFF, None)
                             .default(from_st(12.0))
-                            .units(Units::Octaves(OctavesDisplay::Frequency)),
+                            .units(Units::Octaves)
+                            .display_units(DisplayUnits::Frequency),
                     )
                     .changed()
                 {
@@ -288,10 +291,12 @@ impl SpectralEqUi {
         DragValue::new(cutoff_hz)
             .range(MIN_CUTOFF_HZ..=MAX_CUTOFF_HZ)
             .speed(speed)
-            .custom_formatter(|value, _| Units::Frequency.format(value as Smp))
+            .custom_formatter(|value, _| {
+                Units::Frequency.format(value as Smp, DisplayUnits::default())
+            })
             .custom_parser(|text| {
                 Units::Frequency
-                    .parse(text, false)
+                    .parse(text, false, DisplayUnits::default())
                     .map(|value| value.left() as f64)
             })
     }
@@ -307,10 +312,10 @@ impl SpectralEqUi {
         DragValue::new(drive)
             .range(MIN_DRIVE..=MAX_DRIVE)
             .speed(0.1)
-            .custom_formatter(|value, _| Units::Db.format(value as Smp))
+            .custom_formatter(|value, _| Units::Db.format(value as Smp, DisplayUnits::default()))
             .custom_parser(|text| {
                 Units::Db
-                    .parse(text, false)
+                    .parse(text, false, DisplayUnits::default())
                     .map(|value| value.left() as f64)
             })
     }

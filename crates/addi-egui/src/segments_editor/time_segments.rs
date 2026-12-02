@@ -9,7 +9,7 @@ use addi_dsp::{
 };
 use addi_engine::Smp;
 
-use crate::units::Units;
+use crate::units::{DisplayUnits, Units};
 use crate::utils::FillTexture;
 use crate::value_entry::ValueEntryEvent;
 
@@ -603,7 +603,7 @@ impl TimeSegmentsEditor {
             let x = ctx.screen_x(time);
 
             if fade > 0.35 {
-                let text = Units::Time.format(time);
+                let text = Units::Time.format(time, DisplayUnits::default());
                 let color = with_alpha(Color32::WHITE, (0x8c as f32 * fade).round() as u8);
                 let galley =
                     painter.layout_no_wrap(text, FontId::proportional(C::TIME_LABEL_SIZE), color);
@@ -726,8 +726,8 @@ impl TimeSegmentsEditor {
             .then(|| match handle {
                 Handle::Point(index) if common::editing_index(ctx.ui) != Some(index) => {
                     let point = ctx.segs.point(index);
-                    let time = Units::Time.format(ctx.segs.time(index));
-                    let level = Units::Normalized.format(point.y);
+                    let time = Units::Time.format(ctx.segs.time(index), DisplayUnits::default());
+                    let level = Units::Normalized.format(point.y, DisplayUnits::default());
 
                     Some(format!("{time}  {level}"))
                 }

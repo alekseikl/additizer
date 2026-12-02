@@ -5,7 +5,7 @@ use egui::{
 
 use addi_engine::Smp;
 
-use crate::units::Units;
+use crate::units::{DisplayUnits, Units};
 use crate::utils::hsva;
 
 const BG: Hsva = hsva(0.115, 0.05, 0.01, 1.0);
@@ -28,7 +28,7 @@ impl ValueEntry {
     pub(crate) fn new(units: Units, value: Smp) -> Self {
         Self {
             units,
-            text: units.format_input(value),
+            text: units.format_input(value, DisplayUnits::default()),
             request_focus: true,
         }
     }
@@ -77,7 +77,7 @@ impl ValueEntry {
         }
 
         if lost_focus {
-            if let Some(value) = self.units.parse_mono(&self.text) {
+            if let Some(value) = self.units.parse_mono(&self.text, DisplayUnits::default()) {
                 return ValueEntryEvent::Committed(value);
             }
 

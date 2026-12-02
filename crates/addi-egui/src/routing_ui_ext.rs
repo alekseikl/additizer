@@ -2,7 +2,7 @@ use egui::{Color32, ecolor::Hsva};
 
 use crate::{
     slider::Slider,
-    units::{OctavesDisplay, Units},
+    units::{DisplayUnits, Units},
 };
 use addi_dsp::{
     MAX_CUTOFF, MIN_CUTOFF,
@@ -147,16 +147,19 @@ impl InputUi for Input {
             Self::Blend | Self::LevelsBlend | Self::PhasesBlend => bipolar(amount),
             Self::Cutoff => Slider::stereo(amount, 0.0..=10.0, Some(-10.0))
                 .default(0.0)
-                .units(Units::Octaves(OctavesDisplay::Semitones)),
+                .units(Units::Octaves)
+                .display_units(DisplayUnits::Semitones),
             Self::Resonance => bipolar(amount),
             Self::Detune => Slider::stereo(amount, 0.0..=from_st(1.0), Some(-from_st(1.0)))
                 .default(0.0)
-                .units(Units::Octaves(OctavesDisplay::Semitones)),
+                .units(Units::Octaves)
+                .display_units(DisplayUnits::Semitones),
             Self::DetuneFocus => Slider::stereo(amount, 0.0..=5.0, Some(-5.0)).default(0.0),
             Self::Pitch | Self::PitchShift => Slider::stereo(amount, 0.0..=8.0, Some(-8.0))
                 .skew(1.8)
                 .default(1.0)
-                .units(Units::Octaves(OctavesDisplay::Semitones)),
+                .units(Units::Octaves)
+                .display_units(DisplayUnits::Semitones),
             Self::Glide => Slider::stereo(amount, 0.0..=MAX_GLIDE_TIME, Some(-MAX_GLIDE_TIME))
                 .default(0.0)
                 .skew(2.4)
@@ -224,16 +227,19 @@ impl InputUi for Input {
             Self::LevelsBlend => Slider::stereo(value, 0.0..=1.0, None).default(0.8),
             Self::Cutoff => Slider::stereo(value, MIN_CUTOFF..=MAX_CUTOFF, None)
                 .default(0.0)
-                .units(Units::Octaves(OctavesDisplay::Frequency)),
+                .units(Units::Octaves)
+                .display_units(DisplayUnits::Frequency),
             Self::Resonance => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
             Self::Detune => Slider::stereo(value, 0.0..=from_st(1.0), None)
                 .default(from_st(0.2))
-                .units(Units::Octaves(OctavesDisplay::Semitones)),
+                .units(Units::Octaves)
+                .display_units(DisplayUnits::Semitones),
             Self::DetuneFocus => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
             Self::Pitch | Self::PitchShift => Slider::stereo(value, 0.0..=8.0, Some(-8.0))
                 .skew(1.8)
                 .default(0.0)
-                .units(Units::Octaves(OctavesDisplay::Frequency)),
+                .units(Units::Octaves)
+                .display_units(DisplayUnits::Frequency),
             Self::Glide => Slider::stereo(value, 0.0..=MAX_GLIDE_TIME, None)
                 .default(0.0)
                 .skew(2.4)

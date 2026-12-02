@@ -5,7 +5,7 @@ use crate::{
     ModuleUi,
     module_label::ModuleLabel,
     stereo_input::StereoInput,
-    units::{OctavesDisplay, Units},
+    units::{DisplayUnits, Units},
 };
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -40,7 +40,11 @@ impl PitchUi {
                             &mut config.pitch_shift,
                             bridge,
                         )
-                        .slider(|slider| slider.units(Units::Octaves(OctavesDisplay::Semitones))),
+                        .slider(|slider| {
+                            slider
+                                .units(Units::Octaves)
+                                .display_units(DisplayUnits::Semitones)
+                        }),
                     )
                     .changed()
                 {

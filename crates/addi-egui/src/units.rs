@@ -1,7 +1,7 @@
 use addi_dsp::{C4_PITCH, freq_to_c4_pitch, pitch_to_freq};
 use addi_engine::{Smp, StereoSample};
 
-enum DisplayUnit {
+enum DisplayValue {
     Percents(Smp),
     Db(Smp),
     Semitones(Smp),
@@ -14,7 +14,7 @@ enum DisplayUnit {
     Rolloff(Smp),
 }
 
-impl DisplayUnit {
+impl DisplayValue {
     fn format(&self) -> String {
         match self {
             Self::Db(value) => {
@@ -113,8 +113,10 @@ impl DisplayUnit {
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum OctavesDisplay {
+/// How an octave value is shown. Set on a slider separately from `Units::Octaves`.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum DisplayUnits {
+    #[default]
     Semitones,
     Frequency,
 }
@@ -124,67 +126,74 @@ pub enum Units {
     Normalized,
     Db,
     Rolloff,
-    Octaves(OctavesDisplay),
+    Octaves,
     Frequency,
     Rate,
     Time,
 }
 
 impl Units {
-    fn frequency_display_unit(value: Smp) -> DisplayUnit {
+    fn frequency_display_value(value: Smp) -> DisplayValue {
         if value.abs() > 1_000.0 {
-            DisplayUnit::Khz(value / 1_000.0)
+            DisplayValue::Khz(value / 1_000.0)
         } else {
-            DisplayUnit::Hz(value)
+            DisplayValue::Hz(value)
         }
     }
 
-    fn display_unit(&self, value: Smp) -> DisplayUnit {
+    fn display_value(&self, value: Smp, display: DisplayUnits) -> DisplayValue {
         match self {
-            Self::Db => DisplayUnit::Db(value),
-            Self::Rolloff => DisplayUnit::Rolloff(value),
-            Self::Normalized => DisplayUnit::Percents(value * 100.0),
-            Self::Octaves(OctavesDisplay::Frequency) => {
-                Self::frequency_display_unit(pitch_to_freq(C4_PITCH + value))
-            }
-            Self::Octaves(OctavesDisplay::Semitones) => {
-                let st = value * 12.0;
-
-                if st == 0.0 {
-                    DisplayUnit::Semitones(0.0)
-                } else if st.abs() < 1.0 {
-                    DisplayUnit::Semicents(value * 1_200.0)
-                } else {
-                    DisplayUnit::Semitones(st)
+            Self::Db => DisplayValue::Db(value),
+            Self::Rolloff => DisplayValue::Rolloff(value),
+            Self::Normalized => DisplayValue::Percents(value * 100.0),
+            Self::Octaves => match display {
+                DisplayUnits::Frequency => {
+                    Self::frequency_display_value(pitch_to_freq(C4_PITCH + value))
                 }
-            }
-            Self::Frequency => Self::frequency_display_unit(value),
-            Self::Rate => DisplayUnit::Rate(value),
+                DisplayUnits::Semitones => {
+                    let st = value * 12.0;
+
+                    if st == 0.0 {
+                        DisplayValue::Semitones(0.0)
+                    } else if st.abs() < 1.0 {
+                        DisplayValue::Semicents(value * 1_200.0)
+                    } else {
+                        DisplayValue::Semitones(st)
+                    }
+                }
+            },
+            Self::Frequency => Self::frequency_display_value(value),
+            Self::Rate => DisplayValue::Rate(value),
             Self::Time => {
                 let ms = value * 1_000.0;
 
                 if ms.abs() < 1_000.0 {
-                    DisplayUnit::Ms(ms)
+                    DisplayValue::Ms(ms)
                 } else {
-                    DisplayUnit::Secs(value)
+                    DisplayValue::Secs(value)
                 }
             }
         }
     }
 
-    pub fn format(&self, value: Smp) -> String {
-        self.display_unit(value).format()
+    pub fn format(&self, value: Smp, display: DisplayUnits) -> String {
+        self.display_value(value, display).format()
     }
 
-    pub(crate) fn format_input(&self, value: Smp) -> String {
-        self.display_unit(value).format_input()
+    pub(crate) fn format_input(&self, value: Smp, display: DisplayUnits) -> String {
+        self.display_value(value, display).format_input()
     }
 
-    pub(crate) fn parse_mono(&self, text: &str) -> Option<Smp> {
-        Some(self.parse(text, false)?.left())
+    pub(crate) fn parse_mono(&self, text: &str, display: DisplayUnits) -> Option<Smp> {
+        Some(self.parse(text, false, display)?.left())
     }
 
-    pub(crate) fn parse(&self, text: &str, stereo: bool) -> Option<StereoSample> {
+    pub(crate) fn parse(
+        &self,
+        text: &str,
+        stereo: bool,
+        display: DisplayUnits,
+    ) -> Option<StereoSample> {
         let parts: Vec<&str> = text
             .split(',')
             .map(str::trim)
@@ -192,35 +201,40 @@ impl Units {
             .collect();
 
         match parts.as_slice() {
-            [one] => self.parse_one(one).map(StereoSample::splat),
+            [one] => self.parse_one(one, display).map(StereoSample::splat),
             [left, right] if stereo => Some(StereoSample::new(
-                self.parse_one(left)?,
-                self.parse_one(right)?,
+                self.parse_one(left, display)?,
+                self.parse_one(right, display)?,
             )),
             _ => None,
         }
     }
 
-    fn parse_one(&self, text: &str) -> Option<Smp> {
+    fn parse_one(&self, text: &str, display: DisplayUnits) -> Option<Smp> {
         let (number, unit) = split_number_and_unit(text)?;
 
         match self {
             Self::Normalized if unit.is_empty() || unit == "%" => Some(number / 100.0),
             Self::Db if unit.is_empty() || unit.eq_ignore_ascii_case("db") => Some(number),
             Self::Rolloff if unit.is_empty() || unit.eq_ignore_ascii_case("db/oct") => Some(number),
-            Self::Octaves(_) if unit.eq_ignore_ascii_case("st") => Some(number / 12.0),
-            Self::Octaves(OctavesDisplay::Semitones) if unit.is_empty() => Some(number / 12.0),
-            Self::Octaves(_)
+            Self::Octaves if unit.eq_ignore_ascii_case("st") => Some(number / 12.0),
+            Self::Octaves if display == DisplayUnits::Semitones && unit.is_empty() => {
+                Some(number / 12.0)
+            }
+            Self::Octaves
                 if unit.eq_ignore_ascii_case("cents") || unit.eq_ignore_ascii_case("cent") =>
             {
                 Some(number / 1_200.0)
             }
-            Self::Octaves(OctavesDisplay::Frequency)
-                if unit.is_empty() || unit.eq_ignore_ascii_case("hz") =>
+            Self::Octaves
+                if display == DisplayUnits::Frequency
+                    && (unit.is_empty() || unit.eq_ignore_ascii_case("hz")) =>
             {
                 Some(freq_to_c4_pitch(number))
             }
-            Self::Octaves(OctavesDisplay::Frequency) if unit.eq_ignore_ascii_case("khz") => {
+            Self::Octaves
+                if display == DisplayUnits::Frequency && unit.eq_ignore_ascii_case("khz") =>
+            {
                 Some(freq_to_c4_pitch(number * 1_000.0))
             }
             Self::Frequency if unit.is_empty() || unit.eq_ignore_ascii_case("hz") => Some(number),

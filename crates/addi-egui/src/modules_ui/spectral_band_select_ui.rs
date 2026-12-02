@@ -3,7 +3,11 @@ use std::ops::RangeInclusive;
 
 use egui::{ComboBox, DragValue, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel, units::Units};
+use crate::{
+    ModuleUi,
+    module_label::ModuleLabel,
+    units::{DisplayUnits, Units},
+};
 use addi_engine::{
     ModuleId, ModuleType, Smp,
     spectral_band_select::{
@@ -124,10 +128,12 @@ impl SpectralBandSelectUi {
         DragValue::new(freq_hz)
             .range(range)
             .speed(speed)
-            .custom_formatter(|value, _| Units::Frequency.format(value as Smp))
+            .custom_formatter(|value, _| {
+                Units::Frequency.format(value as Smp, DisplayUnits::default())
+            })
             .custom_parser(|text| {
                 Units::Frequency
-                    .parse(text, false)
+                    .parse(text, false, DisplayUnits::default())
                     .map(|value| value.left() as f64)
             })
     }

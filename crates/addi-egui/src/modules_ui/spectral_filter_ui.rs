@@ -6,7 +6,7 @@ use crate::{
     module_label::ModuleLabel,
     slider::Slider,
     stereo_input::StereoInput,
-    units::{OctavesDisplay, Units},
+    units::{DisplayUnits, Units},
 };
 use addi_dsp::{MAX_CUTOFF, MIN_CUTOFF, filters::spectral_filter::FilterType, from_st};
 use addi_engine::{
@@ -109,7 +109,8 @@ impl SpectralFilterUI {
                     .add(
                         Slider::stereo(&mut config.q_cutoff, MIN_CUTOFF..=MAX_CUTOFF, None)
                             .default(from_st(12.0))
-                            .units(Units::Octaves(OctavesDisplay::Frequency)),
+                            .units(Units::Octaves)
+                            .display_units(DisplayUnits::Frequency),
                     )
                     .changed()
                 {
