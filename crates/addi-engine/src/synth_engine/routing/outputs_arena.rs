@@ -1,12 +1,12 @@
 use std::ops::{Deref, DerefMut};
 
 use crate::synth_engine::{
-    ComplexSample, Smp, SynthModule,
-    buffer::{VoicesLayout, add_to_buffer, new_voices_layout_with, zero_buffer},
+    buffer::{add_to_buffer, new_voices_layout_with, zero_buffer, VoicesLayout},
     routing::{
-        DataType, InputSlot,
         outputs::{SamplesOutput, SpectralOutput},
+        DataType, InputSlot,
     },
+    ComplexSample, Smp, SynthModule,
 };
 
 pub(super) struct ArenaSlot<T: Send> {
@@ -213,6 +213,18 @@ impl OutputsArena {
         voice_idx: usize,
     ) -> Option<&[ComplexSample]> {
         slot.map(|slot| self.spectral[slot].at(channel_idx, voice_idx).get())
+    }
+}
+
+#[cfg(test)]
+impl OutputsArena {
+    pub(crate) fn sample_buffer(
+        &self,
+        slot: usize,
+        channel_idx: usize,
+        voice_idx: usize,
+    ) -> &[Smp] {
+        self.samples[slot].at(channel_idx, voice_idx).buffer()
     }
 }
 

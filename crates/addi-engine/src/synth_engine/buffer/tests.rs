@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-use super::{VoicesLayout, new_voices_layout, new_voices_layout_with};
+use super::{new_voices_layout, new_voices_layout_with, VoicesLayout};
 use crate::synth_engine::{
     routing::SamplesOutput,
     voices::{LEFT_CHANNEL, MAX_VOICES, NUM_CHANNELS, RIGHT_CHANNEL},

@@ -1,6 +1,6 @@
 use super::config::ExternalParamConfig;
 
-use crate::synth_engine::{Smp, engine_io};
+use crate::synth_engine::{engine_io, Smp};
 
 pub enum UiEvent {
     AssignParam(usize),

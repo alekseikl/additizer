@@ -8,15 +8,15 @@ pub use link::{
 };
 
 use crate::synth_engine::{
-    Buffer, ModuleId, Smp,
     buffer::{
-        MonoVoicesLayout, ValueBuffer, VoicesLayout, new_mono_voices_layout_with, zero_buffer,
+        new_mono_voices_layout_with, zero_buffer, MonoVoicesLayout, ValueBuffer, VoicesLayout,
     },
     routing::{
         ControlRouterType, DataType, InputMeta, ProcessContext, RouterFactory, SamplesOutput,
         VoiceEvent, VoiceTarget,
     },
     synth_module::SynthModule,
+    Buffer, ModuleId, Smp,
 };
 
 pub const NUM_EXT_PARAMS: usize = 8;
@@ -60,8 +60,11 @@ pub struct ExternalParam<L: ExternalParamLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     output_slot: usize,
     values: ValueBuffer,
-    /// Monophonic modulation offsets. Added to `values` once per block.
+    /// Monophonic modulation offsets. Merged into `values` while `polyphonic` is false.
     mod_values: ValueBuffer,
+    /// Set by poly modulation and cleared by mono modulation.
+    /// Selects per-voice offsets instead of `mod_values`.
+    polyphonic: bool,
     mono_buff: Buffer,
     voices: MonoVoicesLayout<Voice>,
 }
@@ -97,6 +100,7 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
             output_slot: usize::MAX,
             values,
             mod_values: ValueBuffer::new(buffer_size),
+            polyphonic: false,
             mono_buff: zero_buffer(buffer_size),
             voices: new_mono_voices_layout_with(|| Voice::new(buffer_size)),
         }
@@ -136,6 +140,11 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
 
     pub fn handle_mono_modulation(&mut self, param_idx: usize, offset: usize, value_offset: Smp) {
         if self.owns_param(param_idx) {
+            if self.polyphonic {
+                self.polyphonic = false;
+                self.mod_values.clear();
+            }
+
             self.mod_values.set(value_offset, offset);
         }
     }
@@ -148,6 +157,7 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
         value_offset: Smp,
     ) {
         if self.owns_param(param_idx) {
+            self.polyphonic = true;
             self.voices[voice_idx].values.set(value_offset, offset);
         }
     }
@@ -167,16 +177,14 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
             let buff = &mut voice.buffer[..block_samples];
             let mono = &self.mono_buff[..block_samples];
 
-            if voice.values.is_empty() {
-                for (out, &mono_value) in buff.iter_mut().zip(mono) {
-                    *out = mono_value.clamp(0.0, 1.0);
-                }
-            } else {
+            if self.polyphonic && !voice.values.is_empty() {
                 voice.values.read_and_reset(buff);
 
                 for (out, &mono_value) in buff.iter_mut().zip(mono) {
                     *out = (mono_value + *out).clamp(0.0, 1.0);
                 }
+            } else {
+                buff.copy_from_slice(mono);
             }
 
             if self.params.sample_on_trigger {
@@ -207,8 +215,12 @@ impl<L: ExternalParamLinks> ExternalParam<L> {
 
                 self.values.read_and_reset(buff);
 
-                if !self.mod_values.is_empty() {
+                if !self.polyphonic && !self.mod_values.is_empty() {
                     self.mod_values.add_and_reset(buff);
+
+                    for sample in buff.iter_mut() {
+                        *sample = sample.clamp(0.0, 1.0);
+                    }
                 }
             })
             .for_voices(|rf, target, outputs| {
@@ -262,3 +274,6 @@ impl<L: ExternalParamLinks> SynthModule for ExternalParam<L> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
