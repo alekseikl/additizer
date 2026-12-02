@@ -126,7 +126,7 @@ fn exposes_spectrum_input() {
     let editor = <HarmonicEditor>::new(SRC_ID);
 
     assert!(editor.inputs().iter().any(|input| {
-        input.input_type == Input::Spectrum && input.data_type == DataType::Spectral
+        input.input_type == Input::Spectrum(0) && input.data_type == DataType::Spectral
     }));
 }
 
@@ -162,7 +162,7 @@ fn sampling_engine(capture_input: bool) -> SynthEngine {
                 ..HarmonicEditorConfig::default()
             })),
         ],
-        links: vec![LinkConfig::direct(SRC_ID, DST_ID, Input::Spectrum)],
+        links: vec![LinkConfig::direct(SRC_ID, DST_ID, Input::Spectrum(0))],
     };
 
     SynthEngine::try_new(&config, SAMPLE_RATE, false).expect("valid engine")
@@ -288,8 +288,8 @@ fn sampled_spectrum_matches_direct_source_on_note() {
                 })),
             ],
             links: vec![
-                LinkConfig::direct(SRC_ID, OSC_ID, Input::Spectrum),
-                LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio),
+                LinkConfig::direct(SRC_ID, OSC_ID, Input::Spectrum(0)),
+                LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
             ],
         };
 
@@ -313,9 +313,9 @@ fn sampled_spectrum_matches_direct_source_on_note() {
                 })),
             ],
             links: vec![
-                LinkConfig::direct(SRC_ID, DST_ID, Input::Spectrum),
-                LinkConfig::direct(DST_ID, OSC_ID, Input::Spectrum),
-                LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio),
+                LinkConfig::direct(SRC_ID, DST_ID, Input::Spectrum(0)),
+                LinkConfig::direct(DST_ID, OSC_ID, Input::Spectrum(0)),
+                LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
             ],
         };
 

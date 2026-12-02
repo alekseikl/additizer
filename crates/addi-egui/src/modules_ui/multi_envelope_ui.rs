@@ -132,29 +132,24 @@ impl MultiEnvelopeUi {
                         ui.label("");
                     } else if ui
                         .add(StereoInput::new(
-                            Input::DurationMix(index),
+                            Input::Duration(index),
                             module_id,
                             &mut duration,
                             bridge,
                         ))
                         .changed()
                     {
-                        envelope_bridge.set_param(Input::DurationMix(index), duration);
+                        envelope_bridge.set_param(Input::Duration(index), duration);
                     }
 
                     if ui
                         .add(
-                            StereoInput::new(
-                                Input::LinLevelMix(index),
-                                module_id,
-                                &mut level,
-                                bridge,
-                            )
-                            .default(0.0),
+                            StereoInput::new(Input::LinLevel(index), module_id, &mut level, bridge)
+                                .default(0.0),
                         )
                         .changed()
                     {
-                        envelope_bridge.set_param(Input::LinLevelMix(index), level);
+                        envelope_bridge.set_param(Input::LinLevel(index), level);
                     }
                     ui.end_row();
                 }

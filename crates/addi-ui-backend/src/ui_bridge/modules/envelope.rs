@@ -31,12 +31,12 @@ impl<L: EnvelopeLinks> EnvelopeUiBridge<L> {
         }
 
         match input {
-            Input::Delay => self.config.delay = value,
-            Input::Attack => self.config.attack = value,
-            Input::Hold => self.config.hold = value,
-            Input::Decay => self.config.decay = value,
-            Input::Sustain => self.config.sustain = value,
-            Input::Release => self.config.release = value,
+            Input::Delay(0) => self.config.delay = value,
+            Input::Attack(0) => self.config.attack = value,
+            Input::Hold(0) => self.config.hold = value,
+            Input::Decay(0) => self.config.decay = value,
+            Input::Sustain(0) => self.config.sustain = value,
+            Input::Release(0) => self.config.release = value,
             _ => (),
         }
     }

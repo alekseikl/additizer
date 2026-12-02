@@ -1,6 +1,6 @@
 use super::ModuleUiBridge;
 use addi_engine::mixer::{Mixer, MixerConfig, MixerLinks, MixerUiEnd, UiUpdate};
-use addi_engine::{Input, LevelType, ModuleId, StereoSample};
+use addi_engine::{Input, LevelType, ModuleId, OUTPUT_LEVEL, StereoSample};
 
 pub struct MixerUiBridge<L: MixerLinks = crate::links::mixer::Links> {
     ui_end: L::UiEnd,
@@ -30,10 +30,10 @@ impl<L: MixerLinks> MixerUiBridge<L> {
         }
 
         match input {
-            Input::LinLevel => self.config.output_gain = value,
-            Input::Level => self.config.output_level = value,
-            Input::LinLevelMix(idx) => self.config.inputs[idx as usize].gain = value,
-            Input::LevelMix(idx) => self.config.inputs[idx as usize].level = value,
+            Input::LinLevel(OUTPUT_LEVEL) => self.config.output_gain = value,
+            Input::Level(OUTPUT_LEVEL) => self.config.output_level = value,
+            Input::LinLevel(idx) => self.config.inputs[idx as usize].gain = value,
+            Input::Level(idx) => self.config.inputs[idx as usize].level = value,
             _ => (),
         }
     }

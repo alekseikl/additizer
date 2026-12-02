@@ -140,12 +140,12 @@ pub struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         Self {
-            delay: MixedSlots::new(Input::Delay),
-            attack: MixedSlots::new(Input::Attack),
-            hold: MixedSlots::new(Input::Hold),
-            decay: MixedSlots::new(Input::Decay),
-            sustain: MixedSlots::new(Input::Sustain),
-            release: MixedSlots::new(Input::Release),
+            delay: MixedSlots::new(Input::Delay(0)),
+            attack: MixedSlots::new(Input::Attack(0)),
+            hold: MixedSlots::new(Input::Hold(0)),
+            decay: MixedSlots::new(Input::Decay(0)),
+            sustain: MixedSlots::new(Input::Sustain(0)),
+            release: MixedSlots::new(Input::Release(0)),
         }
     }
 }
@@ -160,12 +160,12 @@ impl Inputs {
             };
 
             match input.input_type {
-                Input::Delay => result.delay = input.clone(),
-                Input::Attack => result.attack = input.clone(),
-                Input::Hold => result.hold = input.clone(),
-                Input::Decay => result.decay = input.clone(),
-                Input::Sustain => result.sustain = input.clone(),
-                Input::Release => result.release = input.clone(),
+                Input::Delay(0) => result.delay = input.clone(),
+                Input::Attack(0) => result.attack = input.clone(),
+                Input::Hold(0) => result.hold = input.clone(),
+                Input::Decay(0) => result.decay = input.clone(),
+                Input::Sustain(0) => result.sustain = input.clone(),
+                Input::Release(0) => result.release = input.clone(),
                 _ => (),
             }
         }
@@ -175,12 +175,12 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Delay => self.delay.update_amount(src_slot, amount),
-            Input::Attack => self.attack.update_amount(src_slot, amount),
-            Input::Hold => self.hold.update_amount(src_slot, amount),
-            Input::Decay => self.decay.update_amount(src_slot, amount),
-            Input::Sustain => self.sustain.update_amount(src_slot, amount),
-            Input::Release => self.release.update_amount(src_slot, amount),
+            Input::Delay(0) => self.delay.update_amount(src_slot, amount),
+            Input::Attack(0) => self.attack.update_amount(src_slot, amount),
+            Input::Hold(0) => self.hold.update_amount(src_slot, amount),
+            Input::Decay(0) => self.decay.update_amount(src_slot, amount),
+            Input::Sustain(0) => self.sustain.update_amount(src_slot, amount),
+            Input::Release(0) => self.release.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -437,12 +437,12 @@ impl<L: EnvelopeLinks> SynthModule for Envelope<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::control(Input::Delay),
-            InputMeta::control(Input::Attack),
-            InputMeta::control(Input::Hold),
-            InputMeta::control(Input::Decay),
-            InputMeta::control(Input::Sustain),
-            InputMeta::control(Input::Release),
+            InputMeta::control(Input::Delay(0)),
+            InputMeta::control(Input::Attack(0)),
+            InputMeta::control(Input::Hold(0)),
+            InputMeta::control(Input::Decay(0)),
+            InputMeta::control(Input::Sustain(0)),
+            InputMeta::control(Input::Release(0)),
         ];
 
         INPUTS
@@ -521,12 +521,12 @@ impl<L: EnvelopeLinks> SynthModule for Envelope<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Delay => self.set_delay(value),
-                    Input::Attack => self.set_attack(value),
-                    Input::Hold => self.set_hold(value),
-                    Input::Decay => self.set_decay(value),
-                    Input::Sustain => self.set_sustain(value),
-                    Input::Release => self.set_release(value),
+                    Input::Delay(0) => self.set_delay(value),
+                    Input::Attack(0) => self.set_attack(value),
+                    Input::Hold(0) => self.set_hold(value),
+                    Input::Decay(0) => self.set_decay(value),
+                    Input::Sustain(0) => self.set_sustain(value),
+                    Input::Release(0) => self.set_release(value),
                     _ => (),
                 },
                 UiEvent::AttackSlope(value) => self.set_attack_slope(value),

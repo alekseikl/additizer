@@ -109,9 +109,9 @@ pub struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         Self {
-            pitch_shift: MixedSlots::new(Input::PitchShift),
-            glide: MixedSlots::new(Input::Glide),
-            glide_slope: MixedSlots::new(Input::GlideSlope),
+            pitch_shift: MixedSlots::new(Input::PitchShift(0)),
+            glide: MixedSlots::new(Input::Glide(0)),
+            glide_slope: MixedSlots::new(Input::GlideSlope(0)),
         }
     }
 }
@@ -126,9 +126,9 @@ impl Inputs {
             };
 
             match input.input_type {
-                Input::PitchShift => result.pitch_shift = input.clone(),
-                Input::Glide => result.glide = input.clone(),
-                Input::GlideSlope => result.glide_slope = input.clone(),
+                Input::PitchShift(0) => result.pitch_shift = input.clone(),
+                Input::Glide(0) => result.glide = input.clone(),
+                Input::GlideSlope(0) => result.glide_slope = input.clone(),
                 _ => (),
             }
         }
@@ -138,9 +138,9 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::PitchShift => self.pitch_shift.update_amount(src_slot, amount),
-            Input::Glide => self.glide.update_amount(src_slot, amount),
-            Input::GlideSlope => self.glide_slope.update_amount(src_slot, amount),
+            Input::PitchShift(0) => self.pitch_shift.update_amount(src_slot, amount),
+            Input::Glide(0) => self.glide.update_amount(src_slot, amount),
+            Input::GlideSlope(0) => self.glide_slope.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -382,9 +382,9 @@ impl<L: PitchLinks> SynthModule for Pitch<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::control(Input::PitchShift),
-            InputMeta::control(Input::Glide),
-            InputMeta::control(Input::GlideSlope),
+            InputMeta::control(Input::PitchShift(0)),
+            InputMeta::control(Input::Glide(0)),
+            InputMeta::control(Input::GlideSlope(0)),
         ];
 
         INPUTS
@@ -439,9 +439,9 @@ impl<L: PitchLinks> SynthModule for Pitch<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::PitchShift => self.set_pitch_shift(value),
-                    Input::Glide => self.set_glide(value),
-                    Input::GlideSlope => self.set_glide_slope(value),
+                    Input::PitchShift(0) => self.set_pitch_shift(value),
+                    Input::Glide(0) => self.set_glide(value),
+                    Input::GlideSlope(0) => self.set_glide_slope(value),
                     _ => (),
                 },
                 UiEvent::Keytrack(keytrack) => self.set_keytrack(keytrack),

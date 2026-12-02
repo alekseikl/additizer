@@ -48,41 +48,41 @@ impl SvfUi {
                 ui.label("Cutoff");
                 if ui
                     .add(StereoInput::new(
-                        Input::Cutoff,
+                        Input::Cutoff(0),
                         module_id,
                         &mut config.cutoff,
                         bridge,
                     ))
                     .changed()
                 {
-                    svf_bridge.set_param(Input::Cutoff, config.cutoff);
+                    svf_bridge.set_param(Input::Cutoff(0), config.cutoff);
                 }
                 ui.end_row();
 
                 ui.label("Resonance");
                 if ui
                     .add(StereoInput::new(
-                        Input::Resonance,
+                        Input::Resonance(0),
                         module_id,
                         &mut config.resonance,
                         bridge,
                     ))
                     .changed()
                 {
-                    svf_bridge.set_param(Input::Resonance, config.resonance);
+                    svf_bridge.set_param(Input::Resonance(0), config.resonance);
                 }
 
                 ui.label("Drive");
                 if ui
                     .add(StereoInput::new(
-                        Input::Drive,
+                        Input::Drive(0),
                         module_id,
                         &mut config.drive,
                         bridge,
                     ))
                     .changed()
                 {
-                    svf_bridge.set_param(Input::Drive, config.drive);
+                    svf_bridge.set_param(Input::Drive(0), config.drive);
                 }
                 ui.end_row();
 

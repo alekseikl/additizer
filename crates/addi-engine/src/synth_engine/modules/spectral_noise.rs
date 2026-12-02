@@ -53,8 +53,8 @@ impl Default for Inputs {
     fn default() -> Self {
         Self {
             pitch: None,
-            amount: MixedSlots::new(Input::Amount),
-            level: MixedSlots::new(Input::Level),
+            amount: MixedSlots::new(Input::Amount(0)),
+            level: MixedSlots::new(Input::Level(0)),
         }
     }
 }
@@ -66,13 +66,13 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Pitch) {
+                    if matches!(input_type, Input::Pitch(0)) {
                         result.pitch = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::Amount => result.amount = input.clone(),
-                    Input::Level => result.level = input.clone(),
+                    Input::Amount(0) => result.amount = input.clone(),
+                    Input::Level(0) => result.level = input.clone(),
                     _ => (),
                 },
                 InputSlots::Spectral { .. } => (),
@@ -84,8 +84,8 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Amount => self.amount.update_amount(src_slot, amount),
-            Input::Level => self.level.update_amount(src_slot, amount),
+            Input::Amount(0) => self.amount.update_amount(src_slot, amount),
+            Input::Level(0) => self.level.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -454,9 +454,9 @@ impl<L: SpectralNoiseLinks> SynthModule for SpectralNoise<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::direct_control(Input::Pitch),
-            InputMeta::control(Input::Amount),
-            InputMeta::control(Input::Level),
+            InputMeta::direct_control(Input::Pitch(0)),
+            InputMeta::control(Input::Amount(0)),
+            InputMeta::control(Input::Level(0)),
         ];
 
         INPUTS
@@ -501,8 +501,8 @@ impl<L: SpectralNoiseLinks> SynthModule for SpectralNoise<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Amount => self.set_amount(value),
-                    Input::Level => self.set_level(value),
+                    Input::Amount(0) => self.set_amount(value),
+                    Input::Level(0) => self.set_level(value),
                     _ => (),
                 },
                 UiEvent::Color(color) => self.set_color(color),

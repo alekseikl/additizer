@@ -299,7 +299,7 @@ fn source(slot: usize, amount: StereoSample) -> InputSlot {
 }
 
 fn mixed(sources: impl IntoIterator<Item = InputSlot>) -> MixedSlots {
-    let mut input = MixedSlots::new(Input::Cutoff);
+    let mut input = MixedSlots::new(Input::Cutoff(0));
     input.slots.extend(sources);
     input
 }
@@ -310,7 +310,7 @@ fn approx(actual: Smp, expected: Smp) {
 
 fn assert_update(update: &ModUpdate, channel: u8, value: Smp, normalized: Smp) {
     assert_eq!(update.module_id, MODULE_ID);
-    assert_eq!(update.input, Input::Cutoff);
+    assert_eq!(update.input, Input::Cutoff(0));
     assert_eq!(update.channel, channel);
     assert_eq!(update.value, value);
     approx(update.normalized, normalized);

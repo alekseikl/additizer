@@ -74,8 +74,8 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelopeUiBridge<L> {
         }
 
         match input {
-            Input::Rate => self.config.rate = value,
-            Input::Phase => self.config.phase_shift = value,
+            Input::Rate(0) => self.config.rate = value,
+            Input::Phase(0) => self.config.phase_shift = value,
             _ => (),
         }
     }

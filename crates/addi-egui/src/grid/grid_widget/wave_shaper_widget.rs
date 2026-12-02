@@ -40,8 +40,12 @@ impl WaveShaperWidget {
 
         let mut config = shaper_bridge.config().clone();
 
-        bridge.apply_modulation(module_id, Input::Distortion, &mut config.distortion);
-        bridge.apply_modulation(module_id, Input::ClippingLevel, &mut config.clipping_level);
+        bridge.apply_modulation(module_id, Input::Distortion(0), &mut config.distortion);
+        bridge.apply_modulation(
+            module_id,
+            Input::ClippingLevel(0),
+            &mut config.clipping_level,
+        );
 
         let gain = db_to_gain_fast(config.distortion[0]);
         let clipping_gain = db_to_gain_fast(config.clipping_level[0]);

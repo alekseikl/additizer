@@ -32,8 +32,8 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
         }
 
         match input {
-            Input::Cutoff => self.config.cutoff = value,
-            Input::Level => self.config.output_level = value,
+            Input::Cutoff(0) => self.config.cutoff = value,
+            Input::Level(0) => self.config.output_level = value,
             _ => (),
         }
     }

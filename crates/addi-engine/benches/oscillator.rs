@@ -137,11 +137,11 @@ impl Rig {
         let mut osc = Oscillator::from_config(&osc_config(unison), BUFFER_SIZE);
         osc.set_input_slots(&[
             InputSlots::Spectral {
-                input_type: Input::Spectrum,
+                input_type: Input::Spectrum(0),
                 slot: spectrum.output_slot(),
             },
             InputSlots::Direct {
-                input_type: Input::Pitch,
+                input_type: Input::Pitch(0),
                 slot: pitch.output_slot(),
             },
         ]);

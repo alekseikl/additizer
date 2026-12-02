@@ -151,8 +151,8 @@ impl Default for Inputs {
     fn default() -> Self {
         Self {
             points: array::from_fn(|index| PointInput {
-                duration: MixedSlots::new(Input::DurationMix(index as u8)),
-                level: MixedSlots::new(Input::LinLevelMix(index as u8)),
+                duration: MixedSlots::new(Input::Duration(index as u8)),
+                level: MixedSlots::new(Input::LinLevel(index as u8)),
             }),
         }
     }
@@ -168,10 +168,10 @@ impl Inputs {
             };
 
             match input.input_type {
-                Input::DurationMix(index) if (index as usize) < MAX_SEGMENTS => {
+                Input::Duration(index) if (index as usize) < MAX_SEGMENTS => {
                     result.points[index as usize].duration = input.clone();
                 }
-                Input::LinLevelMix(index) if (index as usize) < MAX_POINTS => {
+                Input::LinLevel(index) if (index as usize) < MAX_POINTS => {
                     result.points[index as usize].level = input.clone();
                 }
                 _ => {}
@@ -183,12 +183,12 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::DurationMix(index) if (index as usize) < MAX_SEGMENTS => {
+            Input::Duration(index) if (index as usize) < MAX_SEGMENTS => {
                 self.points[index as usize]
                     .duration
                     .update_amount(src_slot, amount);
             }
-            Input::LinLevelMix(index) if (index as usize) < MAX_POINTS => {
+            Input::LinLevel(index) if (index as usize) < MAX_POINTS => {
                 self.points[index as usize]
                     .level
                     .update_amount(src_slot, amount);
@@ -339,11 +339,11 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
 
             if index + 1 < num_points {
                 self.inputs_meta
-                    .push(InputMeta::control(Input::DurationMix(input)));
+                    .push(InputMeta::control(Input::Duration(input)));
             }
 
             self.inputs_meta
-                .push(InputMeta::control(Input::LinLevelMix(input)));
+                .push(InputMeta::control(Input::LinLevel(input)));
         }
     }
 
@@ -752,8 +752,8 @@ impl<L: MultiEnvelopeLinks> SynthModule for MultiEnvelope<L> {
                     self.set_segments(segments);
                 }
                 UiEvent::InputParam { input, value } => match input {
-                    Input::DurationMix(index) => self.set_duration_offset(index, value),
-                    Input::LinLevelMix(index) => self.set_level_offset(index, value),
+                    Input::Duration(index) => self.set_duration_offset(index, value),
+                    Input::LinLevel(index) => self.set_level_offset(index, value),
                     _ => {}
                 },
                 UiEvent::StealLevel(value) => self.set_steal_level(value),

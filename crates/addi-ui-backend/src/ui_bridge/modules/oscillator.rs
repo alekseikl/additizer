@@ -33,12 +33,12 @@ impl<L: OscillatorLinks> OscillatorUiBridge<L> {
     pub fn set_param(&mut self, input: Input, value: StereoSample) {
         if self.ui_end.set_param(input, value) {
             match input {
-                Input::Phase => self.config.phase_shift = value,
-                Input::FrequencyShift => self.config.frequency_shift = value,
-                Input::Detune => self.config.detune = value,
-                Input::DetuneFocus => self.config.detune_focus = value,
-                Input::PhasesBlend => self.config.phases_blend = value,
-                Input::LevelsBlend => self.config.gains_blend = value,
+                Input::Phase(0) => self.config.phase_shift = value,
+                Input::FrequencyShift(0) => self.config.frequency_shift = value,
+                Input::Detune(0) => self.config.detune = value,
+                Input::DetuneFocus(0) => self.config.detune_focus = value,
+                Input::PhasesBlend(0) => self.config.phases_blend = value,
+                Input::LevelsBlend(0) => self.config.gains_blend = value,
                 _ => (),
             }
         }

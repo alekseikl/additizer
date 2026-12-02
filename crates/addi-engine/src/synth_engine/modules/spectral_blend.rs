@@ -46,7 +46,7 @@ impl Default for Inputs {
         Self {
             spectrum: None,
             spectrum_to: None,
-            blend: MixedSlots::new(Input::Blend),
+            blend: MixedSlots::new(Input::Blend(0)),
         }
     }
 }
@@ -58,12 +58,12 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Spectral { input_type, slot } => match input_type {
-                    Input::Spectrum => result.spectrum = Some(*slot),
-                    Input::SpectrumTo => result.spectrum_to = Some(*slot),
+                    Input::Spectrum(0) => result.spectrum = Some(*slot),
+                    Input::SpectrumTo(0) => result.spectrum_to = Some(*slot),
                     _ => (),
                 },
                 InputSlots::Mixed(input) => {
-                    if input.input_type == Input::Blend {
+                    if input.input_type == Input::Blend(0) {
                         result.blend = input.clone();
                     }
                 }
@@ -75,7 +75,7 @@ impl Inputs {
     }
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
-        if input_type == Input::Blend {
+        if input_type == Input::Blend(0) {
             self.blend.update_amount(src_slot, amount);
         }
     }
@@ -165,9 +165,9 @@ impl<L: SpectralBlendLinks> SynthModule for SpectralBlend<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::spectral(Input::Spectrum),
-            InputMeta::spectral(Input::SpectrumTo),
-            InputMeta::control(Input::Blend),
+            InputMeta::spectral(Input::Spectrum(0)),
+            InputMeta::spectral(Input::SpectrumTo(0)),
+            InputMeta::control(Input::Blend(0)),
         ];
 
         INPUTS
@@ -196,7 +196,7 @@ impl<L: SpectralBlendLinks> SynthModule for SpectralBlend<L> {
     fn process_ui_events(&mut self) {
         while let Some(event) = self.audio_end.pop_event() {
             if let UiEvent::InputParam {
-                input: Input::Blend,
+                input: Input::Blend(0),
                 value,
             } = event
             {

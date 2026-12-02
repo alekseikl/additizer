@@ -7,7 +7,7 @@ use addi_dsp::{
     from_st,
 };
 use addi_engine::{
-    DataType, Input, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleType, StereoSample,
+    DataType, Input, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleType, OUTPUT_LEVEL, StereoSample,
     multi_envelope::MAX_DURATION_OFFSET, pitch::MAX_GLIDE_TIME,
 };
 
@@ -33,86 +33,92 @@ pub trait InputUi {
 
 impl InputUi for Input {
     fn label(&self) -> String {
-        match self {
-            Self::Audio => "Audio".to_string(),
-            Self::Control => "Control".to_string(),
-            Self::AudioMix(idx) => format!("Audio #{}", idx + 1),
-            Self::LinLevel => "Level".to_string(),
-            Self::LinLevelMix(idx) => format!("Level #{}", idx + 1),
-            Self::Level => "Level dB".to_string(),
-            Self::LevelMix(idx) => format!("Level dB #{}", idx + 1),
-            Self::Pan => "Pan".to_string(),
-            Self::Distortion => "Distortion".to_string(),
-            Self::ClippingLevel => "Clipping Level".to_string(),
-            Self::Pitch => "Pitch".to_string(),
-            Self::PitchShift => "Pitch Shift".to_string(),
-            Self::Detune => "Detune".to_string(),
-            Self::DetuneFocus => "Detune Focus".to_string(),
-            Self::Glide => "Glide".to_string(),
-            Self::GlideSlope => "Glide Slope".to_string(),
-            Self::Phase => "Phase".to_string(),
-            Self::PhaseSteal => "Phase Steal".to_string(),
-            Self::FrequencyShift => "Frequency Shift".to_string(),
-            Self::Spectrum => "Spectrum".to_string(),
-            Self::SpectrumMix(idx) => format!("Spectrum #{}", idx + 1),
-            Self::SpectrumTo => "Spectrum To".to_string(),
-            Self::Blend => "Blend".to_string(),
-            Self::PhasesBlend => "Phases Blend".to_string(),
-            Self::LevelsBlend => "Levels Blend".to_string(),
-            Self::Rate => "Frequency".to_string(),
-            Self::Cutoff => "Cutoff".to_string(),
-            Self::Resonance => "Resonance".to_string(),
-            Self::Drive => "Drive".to_string(),
-            Self::Delay => "Delay".to_string(),
-            Self::Attack => "Attack".to_string(),
-            Self::Hold => "Hold".to_string(),
-            Self::Decay => "Decay".to_string(),
-            Self::Sustain => "Sustain".to_string(),
-            Self::Release => "Release".to_string(),
-            Self::Amount => "Amount".to_string(),
-            Self::DurationMix(idx) => format!("Duration #{}", idx + 1),
+        let name = match self {
+            Self::Audio(_) => "Audio",
+            Self::Control(_) => "Control",
+            Self::LinLevel(_) => "Level",
+            Self::Level(_) => "Level dB",
+            Self::Pan(_) => "Pan",
+            Self::Distortion(_) => "Distortion",
+            Self::ClippingLevel(_) => "Clipping Level",
+            Self::Pitch(_) => "Pitch",
+            Self::PitchShift(_) => "Pitch Shift",
+            Self::Detune(_) => "Detune",
+            Self::DetuneFocus(_) => "Detune Focus",
+            Self::Glide(_) => "Glide",
+            Self::GlideSlope(_) => "Glide Slope",
+            Self::Phase(_) => "Phase",
+            Self::PhaseSteal(_) => "Phase Steal",
+            Self::FrequencyShift(_) => "Frequency Shift",
+            Self::Spectrum(_) => "Spectrum",
+            Self::SpectrumTo(_) => "Spectrum To",
+            Self::Blend(_) => "Blend",
+            Self::PhasesBlend(_) => "Phases Blend",
+            Self::LevelsBlend(_) => "Levels Blend",
+            Self::Rate(_) => "Frequency",
+            Self::Cutoff(_) => "Cutoff",
+            Self::Resonance(_) => "Resonance",
+            Self::Drive(_) => "Drive",
+            Self::Delay(_) => "Delay",
+            Self::Attack(_) => "Attack",
+            Self::Hold(_) => "Hold",
+            Self::Decay(_) => "Decay",
+            Self::Sustain(_) => "Sustain",
+            Self::Release(_) => "Release",
+            Self::Amount(_) => "Amount",
+            Self::Duration(_) => "Duration",
+        };
+        let index = self.index();
+
+        if matches!(self, Self::Duration(_)) || (index != 0 && index != OUTPUT_LEVEL) {
+            format!("{name} #{}", index + 1)
+        } else {
+            name.to_string()
         }
     }
 
     fn hue(&self) -> f32 {
-        match self {
-            Self::Audio => 0.0,
-            Self::Control => 0.25,
-            Self::AudioMix(idx) => 0.0 + *idx as f32 * 0.012,
-            Self::LinLevel => 0.10,
-            Self::LinLevelMix(idx) => 0.10 + *idx as f32 * 0.012,
-            Self::Level => 0.14,
-            Self::LevelMix(idx) => 0.14 + *idx as f32 * 0.012,
-            Self::Pan => 0.05,
-            Self::Distortion => 0.02,
-            Self::ClippingLevel => 0.04,
-            Self::Drive => 0.06,
-            Self::Pitch => 0.71,
-            Self::PitchShift => 0.70,
-            Self::Detune => 0.73,
-            Self::DetuneFocus => 0.76,
-            Self::Glide => 0.67,
-            Self::GlideSlope => 0.64,
-            Self::Phase => 0.79,
-            Self::PhaseSteal => 0.81,
-            Self::FrequencyShift => 0.68,
-            Self::Spectrum => 0.86,
-            Self::SpectrumMix(idx) => 0.86 + *idx as f32 * 0.012,
-            Self::SpectrumTo => 0.83,
-            Self::Blend => 0.42,
-            Self::PhasesBlend => 0.39,
-            Self::LevelsBlend => 0.45,
-            Self::Rate => 0.30,
-            Self::Cutoff => 0.32,
-            Self::Resonance => 0.34,
-            Self::Delay => 0.20,
-            Self::Attack => 0.58,
-            Self::Hold => 0.53,
-            Self::Decay => 0.48,
-            Self::Sustain => 0.43,
-            Self::Release => 0.38,
-            Self::Amount => 0.50,
-            Self::DurationMix(idx) => 0.56 + *idx as f32 * 0.0015,
+        let (base, step) = match self {
+            Self::Audio(_) => (0.0, 0.012),
+            Self::Control(_) => (0.25, 0.0),
+            Self::LinLevel(_) => (0.10, 0.012),
+            Self::Level(_) => (0.14, 0.012),
+            Self::Pan(_) => (0.05, 0.0),
+            Self::Distortion(_) => (0.02, 0.0),
+            Self::ClippingLevel(_) => (0.04, 0.0),
+            Self::Drive(_) => (0.06, 0.0),
+            Self::Pitch(_) => (0.71, 0.0),
+            Self::PitchShift(_) => (0.70, 0.0),
+            Self::Detune(_) => (0.73, 0.0),
+            Self::DetuneFocus(_) => (0.76, 0.0),
+            Self::Glide(_) => (0.67, 0.0),
+            Self::GlideSlope(_) => (0.64, 0.0),
+            Self::Phase(_) => (0.79, 0.0),
+            Self::PhaseSteal(_) => (0.81, 0.0),
+            Self::FrequencyShift(_) => (0.68, 0.0),
+            Self::Spectrum(_) => (0.86, 0.012),
+            Self::SpectrumTo(_) => (0.83, 0.0),
+            Self::Blend(_) => (0.42, 0.0),
+            Self::PhasesBlend(_) => (0.39, 0.0),
+            Self::LevelsBlend(_) => (0.45, 0.0),
+            Self::Rate(_) => (0.30, 0.0),
+            Self::Cutoff(_) => (0.32, 0.0),
+            Self::Resonance(_) => (0.34, 0.0),
+            Self::Delay(_) => (0.20, 0.0),
+            Self::Attack(_) => (0.58, 0.0),
+            Self::Hold(_) => (0.53, 0.0),
+            Self::Decay(_) => (0.48, 0.0),
+            Self::Sustain(_) => (0.43, 0.0),
+            Self::Release(_) => (0.38, 0.0),
+            Self::Amount(_) => (0.50, 0.0),
+            Self::Duration(_) => (0.56, 0.0015),
+        };
+        let index = self.index();
+
+        if index == OUTPUT_LEVEL {
+            base
+        } else {
+            base + index as f32 * step
         }
     }
 
@@ -126,61 +132,63 @@ impl InputUi for Input {
         }
 
         match self {
-            Self::LinLevel | Self::LinLevelMix(_) => bipolar(amount),
-            Self::Level | Self::LevelMix(_) => Slider::stereo(amount, 0.0..=100.0, Some(-100.0))
+            Self::LinLevel(_) => bipolar(amount),
+            Self::Level(_) => Slider::stereo(amount, 0.0..=100.0, Some(-100.0))
                 .default(0.0)
                 .skew(2.0)
                 .units(Units::Db),
-            Self::Pan => Slider::stereo(amount, 0.0..=1.0, Some(-1.0)),
-            Self::Drive => Slider::stereo(amount, 0.0..=60.0, Some(-60.0))
+            Self::Pan(_) => Slider::stereo(amount, 0.0..=1.0, Some(-1.0)),
+            Self::Drive(_) => Slider::stereo(amount, 0.0..=60.0, Some(-60.0))
                 .default(0.0)
                 .units(Units::Db),
-            Self::ClippingLevel => Slider::stereo(amount, 0.0..=24.0, Some(-24.0))
+            Self::ClippingLevel(_) => Slider::stereo(amount, 0.0..=24.0, Some(-24.0))
                 .default(0.0)
                 .units(Units::Db),
-            Self::Distortion => Slider::stereo(amount, 0.0..=48.0, Some(-48.0))
+            Self::Distortion(_) => Slider::stereo(amount, 0.0..=48.0, Some(-48.0))
                 .default(0.0)
                 .units(Units::Db),
-            Self::Blend | Self::LevelsBlend | Self::PhasesBlend => bipolar(amount),
-            Self::Cutoff => Slider::stereo(amount, 0.0..=10.0, Some(-10.0))
+            Self::Blend(_) | Self::LevelsBlend(_) | Self::PhasesBlend(_) => bipolar(amount),
+            Self::Cutoff(_) => Slider::stereo(amount, 0.0..=10.0, Some(-10.0))
                 .default(0.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Semitones),
-            Self::Resonance => bipolar(amount),
-            Self::Detune => Slider::stereo(amount, 0.0..=from_st(1.0), Some(-from_st(1.0)))
+            Self::Resonance(_) => bipolar(amount),
+            Self::Detune(_) => Slider::stereo(amount, 0.0..=from_st(1.0), Some(-from_st(1.0)))
                 .default(0.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Semitones),
-            Self::DetuneFocus => Slider::stereo(amount, 0.0..=5.0, Some(-5.0)).default(0.0),
-            Self::Pitch | Self::PitchShift => Slider::stereo(amount, 0.0..=8.0, Some(-8.0))
+            Self::DetuneFocus(_) => Slider::stereo(amount, 0.0..=5.0, Some(-5.0)).default(0.0),
+            Self::Pitch(_) | Self::PitchShift(_) => Slider::stereo(amount, 0.0..=8.0, Some(-8.0))
                 .skew(1.8)
                 .default(1.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Semitones),
-            Self::Glide => Slider::stereo(amount, 0.0..=MAX_GLIDE_TIME, Some(-MAX_GLIDE_TIME))
+            Self::Glide(_) => Slider::stereo(amount, 0.0..=MAX_GLIDE_TIME, Some(-MAX_GLIDE_TIME))
                 .default(0.0)
                 .skew(2.4)
                 .units(Units::Time),
-            Self::GlideSlope => bipolar(amount),
-            Self::Phase => bipolar(amount),
-            Self::PhaseSteal => bipolar(amount),
-            Self::FrequencyShift => Slider::stereo(amount, 0.0..=880.0, Some(-880.0))
+            Self::GlideSlope(_) => bipolar(amount),
+            Self::Phase(_) => bipolar(amount),
+            Self::PhaseSteal(_) => bipolar(amount),
+            Self::FrequencyShift(_) => Slider::stereo(amount, 0.0..=880.0, Some(-880.0))
                 .default(0.0)
                 .skew(2.0)
                 .units(Units::Frequency),
-            Self::Rate => Slider::stereo(amount, 0.0..=50.0, None)
+            Self::Rate(_) => Slider::stereo(amount, 0.0..=50.0, None)
                 .default(0.0)
                 .skew(3.0)
                 .units(Units::Rate),
-            Self::Amount => bipolar(amount),
-            Self::Sustain => Slider::stereo(amount, 0.0..=1.0, None).units(Units::Normalized),
-            Self::Delay | Self::Attack | Self::Hold | Self::Decay | Self::Release => {
-                Slider::stereo(amount, 0.0..=8.0, Some(-8.0))
-                    .default(0.0)
-                    .skew(2.0)
-                    .units(Units::Time)
-            }
-            Self::DurationMix(_) => Slider::stereo(
+            Self::Amount(_) => bipolar(amount),
+            Self::Sustain(_) => Slider::stereo(amount, 0.0..=1.0, None).units(Units::Normalized),
+            Self::Delay(_)
+            | Self::Attack(_)
+            | Self::Hold(_)
+            | Self::Decay(_)
+            | Self::Release(_) => Slider::stereo(amount, 0.0..=8.0, Some(-8.0))
+                .default(0.0)
+                .skew(2.0)
+                .units(Units::Time),
+            Self::Duration(_) => Slider::stereo(
                 amount,
                 0.0..=MAX_DURATION_OFFSET,
                 Some(-MAX_DURATION_OFFSET),
@@ -188,93 +196,87 @@ impl InputUi for Input {
             .default(0.0)
             .skew(2.0)
             .units(Units::Time),
-            Self::Audio
-            | Self::Control
-            | Self::AudioMix(_)
-            | Self::Spectrum
-            | Self::SpectrumTo
-            | Self::SpectrumMix(_) => bipolar(amount),
+            Self::Audio(_) | Self::Control(_) | Self::Spectrum(_) | Self::SpectrumTo(_) => {
+                bipolar(amount)
+            }
         }
     }
 
     fn param_slider<'a>(&self, value: &'a mut StereoSample) -> Slider<'a> {
         match self {
-            Self::LinLevel | Self::LinLevelMix(_) => {
-                Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(1.0)
-            }
-            Self::Level | Self::LevelMix(_) => {
-                Slider::stereo(value, MIN_LEVEL_DB..=MAX_LEVEL_DB, None)
-                    .default(0.0)
-                    .over(0.0)
-                    .units(Units::Db)
-            }
-            Self::Pan => Slider::stereo(value, -1.0..=1.0, None).default(0.0),
-            Self::Drive => Slider::stereo(value, MIN_DRIVE..=MAX_DRIVE, None)
+            Self::LinLevel(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(1.0),
+            Self::Level(_) => Slider::stereo(value, MIN_LEVEL_DB..=MAX_LEVEL_DB, None)
                 .default(0.0)
                 .over(0.0)
                 .units(Units::Db),
-            Self::ClippingLevel => Slider::stereo(value, -24.0..=24.0, None)
+            Self::Pan(_) => Slider::stereo(value, -1.0..=1.0, None).default(0.0),
+            Self::Drive(_) => Slider::stereo(value, MIN_DRIVE..=MAX_DRIVE, None)
                 .default(0.0)
                 .over(0.0)
                 .units(Units::Db),
-            Self::Distortion => Slider::stereo(value, 0.0..=40.0, None)
+            Self::ClippingLevel(_) => Slider::stereo(value, -24.0..=24.0, None)
+                .default(0.0)
+                .over(0.0)
+                .units(Units::Db),
+            Self::Distortion(_) => Slider::stereo(value, 0.0..=40.0, None)
                 .default(0.0)
                 .units(Units::Db),
-            Self::Blend | Self::PhasesBlend => Slider::stereo(value, 0.0..=1.0, None).default(0.0),
-            Self::LevelsBlend => Slider::stereo(value, 0.0..=1.0, None).default(0.8),
-            Self::Cutoff => Slider::stereo(value, MIN_CUTOFF..=MAX_CUTOFF, None)
+            Self::Blend(_) | Self::PhasesBlend(_) => {
+                Slider::stereo(value, 0.0..=1.0, None).default(0.0)
+            }
+            Self::LevelsBlend(_) => Slider::stereo(value, 0.0..=1.0, None).default(0.8),
+            Self::Cutoff(_) => Slider::stereo(value, MIN_CUTOFF..=MAX_CUTOFF, None)
                 .default(0.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Frequency),
-            Self::Resonance => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
-            Self::Detune => Slider::stereo(value, 0.0..=from_st(1.0), None)
+            Self::Resonance(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
+            Self::Detune(_) => Slider::stereo(value, 0.0..=from_st(1.0), None)
                 .default(from_st(0.2))
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Semitones),
-            Self::DetuneFocus => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
-            Self::Pitch | Self::PitchShift => Slider::stereo(value, 0.0..=8.0, Some(-8.0))
+            Self::DetuneFocus(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
+            Self::Pitch(_) | Self::PitchShift(_) => Slider::stereo(value, 0.0..=8.0, Some(-8.0))
                 .skew(1.8)
                 .default(0.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Frequency),
-            Self::Glide => Slider::stereo(value, 0.0..=MAX_GLIDE_TIME, None)
+            Self::Glide(_) => Slider::stereo(value, 0.0..=MAX_GLIDE_TIME, None)
                 .default(0.0)
                 .skew(2.4)
                 .units(Units::Time),
-            Self::GlideSlope => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
-            Self::Phase => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
-            Self::PhaseSteal => Slider::stereo(value, 0.0..=1.0, None).default(0.0),
-            Self::FrequencyShift => Slider::stereo(value, 0.0..=1_000.0, Some(-1_000.0))
+            Self::GlideSlope(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
+            Self::Phase(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
+            Self::PhaseSteal(_) => Slider::stereo(value, 0.0..=1.0, None).default(0.0),
+            Self::FrequencyShift(_) => Slider::stereo(value, 0.0..=1_000.0, Some(-1_000.0))
                 .default(0.0)
                 .skew(2.0)
                 .units(Units::Frequency),
             // 0.02..=50 Hz, so 1 Hz is the log midpoint and 50 Hz is the right edge.
-            Self::Rate => Slider::stereo(value, (1.0 / 50.0)..=50.0, None)
+            Self::Rate(_) => Slider::stereo(value, (1.0 / 50.0)..=50.0, None)
                 .default(1.0)
                 .logarithmic()
                 .units(Units::Rate),
-            Self::Amount => Slider::stereo(value, 0.0..=1.0, None).default(1.0),
-            Self::Sustain => Slider::stereo(value, 0.0..=1.0, None)
+            Self::Amount(_) => Slider::stereo(value, 0.0..=1.0, None).default(1.0),
+            Self::Sustain(_) => Slider::stereo(value, 0.0..=1.0, None)
                 .default(0.5)
                 .units(Units::Normalized),
-            Self::Delay | Self::Attack | Self::Hold | Self::Decay | Self::Release => {
-                Slider::stereo(value, 0.0..=8.0, None)
-                    .default(0.0)
-                    .skew(2.0)
-                    .units(Units::Time)
-            }
-            Self::DurationMix(_) => {
+            Self::Delay(_)
+            | Self::Attack(_)
+            | Self::Hold(_)
+            | Self::Decay(_)
+            | Self::Release(_) => Slider::stereo(value, 0.0..=8.0, None)
+                .default(0.0)
+                .skew(2.0)
+                .units(Units::Time),
+            Self::Duration(_) => {
                 Slider::stereo(value, 0.0..=MAX_DURATION_OFFSET, Some(-MAX_DURATION_OFFSET))
                     .default(0.0)
                     .skew(2.0)
                     .units(Units::Time)
             }
-            Self::Audio
-            | Self::Control
-            | Self::AudioMix(_)
-            | Self::Spectrum
-            | Self::SpectrumTo
-            | Self::SpectrumMix(_) => Slider::stereo(value, 0.0..=1.0, None),
+            Self::Audio(_) | Self::Control(_) | Self::Spectrum(_) | Self::SpectrumTo(_) => {
+                Slider::stereo(value, 0.0..=1.0, None)
+            }
         }
     }
 }
@@ -311,28 +313,28 @@ impl ModuleTypeUi for ModuleType {
     fn input_label(self, input: Input) -> String {
         match self {
             Self::Mixer => match input {
-                Input::LinLevel => "Out level".into(),
-                Input::Level => "Out level (dB)".into(),
-                Input::AudioMix(i) => format!("Audio In #{}", i + 1),
-                Input::LinLevelMix(i) => format!("Input #{} level", i + 1),
-                Input::LevelMix(i) => format!("Input #{} level (dB)", i + 1),
+                Input::LinLevel(OUTPUT_LEVEL) => "Out level".into(),
+                Input::Level(OUTPUT_LEVEL) => "Out level (dB)".into(),
+                Input::Audio(i) => format!("Audio In #{}", i + 1),
+                Input::LinLevel(i) => format!("Input #{} level", i + 1),
+                Input::Level(i) => format!("Input #{} level (dB)", i + 1),
                 _ => input.label(),
             },
             Self::SpectralMixer => match input {
-                Input::LinLevel => "Out level".into(),
-                Input::Level => "Out level (dB)".into(),
-                Input::SpectrumMix(i) => format!("Spectral In #{}", i + 1),
-                Input::LinLevelMix(i) => format!("Input #{} level", i + 1),
-                Input::LevelMix(i) => format!("Input #{} level (dB)", i + 1),
+                Input::LinLevel(OUTPUT_LEVEL) => "Out level".into(),
+                Input::Level(OUTPUT_LEVEL) => "Out level (dB)".into(),
+                Input::Spectrum(i) => format!("Spectral In #{}", i + 1),
+                Input::LinLevel(i) => format!("Input #{} level", i + 1),
+                Input::Level(i) => format!("Input #{} level (dB)", i + 1),
                 _ => input.label(),
             },
             Self::SpectralEq => match input {
-                Input::Level => "Output".into(),
+                Input::Level(0) => "Output".into(),
                 _ => input.label(),
             },
             Self::MultiEnvelope => match input {
-                Input::DurationMix(i) => format!("#{} duration", i + 1),
-                Input::LinLevelMix(i) => format!("#{} level", i + 1),
+                Input::Duration(i) => format!("#{} duration", i + 1),
+                Input::LinLevel(i) => format!("#{} level", i + 1),
                 _ => input.label(),
             },
             _ => input.label(),

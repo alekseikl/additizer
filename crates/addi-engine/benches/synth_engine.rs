@@ -45,8 +45,8 @@ fn minimal_engine_config(engine: EngineParams, osc: OscillatorConfig) -> EngineC
             ModuleConfig::Oscillator(Box::new(osc)),
         ],
         links: vec![
-            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum),
-            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     }
 }

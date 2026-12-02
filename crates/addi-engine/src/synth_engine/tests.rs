@@ -46,8 +46,8 @@ fn minimal_engine_config(engine: EngineParams, osc: OscillatorConfig) -> EngineC
             ModuleConfig::Oscillator(Box::new(osc)),
         ],
         links: vec![
-            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum),
-            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     }
 }
@@ -88,11 +88,9 @@ fn rms(samples: &[Smp]) -> Smp {
 
 fn link(src_id: ModuleId, dst_id: ModuleId, dst_input: Input) -> LinkConfig {
     match dst_input {
-        Input::Audio
-        | Input::AudioMix(_)
-        | Input::Spectrum
-        | Input::SpectrumMix(_)
-        | Input::SpectrumTo => LinkConfig::direct(src_id, dst_id, dst_input),
+        Input::Audio(_) | Input::Spectrum(_) | Input::SpectrumTo(_) => {
+            LinkConfig::direct(src_id, dst_id, dst_input)
+        }
         _ => LinkConfig::mixed(src_id, dst_id, dst_input, StereoSample::ONE),
     }
 }
@@ -174,23 +172,23 @@ fn full_patch_engine_config(engine: EngineParams) -> EngineConfig {
             })),
         ],
         links: vec![
-            link(HE0_ID, SPECTRAL_MIXER_ID, Input::SpectrumMix(0)),
-            link(HE1_ID, SPECTRAL_MIXER_ID, Input::SpectrumMix(1)),
-            link(SPECTRAL_MIXER_ID, SPECTRAL_BLEND_ID, Input::Spectrum),
-            link(HE2_ID, SPECTRAL_BLEND_ID, Input::SpectrumTo),
-            link(SPECTRAL_BLEND_ID, SPECTRAL_FILTER_ID, Input::Spectrum),
-            link(ENVELOPE_FILTER_ID, SPECTRAL_FILTER_ID, Input::Cutoff),
-            link(SPECTRAL_FILTER_ID, OSC0_ID, Input::Spectrum),
-            link(HE0_ID, OSC1_ID, Input::Spectrum),
-            link(LFO_ID, OSC1_ID, Input::Detune),
-            link(OSC0_ID, MIXER_ID, Input::AudioMix(0)),
-            link(OSC1_ID, MIXER_ID, Input::AudioMix(1)),
-            link(MIXER_ID, AMPLIFIER_ID, Input::Audio),
-            link(ENVELOPE_AMP_ID, AMPLIFIER_ID, Input::LinLevel),
-            link(AMPLIFIER_ID, WAVE_SHAPER_ID, Input::Audio),
-            link(EXTERNAL_PARAM_ID, WAVE_SHAPER_ID, Input::ClippingLevel),
-            link(EXPRESSIONS_ID, WAVE_SHAPER_ID, Input::Distortion),
-            link(WAVE_SHAPER_ID, OUTPUT_MODULE_ID, Input::Audio),
+            link(HE0_ID, SPECTRAL_MIXER_ID, Input::Spectrum(0)),
+            link(HE1_ID, SPECTRAL_MIXER_ID, Input::Spectrum(1)),
+            link(SPECTRAL_MIXER_ID, SPECTRAL_BLEND_ID, Input::Spectrum(0)),
+            link(HE2_ID, SPECTRAL_BLEND_ID, Input::SpectrumTo(0)),
+            link(SPECTRAL_BLEND_ID, SPECTRAL_FILTER_ID, Input::Spectrum(0)),
+            link(ENVELOPE_FILTER_ID, SPECTRAL_FILTER_ID, Input::Cutoff(0)),
+            link(SPECTRAL_FILTER_ID, OSC0_ID, Input::Spectrum(0)),
+            link(HE0_ID, OSC1_ID, Input::Spectrum(0)),
+            link(LFO_ID, OSC1_ID, Input::Detune(0)),
+            link(OSC0_ID, MIXER_ID, Input::Audio(0)),
+            link(OSC1_ID, MIXER_ID, Input::Audio(1)),
+            link(MIXER_ID, AMPLIFIER_ID, Input::Audio(0)),
+            link(ENVELOPE_AMP_ID, AMPLIFIER_ID, Input::LinLevel(0)),
+            link(AMPLIFIER_ID, WAVE_SHAPER_ID, Input::Audio(0)),
+            link(EXTERNAL_PARAM_ID, WAVE_SHAPER_ID, Input::ClippingLevel(0)),
+            link(EXPRESSIONS_ID, WAVE_SHAPER_ID, Input::Distortion(0)),
+            link(WAVE_SHAPER_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     }
 }
@@ -436,7 +434,7 @@ fn try_new_skips_invalid_link() {
             // Harmonic editor outputs spectrum, not audio — cannot feed the output module directly.
             HARMONIC_EDITOR_ID,
             OUTPUT_MODULE_ID,
-            Input::Audio,
+            Input::Audio(0),
         )],
     };
 
@@ -456,7 +454,7 @@ fn legacy_modulator_id_is_ignored() {
         "Mixed": {
             "src_id": 1,
             "dst_id": 2,
-            "dst_input": "LinLevel",
+            "dst_input": {"LinLevel": 0},
             "amount": {"channels": [0.25, 0.5]},
             "modulator_id": 9
         }
@@ -466,7 +464,7 @@ fn legacy_modulator_id_is_ignored() {
 
     assert_eq!(link.src_id(), 1);
     assert_eq!(link.dst_id(), 2);
-    assert_eq!(link.dst_input(), Input::LinLevel);
+    assert_eq!(link.dst_input(), Input::LinLevel(0));
     assert_eq!(link_amount(&link), StereoSample::new(0.25, 0.5));
 }
 
@@ -474,7 +472,7 @@ fn legacy_modulator_id_is_ignored() {
 fn set_config_links_direct_exclusivity_keeps_last_source() {
     let mut config = full_patch_engine_config(EngineParams::default());
     // full_patch already has HE0 -> OSC1.Spectrum; a later Direct replaces it.
-    config.links.push(link(HE1_ID, OSC1_ID, Input::Spectrum));
+    config.links.push(link(HE1_ID, OSC1_ID, Input::Spectrum(0)));
 
     let mut engine = <SynthEngine>::try_new(&config, SAMPLE_RATE, false)
         .expect("extra spectral sources collapse to one");
@@ -483,7 +481,7 @@ fn set_config_links_direct_exclusivity_keeps_last_source() {
     let spectrum_links: Vec<_> = cfg
         .links
         .iter()
-        .filter(|link| link.dst_id() == OSC1_ID && link.dst_input() == Input::Spectrum)
+        .filter(|link| link.dst_id() == OSC1_ID && link.dst_input() == Input::Spectrum(0))
         .collect();
 
     assert_eq!(spectrum_links.len(), 1);
@@ -508,7 +506,7 @@ fn set_config_links_skips_mixed_kind_on_direct_input() {
     config.links.push(LinkConfig::mixed(
         HE1_ID,
         OSC1_ID,
-        Input::Spectrum,
+        Input::Spectrum(0),
         StereoSample::ONE,
     ));
 
@@ -519,7 +517,7 @@ fn set_config_links_skips_mixed_kind_on_direct_input() {
     let spectrum_links: Vec<_> = cfg
         .links
         .iter()
-        .filter(|link| link.dst_id() == OSC1_ID && link.dst_input() == Input::Spectrum)
+        .filter(|link| link.dst_id() == OSC1_ID && link.dst_input() == Input::Spectrum(0))
         .collect();
 
     assert_eq!(spectrum_links.len(), 1);
@@ -540,7 +538,7 @@ fn add_link_rejects_direct_input() {
     let err = engine
         .add_mixed_link(
             HARMONIC_EDITOR_ID,
-            InputId::new(Input::Spectrum, OSCILLATOR_ID),
+            InputId::new(Input::Spectrum(0), OSCILLATOR_ID),
             StereoSample::ONE,
         )
         .expect_err("spectrum is a direct input");
@@ -551,7 +549,7 @@ fn add_link_rejects_direct_input() {
 #[test]
 fn set_direct_link_replaces_spectral_source() {
     let mut engine = make_full_patch_engine(EngineParams::default());
-    let dst = InputId::new(Input::Spectrum, OSC1_ID);
+    let dst = InputId::new(Input::Spectrum(0), OSC1_ID);
 
     engine
         .set_direct_link(HE1_ID, dst)
@@ -561,7 +559,7 @@ fn set_direct_link_replaces_spectral_source() {
     let spectrum_links: Vec<_> = cfg
         .links
         .iter()
-        .filter(|link| link.dst_id() == OSC1_ID && link.dst_input() == Input::Spectrum)
+        .filter(|link| link.dst_id() == OSC1_ID && link.dst_input() == Input::Spectrum(0))
         .collect();
 
     assert_eq!(spectrum_links.len(), 1);
@@ -746,8 +744,8 @@ fn output_gain_setters() {
 #[test]
 fn process_order_rejects_cycles() {
     let links = vec![
-        ModuleLink::direct(1, InputId::new(Input::Audio, 2)),
-        ModuleLink::direct(2, InputId::new(Input::Audio, 1)),
+        ModuleLink::direct(1, InputId::new(Input::Audio(0), 2)),
+        ModuleLink::direct(2, InputId::new(Input::Audio(0), 1)),
     ];
 
     assert!(routing_helpers::process_order(&links, []).is_err());
@@ -758,9 +756,12 @@ fn process_order_places_output_last() {
     let links = vec![
         ModuleLink::direct(
             HARMONIC_EDITOR_ID,
-            InputId::new(Input::Spectrum, OSCILLATOR_ID),
+            InputId::new(Input::Spectrum(0), OSCILLATOR_ID),
         ),
-        ModuleLink::direct(OSCILLATOR_ID, InputId::new(Input::Audio, OUTPUT_MODULE_ID)),
+        ModuleLink::direct(
+            OSCILLATOR_ID,
+            InputId::new(Input::Audio(0), OUTPUT_MODULE_ID),
+        ),
     ];
 
     let order = routing_helpers::process_order(&links, []).expect("valid graph");
@@ -772,7 +773,7 @@ fn process_order_places_output_last() {
 fn process_order_includes_unlinked_modules() {
     let links = vec![ModuleLink::direct(
         OSCILLATOR_ID,
-        InputId::new(Input::Audio, OUTPUT_MODULE_ID),
+        InputId::new(Input::Audio(0), OUTPUT_MODULE_ID),
     )];
 
     let order = routing_helpers::process_order(&links, [LFO_ID, OSCILLATOR_ID, OUTPUT_MODULE_ID])
@@ -879,11 +880,11 @@ fn add_module_at_runtime() {
     );
 
     let amp_id = engine.add_module(ModuleType::Amplifier);
-    let osc_to_out = InputId::new(Input::Audio, OUTPUT_MODULE_ID);
+    let osc_to_out = InputId::new(Input::Audio(0), OUTPUT_MODULE_ID);
 
     engine.remove_link(&OSCILLATOR_ID, &osc_to_out);
     engine
-        .set_direct_link(OSCILLATOR_ID, InputId::new(Input::Audio, amp_id))
+        .set_direct_link(OSCILLATOR_ID, InputId::new(Input::Audio(0), amp_id))
         .expect("osc -> amp");
     engine
         .set_direct_link(amp_id, osc_to_out)
@@ -924,7 +925,7 @@ fn add_link_overrides_existing_link() {
     );
 
     let lfo_id = engine.add_module(ModuleType::Lfo);
-    let dst = InputId::new(Input::Detune, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
 
     engine
         .add_mixed_link(lfo_id, dst, StereoSample::ONE)
@@ -955,7 +956,7 @@ fn set_direct_link_replaces_existing_source() {
     );
 
     let harmonic_b = engine.add_module(ModuleType::HarmonicEditor);
-    let dst = InputId::new(Input::Spectrum, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Spectrum(0), OSCILLATOR_ID);
 
     engine
         .set_direct_link(harmonic_b, dst)
@@ -987,7 +988,7 @@ fn remove_link_disconnects_modules() {
         },
     );
 
-    let dst = InputId::new(Input::Spectrum, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Spectrum(0), OSCILLATOR_ID);
     engine.remove_link(&HARMONIC_EDITOR_ID, &dst);
 
     assert!(
@@ -1010,7 +1011,7 @@ fn update_link_amount_changes_routing() {
     );
 
     let lfo_id = engine.add_module(ModuleType::Lfo);
-    let dst = InputId::new(Input::Detune, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
     engine
         .add_mixed_link(lfo_id, dst, StereoSample::ONE)
         .expect("detune modulation link");
@@ -1039,7 +1040,7 @@ fn link_rejects_type_mismatch() {
     let err = engine
         .set_direct_link(
             HARMONIC_EDITOR_ID,
-            InputId::new(Input::Audio, OUTPUT_MODULE_ID),
+            InputId::new(Input::Audio(0), OUTPUT_MODULE_ID),
         )
         .expect_err("spectral source cannot drive audio output");
 
@@ -1058,7 +1059,7 @@ fn set_direct_link_rejects_mixed_input() {
     let lfo_id = engine.add_module(ModuleType::Lfo);
 
     let err = engine
-        .set_direct_link(lfo_id, InputId::new(Input::Detune, OSCILLATOR_ID))
+        .set_direct_link(lfo_id, InputId::new(Input::Detune(0), OSCILLATOR_ID))
         .expect_err("detune is a mixed input");
 
     assert!(err.contains("Mixed") || err.contains("add_mixed_link"));
@@ -1078,7 +1079,7 @@ fn add_mixed_link_allows_control_into_audio_input() {
     engine
         .add_mixed_link(
             lfo_id,
-            InputId::new(Input::Phase, OSCILLATOR_ID),
+            InputId::new(Input::Phase(0), OSCILLATOR_ID),
             StereoSample::ONE,
         )
         .expect("control may drive mixed audio Phase");
@@ -1098,7 +1099,7 @@ fn add_mixed_link_rejects_audio_into_control() {
     let err = engine
         .add_mixed_link(
             OSCILLATOR_ID,
-            InputId::new(Input::Attack, env_id),
+            InputId::new(Input::Attack(0), env_id),
             StereoSample::ONE,
         )
         .expect_err("audio cannot drive control Attack");
@@ -1119,11 +1120,11 @@ fn cyclic_direct_links_rejected() {
     let amp_b = engine.add_module(ModuleType::Amplifier);
 
     engine
-        .set_direct_link(amp_a, InputId::new(Input::Audio, amp_b))
+        .set_direct_link(amp_a, InputId::new(Input::Audio(0), amp_b))
         .expect("a -> b");
 
     let err = engine
-        .set_direct_link(amp_b, InputId::new(Input::Audio, amp_a))
+        .set_direct_link(amp_b, InputId::new(Input::Audio(0), amp_a))
         .expect_err("b -> a would cycle");
 
     assert!(err.contains("Cycles"));
@@ -1384,7 +1385,7 @@ fn engine_extended_setters_round_trip() {
     engine.set_output_gain(StereoSample::splat(0.5));
 
     let lfo_id = engine.add_module(ModuleType::Lfo);
-    let dst = InputId::new(Input::Detune, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
     engine
         .add_mixed_link(lfo_id, dst, StereoSample::ONE)
         .expect("detune link");
@@ -1440,11 +1441,11 @@ fn add_link_connects_new_modules() {
 
     let amp_id = engine.add_module(ModuleType::Amplifier);
     let env_id = engine.add_module(ModuleType::Envelope);
-    let osc_to_out = InputId::new(Input::Audio, OUTPUT_MODULE_ID);
+    let osc_to_out = InputId::new(Input::Audio(0), OUTPUT_MODULE_ID);
 
     engine.remove_link(&OSCILLATOR_ID, &osc_to_out);
     engine
-        .set_direct_link(OSCILLATOR_ID, InputId::new(Input::Audio, amp_id))
+        .set_direct_link(OSCILLATOR_ID, InputId::new(Input::Audio(0), amp_id))
         .expect("osc -> amp");
     engine
         .set_direct_link(amp_id, osc_to_out)
@@ -1452,7 +1453,7 @@ fn add_link_connects_new_modules() {
     engine
         .add_mixed_link(
             env_id,
-            InputId::new(Input::LinLevel, amp_id),
+            InputId::new(Input::LinLevel(0), amp_id),
             StereoSample::ONE,
         )
         .expect("env -> amp gain");
@@ -1486,7 +1487,7 @@ fn add_link_connects_new_modules() {
 #[test]
 fn set_config_links_dedupes_duplicate_preset_links() {
     let mut config = full_patch_engine_config(EngineParams::default());
-    let osc_out = link(OSC0_ID, MIXER_ID, Input::AudioMix(0));
+    let osc_out = link(OSC0_ID, MIXER_ID, Input::Audio(0));
     config.links.push(osc_out.clone());
     config.links.push(osc_out);
 
@@ -1498,7 +1499,7 @@ fn set_config_links_dedupes_duplicate_preset_links() {
         .links
         .iter()
         .filter(|l| {
-            l.src_id() == OSC0_ID && l.dst_id() == MIXER_ID && l.dst_input() == Input::AudioMix(0)
+            l.src_id() == OSC0_ID && l.dst_id() == MIXER_ID && l.dst_input() == Input::Audio(0)
         })
         .count();
     assert_eq!(count, 1);
@@ -1509,9 +1510,7 @@ fn refresh_routing_drops_links_to_removed_inputs() {
     let mut engine = make_full_patch_engine(EngineParams::default());
 
     assert!(engine.get_config().links.iter().any(|link| {
-        link.src_id() == OSC1_ID
-            && link.dst_id() == MIXER_ID
-            && link.dst_input() == Input::AudioMix(1)
+        link.src_id() == OSC1_ID && link.dst_id() == MIXER_ID && link.dst_input() == Input::Audio(1)
     }));
 
     match engine.get_module_mut(MIXER_ID) {
@@ -1525,14 +1524,12 @@ fn refresh_routing_drops_links_to_removed_inputs() {
 
     let cfg = engine.get_config();
     assert!(cfg.links.iter().any(|link| {
-        link.src_id() == OSC0_ID
-            && link.dst_id() == MIXER_ID
-            && link.dst_input() == Input::AudioMix(0)
+        link.src_id() == OSC0_ID && link.dst_id() == MIXER_ID && link.dst_input() == Input::Audio(0)
     }));
     assert!(
         cfg.links
             .iter()
-            .all(|link| { !(link.dst_id() == MIXER_ID && link.dst_input() == Input::AudioMix(1)) })
+            .all(|link| { !(link.dst_id() == MIXER_ID && link.dst_input() == Input::Audio(1)) })
     );
 }
 
@@ -1565,14 +1562,16 @@ fn fixed_pitch_prewires_unconnected_pitch_inputs() {
     assert!(
         hidden
             .iter()
-            .any(|link| link.dst() == InputId::new(Input::Pitch, OSCILLATOR_ID))
+            .any(|link| link.dst() == InputId::new(Input::Pitch(0), OSCILLATOR_ID))
     );
     assert!(
         hidden
             .iter()
-            .any(|link| link.dst() == InputId::new(Input::Pitch, HARMONIC_EDITOR_ID))
+            .any(|link| link.dst() == InputId::new(Input::Pitch(0), HARMONIC_EDITOR_ID))
     );
-    assert!(!ModuleLink::mixed(1, InputId::new(Input::LinLevel, 2), StereoSample::ONE).is_hidden());
+    assert!(
+        !ModuleLink::mixed(1, InputId::new(Input::LinLevel(0), 2), StereoSample::ONE).is_hidden()
+    );
 
     let cfg = engine.get_config();
     assert_eq!(cfg.modules.len(), 3);
@@ -1587,7 +1586,7 @@ fn fixed_pitch_prewires_unconnected_pitch_inputs() {
     assert!(
         !state
             .routing
-            .contains_key(&InputId::new(Input::Pitch, OSCILLATOR_ID))
+            .contains_key(&InputId::new(Input::Pitch(0), OSCILLATOR_ID))
     );
     let osc_io = state
         .modules_io
@@ -1599,7 +1598,7 @@ fn fixed_pitch_prewires_unconnected_pitch_inputs() {
         osc_io
             .inputs
             .iter()
-            .all(|input| input.meta.input_type != Input::Pitch)
+            .all(|input| input.meta.input_type != Input::Pitch(0))
     );
 
     assert_before(&engine.process_order, PITCH_MODULE_ID, OSCILLATOR_ID);
@@ -1617,7 +1616,7 @@ fn explicit_pitch_link_replaces_hidden_prewire_until_removed() {
         },
     );
     let user_pitch = engine.add_module(ModuleType::Pitch);
-    let osc_pitch = InputId::new(Input::Pitch, OSCILLATOR_ID);
+    let osc_pitch = InputId::new(Input::Pitch(0), OSCILLATOR_ID);
 
     engine
         .set_direct_link(user_pitch, osc_pitch)
@@ -1641,7 +1640,7 @@ fn explicit_pitch_link_replaces_hidden_prewire_until_removed() {
         })
     );
     assert!(engine.get_links().iter().any(|link| {
-        link.is_hidden() && link.dst() == InputId::new(Input::Pitch, HARMONIC_EDITOR_ID)
+        link.is_hidden() && link.dst() == InputId::new(Input::Pitch(0), HARMONIC_EDITOR_ID)
     }));
 
     engine.remove_link(&user_pitch, &osc_pitch);
@@ -1670,10 +1669,10 @@ fn refresh_routing_prewires_pitch_on_new_modules() {
     assert!(engine.get_links().iter().any(|link| {
         link.is_hidden()
             && link.src() == PITCH_MODULE_ID
-            && link.dst() == InputId::new(Input::Pitch, svf_id)
+            && link.dst() == InputId::new(Input::Pitch(0), svf_id)
     }));
     assert!(engine.get_links().iter().any(|link| {
-        link.is_hidden() && link.dst() == InputId::new(Input::Pitch, OSCILLATOR_ID)
+        link.is_hidden() && link.dst() == InputId::new(Input::Pitch(0), OSCILLATOR_ID)
     }));
     assert_before(&engine.process_order, PITCH_MODULE_ID, svf_id);
 }
@@ -1687,7 +1686,7 @@ fn hand_linked_fixed_pitch_stays_visible() {
             ..OscillatorConfig::default()
         },
     );
-    let osc_pitch = InputId::new(Input::Pitch, OSCILLATOR_ID);
+    let osc_pitch = InputId::new(Input::Pitch(0), OSCILLATOR_ID);
 
     engine
         .set_direct_link(PITCH_MODULE_ID, osc_pitch)
@@ -1717,7 +1716,7 @@ fn hand_linked_fixed_pitch_stays_visible() {
     assert!(
         !state
             .routing
-            .contains_key(&InputId::new(Input::Pitch, HARMONIC_EDITOR_ID))
+            .contains_key(&InputId::new(Input::Pitch(0), HARMONIC_EDITOR_ID))
     );
 }
 
@@ -1737,20 +1736,20 @@ fn dual_audio_sources_mix_via_mixer() {
     let osc_b = engine.add_module(ModuleType::Oscillator);
     let harmonic_b = engine.add_module(ModuleType::HarmonicEditor);
     let mixer_id = engine.add_module(ModuleType::Mixer);
-    let out_audio = InputId::new(Input::Audio, OUTPUT_MODULE_ID);
+    let out_audio = InputId::new(Input::Audio(0), OUTPUT_MODULE_ID);
 
     engine.remove_link(&OSCILLATOR_ID, &out_audio);
     engine
-        .set_direct_link(OSCILLATOR_ID, InputId::new(Input::AudioMix(0), mixer_id))
+        .set_direct_link(OSCILLATOR_ID, InputId::new(Input::Audio(0), mixer_id))
         .expect("osc a -> mixer");
     engine
-        .set_direct_link(osc_b, InputId::new(Input::AudioMix(1), mixer_id))
+        .set_direct_link(osc_b, InputId::new(Input::Audio(1), mixer_id))
         .expect("osc b -> mixer");
     engine
         .set_direct_link(mixer_id, out_audio)
         .expect("mixer -> output");
     engine
-        .set_direct_link(harmonic_b, InputId::new(Input::Spectrum, osc_b))
+        .set_direct_link(harmonic_b, InputId::new(Input::Spectrum(0), osc_b))
         .expect("harmonic b -> osc b");
 
     engine.handle_note_on(
@@ -1786,7 +1785,7 @@ fn non_unity_link_amount_processes() {
         },
     );
 
-    let dst = InputId::new(Input::Spectrum, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Spectrum(0), OSCILLATOR_ID);
     engine.update_link_amount(&HARMONIC_EDITOR_ID, &dst, StereoSample::splat(0.5));
 
     engine.handle_note_on(
@@ -1958,9 +1957,9 @@ fn svf_engine(svf: SvfConfig) -> SynthEngine {
             ModuleConfig::Svf(Box::new(SvfConfig { id: SVF_ID, ..svf })),
         ],
         links: vec![
-            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum),
-            LinkConfig::direct(OSCILLATOR_ID, SVF_ID, Input::Audio),
-            LinkConfig::direct(SVF_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSCILLATOR_ID, SVF_ID, Input::Audio(0)),
+            LinkConfig::direct(SVF_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 
@@ -2165,7 +2164,7 @@ fn link_rejects_invalid_module_id() {
         },
     );
 
-    let dst = InputId::new(Input::Detune, OSCILLATOR_ID);
+    let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
     let err = engine
         .add_mixed_link(9999, dst, StereoSample::ONE)
         .expect_err("unknown source module");
@@ -2265,9 +2264,9 @@ fn assert_unique(order: &[ModuleId]) {
 #[test]
 fn process_order_is_a_chain() {
     let links = vec![
-        ModuleLink::direct(1, InputId::new(Input::Audio, 2)),
-        ModuleLink::direct(2, InputId::new(Input::Audio, 3)),
-        ModuleLink::direct(3, InputId::new(Input::Audio, OUTPUT_MODULE_ID)),
+        ModuleLink::direct(1, InputId::new(Input::Audio(0), 2)),
+        ModuleLink::direct(2, InputId::new(Input::Audio(0), 3)),
+        ModuleLink::direct(3, InputId::new(Input::Audio(0), OUTPUT_MODULE_ID)),
     ];
 
     let order = routing_helpers::process_order(&links, []).expect("valid chain");
@@ -2278,9 +2277,9 @@ fn process_order_is_a_chain() {
 #[test]
 fn process_order_runs_every_source_before_the_destination() {
     let links = vec![
-        ModuleLink::direct(OSC0_ID, InputId::new(Input::AudioMix(0), MIXER_ID)),
-        ModuleLink::direct(OSC1_ID, InputId::new(Input::AudioMix(1), MIXER_ID)),
-        ModuleLink::direct(MIXER_ID, InputId::new(Input::Audio, OUTPUT_MODULE_ID)),
+        ModuleLink::direct(OSC0_ID, InputId::new(Input::Audio(0), MIXER_ID)),
+        ModuleLink::direct(OSC1_ID, InputId::new(Input::Audio(1), MIXER_ID)),
+        ModuleLink::direct(MIXER_ID, InputId::new(Input::Audio(0), OUTPUT_MODULE_ID)),
     ];
 
     let order = routing_helpers::process_order(&links, []).expect("valid fan-in");
@@ -2295,9 +2294,9 @@ fn process_order_runs_every_source_before_the_destination() {
 #[test]
 fn process_order_lists_each_module_once() {
     let links = vec![
-        ModuleLink::direct(1, InputId::new(Input::Audio, 2)),
-        ModuleLink::direct(1, InputId::new(Input::LinLevel, 2)),
-        ModuleLink::mixed(1, InputId::new(Input::Level, 2), StereoSample::ONE),
+        ModuleLink::direct(1, InputId::new(Input::Audio(0), 2)),
+        ModuleLink::direct(1, InputId::new(Input::LinLevel(0), 2)),
+        ModuleLink::mixed(1, InputId::new(Input::Level(0), 2), StereoSample::ONE),
     ];
 
     let order = routing_helpers::process_order(&links, [1, 2]).expect("valid order");
@@ -2307,7 +2306,7 @@ fn process_order_lists_each_module_once() {
 
 #[test]
 fn process_order_rejects_self_cycle() {
-    let links = vec![ModuleLink::direct(1, InputId::new(Input::Audio, 1))];
+    let links = vec![ModuleLink::direct(1, InputId::new(Input::Audio(0), 1))];
 
     let err = routing_helpers::process_order(&links, []).unwrap_err();
 
@@ -2317,9 +2316,9 @@ fn process_order_rejects_self_cycle() {
 #[test]
 fn process_order_rejects_longer_cycle() {
     let links = vec![
-        ModuleLink::direct(1, InputId::new(Input::Audio, 2)),
-        ModuleLink::direct(2, InputId::new(Input::Audio, 3)),
-        ModuleLink::direct(3, InputId::new(Input::Audio, 1)),
+        ModuleLink::direct(1, InputId::new(Input::Audio(0), 2)),
+        ModuleLink::direct(2, InputId::new(Input::Audio(0), 3)),
+        ModuleLink::direct(3, InputId::new(Input::Audio(0), 1)),
     ];
 
     let err = routing_helpers::process_order(&links, [4]).unwrap_err();
@@ -2356,15 +2355,15 @@ fn map_slots_leaves_unlinked_modules_empty() {
 fn map_slots_assigns_spectral_and_direct_variants() {
     let mut sources = RoutingMap::default();
     sources.insert(
-        InputId::new(Input::Spectrum, OSCILLATOR_ID),
+        InputId::new(Input::Spectrum(0), OSCILLATOR_ID),
         InputSource::direct(HARMONIC_EDITOR_ID),
     );
     sources.insert(
-        InputId::new(Input::Pitch, OSCILLATOR_ID),
+        InputId::new(Input::Pitch(0), OSCILLATOR_ID),
         InputSource::direct(LFO_ID),
     );
     sources.insert(
-        InputId::new(Input::Audio, OUTPUT_MODULE_ID),
+        InputId::new(Input::Audio(0), OUTPUT_MODULE_ID),
         InputSource::direct(OSCILLATOR_ID),
     );
 
@@ -2383,14 +2382,14 @@ fn map_slots_assigns_spectral_and_direct_variants() {
     assert!(osc.iter().any(|input| matches!(
         input,
         routing::InputSlots::Spectral {
-            input_type: Input::Spectrum,
+            input_type: Input::Spectrum(0),
             slot: 0
         }
     )));
     assert!(osc.iter().any(|input| matches!(
         input,
         routing::InputSlots::Direct {
-            input_type: Input::Pitch,
+            input_type: Input::Pitch(0),
             slot: 4
         }
     )));
@@ -2399,7 +2398,7 @@ fn map_slots_assigns_spectral_and_direct_variants() {
     assert!(output.iter().any(|input| matches!(
         input,
         routing::InputSlots::Direct {
-            input_type: Input::Audio,
+            input_type: Input::Audio(0),
             slot: 0
         }
     )));
@@ -2419,7 +2418,7 @@ fn map_slots_keeps_mixed_amounts() {
     let amount_expr = StereoSample::splat(0.5);
     let mut sources = RoutingMap::default();
     sources.insert(
-        InputId::new(Input::Detune, OSCILLATOR_ID),
+        InputId::new(Input::Detune(0), OSCILLATOR_ID),
         InputSource::Mixed(vec![
             routing::MixedSource {
                 module_id: ENVELOPE_AMP_ID,
@@ -2444,7 +2443,9 @@ fn map_slots_keeps_mixed_amounts() {
     let detune = mapped[&OSCILLATOR_ID]
         .iter()
         .find_map(|input| match input {
-            routing::InputSlots::Mixed(mixed) if mixed.input_type == Input::Detune => Some(mixed),
+            routing::InputSlots::Mixed(mixed) if mixed.input_type == Input::Detune(0) => {
+                Some(mixed)
+            }
             _ => None,
         })
         .expect("detune slots");
@@ -2503,17 +2504,22 @@ fn slot_mapping_engine() -> SynthEngine {
             })),
         ],
         links: vec![
-            LinkConfig::direct(SLOT_HE, SLOT_OSC, Input::Spectrum),
-            LinkConfig::direct(SLOT_PITCH, SLOT_OSC, Input::Pitch),
+            LinkConfig::direct(SLOT_HE, SLOT_OSC, Input::Spectrum(0)),
+            LinkConfig::direct(SLOT_PITCH, SLOT_OSC, Input::Pitch(0)),
             LinkConfig::mixed(
                 SLOT_ENV,
                 SLOT_OSC,
-                Input::Detune,
+                Input::Detune(0),
                 StereoSample::new(0.25, 0.75),
             ),
-            LinkConfig::mixed(SLOT_EXPR, SLOT_OSC, Input::Detune, StereoSample::splat(0.5)),
-            LinkConfig::direct(SLOT_OSC, SLOT_AMP, Input::Audio),
-            LinkConfig::direct(SLOT_AMP, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::mixed(
+                SLOT_EXPR,
+                SLOT_OSC,
+                Input::Detune(0),
+                StereoSample::splat(0.5),
+            ),
+            LinkConfig::direct(SLOT_OSC, SLOT_AMP, Input::Audio(0)),
+            LinkConfig::direct(SLOT_AMP, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 
@@ -2599,7 +2605,7 @@ fn replacing_direct_link_remaps_the_slot() {
     let mut engine = slot_mapping_engine();
 
     engine
-        .set_direct_link(SLOT_HE_UNUSED, InputId::new(Input::Spectrum, SLOT_OSC))
+        .set_direct_link(SLOT_HE_UNUSED, InputId::new(Input::Spectrum(0), SLOT_OSC))
         .expect("replace spectrum source");
 
     assert_eq!(
@@ -2613,10 +2619,10 @@ fn replacing_direct_link_remaps_the_slot() {
 fn removing_link_clears_mapped_slot() {
     let mut engine = slot_mapping_engine();
 
-    engine.remove_link(&SLOT_HE, &InputId::new(Input::Spectrum, SLOT_OSC));
+    engine.remove_link(&SLOT_HE, &InputId::new(Input::Spectrum(0), SLOT_OSC));
     assert_eq!(oscillator_of(&engine).spectrum_slot(), None);
 
-    engine.remove_link(&SLOT_AMP, &InputId::new(Input::Audio, OUTPUT_MODULE_ID));
+    engine.remove_link(&SLOT_AMP, &InputId::new(Input::Audio(0), OUTPUT_MODULE_ID));
     assert_eq!(output_audio_slot(&engine), None);
     assert_eq!(*engine.process_order.last().unwrap(), OUTPUT_MODULE_ID);
 }
@@ -2626,7 +2632,7 @@ fn update_link_amount_updates_mapped_slot() {
     let mut engine = slot_mapping_engine();
     let amount = StereoSample::new(0.1, 0.2);
 
-    engine.update_link_amount(&SLOT_ENV, &InputId::new(Input::Detune, SLOT_OSC), amount);
+    engine.update_link_amount(&SLOT_ENV, &InputId::new(Input::Detune(0), SLOT_OSC), amount);
 
     let detune = oscillator_of(&engine).detune_slots();
     assert_eq!(detune[0].amount, amount);
@@ -2649,7 +2655,7 @@ fn reused_output_slot_is_remapped() {
     engine
         .add_mixed_link(
             new_id,
-            InputId::new(Input::Detune, SLOT_OSC),
+            InputId::new(Input::Detune(0), SLOT_OSC),
             StereoSample::splat(0.3),
         )
         .expect("relink reused slot");

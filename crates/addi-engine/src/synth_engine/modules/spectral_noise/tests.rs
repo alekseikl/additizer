@@ -392,8 +392,8 @@ fn play(bandwidth: i32) -> Vec<Smp> {
             })),
         ],
         links: vec![
-            LinkConfig::direct(NOISE_ID, OSC_ID, Input::Spectrum),
-            LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(NOISE_ID, OSC_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 
@@ -471,8 +471,8 @@ fn each_process_draws_a_new_spectrum() {
             })),
         ],
         links: vec![
-            LinkConfig::direct(NOISE_ID, OSC_ID, Input::Spectrum),
-            LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(NOISE_ID, OSC_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 

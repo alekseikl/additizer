@@ -85,9 +85,9 @@ impl Default for Inputs {
         Self {
             spectrum: None,
             pitch: None,
-            cutoff: MixedSlots::new(Input::Cutoff),
-            resonance: MixedSlots::new(Input::Resonance),
-            drive: MixedSlots::new(Input::Drive),
+            cutoff: MixedSlots::new(Input::Cutoff(0)),
+            resonance: MixedSlots::new(Input::Resonance(0)),
+            drive: MixedSlots::new(Input::Drive(0)),
         }
     }
 }
@@ -99,19 +99,19 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Pitch) {
+                    if matches!(input_type, Input::Pitch(0)) {
                         result.pitch = Some(*slot);
                     }
                 }
                 InputSlots::Spectral { input_type, slot } => {
-                    if matches!(input_type, Input::Spectrum) {
+                    if matches!(input_type, Input::Spectrum(0)) {
                         result.spectrum = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::Cutoff => result.cutoff = input.clone(),
-                    Input::Resonance => result.resonance = input.clone(),
-                    Input::Drive => result.drive = input.clone(),
+                    Input::Cutoff(0) => result.cutoff = input.clone(),
+                    Input::Resonance(0) => result.resonance = input.clone(),
+                    Input::Drive(0) => result.drive = input.clone(),
                     _ => (),
                 },
             }
@@ -122,9 +122,9 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Cutoff => self.cutoff.update_amount(src_slot, amount),
-            Input::Resonance => self.resonance.update_amount(src_slot, amount),
-            Input::Drive => self.drive.update_amount(src_slot, amount),
+            Input::Cutoff(0) => self.cutoff.update_amount(src_slot, amount),
+            Input::Resonance(0) => self.resonance.update_amount(src_slot, amount),
+            Input::Drive(0) => self.drive.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -267,11 +267,11 @@ impl<L: SpectralFilterLinks> SynthModule for SpectralFilter<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::spectral(Input::Spectrum),
-            InputMeta::direct_control(Input::Pitch),
-            InputMeta::control(Input::Cutoff),
-            InputMeta::control(Input::Resonance),
-            InputMeta::control(Input::Drive),
+            InputMeta::spectral(Input::Spectrum(0)),
+            InputMeta::direct_control(Input::Pitch(0)),
+            InputMeta::control(Input::Cutoff(0)),
+            InputMeta::control(Input::Resonance(0)),
+            InputMeta::control(Input::Drive(0)),
         ];
 
         INPUTS
@@ -301,9 +301,9 @@ impl<L: SpectralFilterLinks> SynthModule for SpectralFilter<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Cutoff => self.set_cutoff(value),
-                    Input::Resonance => self.set_resonance(value),
-                    Input::Drive => self.set_drive(value),
+                    Input::Cutoff(0) => self.set_cutoff(value),
+                    Input::Resonance(0) => self.set_resonance(value),
+                    Input::Drive(0) => self.set_drive(value),
                     _ => (),
                 },
                 UiEvent::FilterType(filter_type) => self.set_filter_type(filter_type),

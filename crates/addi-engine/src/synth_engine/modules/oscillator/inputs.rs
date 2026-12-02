@@ -20,13 +20,13 @@ impl Default for Inputs {
         Self {
             spectrum: None,
             pitch: None,
-            phase_shift: MixedSlots::new(Input::Phase),
-            freq_shift: MixedSlots::new(Input::FrequencyShift),
-            detune: MixedSlots::new(Input::Detune),
-            detune_focus: MixedSlots::new(Input::DetuneFocus),
-            phase_steal: MixedSlots::new(Input::PhaseSteal),
-            phases_blend: MixedSlots::new(Input::PhasesBlend),
-            gains_blend: MixedSlots::new(Input::LevelsBlend),
+            phase_shift: MixedSlots::new(Input::Phase(0)),
+            freq_shift: MixedSlots::new(Input::FrequencyShift(0)),
+            detune: MixedSlots::new(Input::Detune(0)),
+            detune_focus: MixedSlots::new(Input::DetuneFocus(0)),
+            phase_steal: MixedSlots::new(Input::PhaseSteal(0)),
+            phases_blend: MixedSlots::new(Input::PhasesBlend(0)),
+            gains_blend: MixedSlots::new(Input::LevelsBlend(0)),
         }
     }
 }
@@ -38,23 +38,23 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Pitch) {
+                    if matches!(input_type, Input::Pitch(0)) {
                         result.pitch = Some(*slot);
                     }
                 }
                 InputSlots::Spectral { input_type, slot } => {
-                    if matches!(input_type, Input::Spectrum) {
+                    if matches!(input_type, Input::Spectrum(0)) {
                         result.spectrum = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::Phase => result.phase_shift = input.clone(),
-                    Input::FrequencyShift => result.freq_shift = input.clone(),
-                    Input::Detune => result.detune = input.clone(),
-                    Input::DetuneFocus => result.detune_focus = input.clone(),
-                    Input::PhaseSteal => result.phase_steal = input.clone(),
-                    Input::PhasesBlend => result.phases_blend = input.clone(),
-                    Input::LevelsBlend => result.gains_blend = input.clone(),
+                    Input::Phase(0) => result.phase_shift = input.clone(),
+                    Input::FrequencyShift(0) => result.freq_shift = input.clone(),
+                    Input::Detune(0) => result.detune = input.clone(),
+                    Input::DetuneFocus(0) => result.detune_focus = input.clone(),
+                    Input::PhaseSteal(0) => result.phase_steal = input.clone(),
+                    Input::PhasesBlend(0) => result.phases_blend = input.clone(),
+                    Input::LevelsBlend(0) => result.gains_blend = input.clone(),
                     _ => (),
                 },
             }
@@ -65,13 +65,13 @@ impl Inputs {
 
     pub fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Phase => self.phase_shift.update_amount(src_slot, amount),
-            Input::FrequencyShift => self.freq_shift.update_amount(src_slot, amount),
-            Input::Detune => self.detune.update_amount(src_slot, amount),
-            Input::DetuneFocus => self.detune_focus.update_amount(src_slot, amount),
-            Input::PhaseSteal => self.phase_steal.update_amount(src_slot, amount),
-            Input::PhasesBlend => self.phases_blend.update_amount(src_slot, amount),
-            Input::LevelsBlend => self.gains_blend.update_amount(src_slot, amount),
+            Input::Phase(0) => self.phase_shift.update_amount(src_slot, amount),
+            Input::FrequencyShift(0) => self.freq_shift.update_amount(src_slot, amount),
+            Input::Detune(0) => self.detune.update_amount(src_slot, amount),
+            Input::DetuneFocus(0) => self.detune_focus.update_amount(src_slot, amount),
+            Input::PhaseSteal(0) => self.phase_steal.update_amount(src_slot, amount),
+            Input::PhasesBlend(0) => self.phases_blend.update_amount(src_slot, amount),
+            Input::LevelsBlend(0) => self.gains_blend.update_amount(src_slot, amount),
             _ => (),
         }
     }

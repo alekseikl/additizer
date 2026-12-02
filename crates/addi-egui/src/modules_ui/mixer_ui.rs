@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc};
 use egui::{ComboBox, DragValue, Grid, Ui};
 
 use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
-use addi_engine::{Input, LevelType, ModuleId, ModuleType};
+use addi_engine::{Input, LevelType, ModuleId, ModuleType, OUTPUT_LEVEL};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct MixerUi {
@@ -55,8 +55,8 @@ impl MixerUi {
                         LevelType::Linear => config.inputs[i].gain,
                     };
                     let input = match volume_type {
-                        LevelType::Db => Input::LevelMix(input_idx),
-                        LevelType::Linear => Input::LinLevelMix(input_idx),
+                        LevelType::Db => Input::Level(input_idx),
+                        LevelType::Linear => Input::LinLevel(input_idx),
                     };
 
                     ui.label(format!("Input {}", input_idx + 1));
@@ -91,10 +91,10 @@ impl MixerUi {
                     {
                         match volume_type {
                             LevelType::Db => {
-                                mixer_bridge.set_param(Input::LevelMix(input_idx), value);
+                                mixer_bridge.set_param(Input::Level(input_idx), value);
                             }
                             LevelType::Linear => {
-                                mixer_bridge.set_param(Input::LinLevelMix(input_idx), value);
+                                mixer_bridge.set_param(Input::LinLevel(input_idx), value);
                             }
                         }
                     }
@@ -108,8 +108,8 @@ impl MixerUi {
                 }
 
                 let (input, value) = match config.output_volume_type {
-                    LevelType::Db => (Input::Level, &mut config.output_level),
-                    LevelType::Linear => (Input::LinLevel, &mut config.output_gain),
+                    LevelType::Db => (Input::Level(OUTPUT_LEVEL), &mut config.output_level),
+                    LevelType::Linear => (Input::LinLevel(OUTPUT_LEVEL), &mut config.output_gain),
                 };
 
                 ui.label("Output");
@@ -145,10 +145,11 @@ impl MixerUi {
                 {
                     match config.output_volume_type {
                         LevelType::Db => {
-                            mixer_bridge.set_param(Input::Level, config.output_level);
+                            mixer_bridge.set_param(Input::Level(OUTPUT_LEVEL), config.output_level);
                         }
                         LevelType::Linear => {
-                            mixer_bridge.set_param(Input::LinLevel, config.output_gain);
+                            mixer_bridge
+                                .set_param(Input::LinLevel(OUTPUT_LEVEL), config.output_gain);
                         }
                     }
                 }

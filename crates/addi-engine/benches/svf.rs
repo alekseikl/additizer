@@ -102,7 +102,7 @@ fn svf(filter_type: SvfType, audio_slot: usize, arena: &mut OutputsArena) -> Svf
     );
 
     svf.set_input_slots(&[InputSlots::Direct {
-        input_type: Input::Audio,
+        input_type: Input::Audio(0),
         slot: audio_slot,
     }]);
     arena.allocate_slot(&mut svf);

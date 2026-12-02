@@ -63,9 +63,9 @@ impl Default for Inputs {
     fn default() -> Self {
         Self {
             audio: None,
-            gain: MixedSlots::new(Input::LinLevel),
-            level: MixedSlots::new(Input::Level),
-            pan: MixedSlots::new(Input::Pan),
+            gain: MixedSlots::new(Input::LinLevel(0)),
+            level: MixedSlots::new(Input::Level(0)),
+            pan: MixedSlots::new(Input::Pan(0)),
         }
     }
 }
@@ -77,14 +77,14 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Audio) {
+                    if matches!(input_type, Input::Audio(0)) {
                         result.audio = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::LinLevel => result.gain = input.clone(),
-                    Input::Level => result.level = input.clone(),
-                    Input::Pan => result.pan = input.clone(),
+                    Input::LinLevel(0) => result.gain = input.clone(),
+                    Input::Level(0) => result.level = input.clone(),
+                    Input::Pan(0) => result.pan = input.clone(),
                     _ => (),
                 },
                 InputSlots::Spectral { .. } => (),
@@ -96,9 +96,9 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::LinLevel => self.gain.update_amount(src_slot, amount),
-            Input::Level => self.level.update_amount(src_slot, amount),
-            Input::Pan => self.pan.update_amount(src_slot, amount),
+            Input::LinLevel(0) => self.gain.update_amount(src_slot, amount),
+            Input::Level(0) => self.level.update_amount(src_slot, amount),
+            Input::Pan(0) => self.pan.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -261,10 +261,10 @@ impl<L: AmplifierLinks> SynthModule for Amplifier<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::direct_audio(Input::Audio),
-            InputMeta::control(Input::LinLevel),
-            InputMeta::control(Input::Level),
-            InputMeta::control(Input::Pan),
+            InputMeta::direct_audio(Input::Audio(0)),
+            InputMeta::control(Input::LinLevel(0)),
+            InputMeta::control(Input::Level(0)),
+            InputMeta::control(Input::Pan(0)),
         ];
 
         INPUTS
@@ -294,9 +294,9 @@ impl<L: AmplifierLinks> SynthModule for Amplifier<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::LinLevel => self.set_gain(value),
-                    Input::Level => self.set_level(value),
-                    Input::Pan => self.set_pan(value),
+                    Input::LinLevel(0) => self.set_gain(value),
+                    Input::Level(0) => self.set_level(value),
+                    Input::Pan(0) => self.set_pan(value),
                     _ => (),
                 },
             }

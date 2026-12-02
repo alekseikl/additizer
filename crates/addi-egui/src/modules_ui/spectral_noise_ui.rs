@@ -87,27 +87,27 @@ impl SpectralNoiseUi {
                 );
                 if ui
                     .add(StereoInput::new(
-                        Input::Amount,
+                        Input::Amount(0),
                         module_id,
                         &mut config.amount,
                         bridge,
                     ))
                     .changed()
                 {
-                    noise_bridge.set_param(Input::Amount, config.amount);
+                    noise_bridge.set_param(Input::Amount(0), config.amount);
                 }
 
                 ui.label("Level");
                 if ui
                     .add(StereoInput::new(
-                        Input::Level,
+                        Input::Level(0),
                         module_id,
                         &mut config.level,
                         bridge,
                     ))
                     .changed()
                 {
-                    noise_bridge.set_param(Input::Level, config.level);
+                    noise_bridge.set_param(Input::Level(0), config.level);
                 }
                 ui.end_row();
 

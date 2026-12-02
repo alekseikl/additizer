@@ -61,10 +61,15 @@ impl LfoUi {
             .show(ui, |ui| {
                 ui.label("Rate");
                 if ui
-                    .add(StereoInput::new(Input::Rate, module_id, &mut rate, bridge))
+                    .add(StereoInput::new(
+                        Input::Rate(0),
+                        module_id,
+                        &mut rate,
+                        bridge,
+                    ))
                     .changed()
                 {
-                    lfo_bridge.set_param(Input::Rate, rate);
+                    lfo_bridge.set_param(Input::Rate(0), rate);
                 }
 
                 ui.horizontal(|ui| {
@@ -87,14 +92,14 @@ impl LfoUi {
                 ui.label("Phase");
                 if ui
                     .add(StereoInput::new(
-                        Input::Phase,
+                        Input::Phase(0),
                         module_id,
                         &mut phase_shift,
                         bridge,
                     ))
                     .changed()
                 {
-                    lfo_bridge.set_param(Input::Phase, phase_shift);
+                    lfo_bridge.set_param(Input::Phase(0), phase_shift);
                 }
 
                 ui.horizontal(|ui| {

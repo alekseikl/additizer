@@ -93,8 +93,8 @@ pub struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         Self {
-            rate: MixedSlots::new(Input::Rate),
-            phase_shift: MixedSlots::new(Input::Phase),
+            rate: MixedSlots::new(Input::Rate(0)),
+            phase_shift: MixedSlots::new(Input::Phase(0)),
         }
     }
 }
@@ -109,8 +109,8 @@ impl Inputs {
             };
 
             match input.input_type {
-                Input::Rate => result.rate = input.clone(),
-                Input::Phase => result.phase_shift = input.clone(),
+                Input::Rate(0) => result.rate = input.clone(),
+                Input::Phase(0) => result.phase_shift = input.clone(),
                 _ => (),
             }
         }
@@ -120,8 +120,8 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Rate => self.rate.update_amount(src_slot, amount),
-            Input::Phase => self.phase_shift.update_amount(src_slot, amount),
+            Input::Rate(0) => self.rate.update_amount(src_slot, amount),
+            Input::Phase(0) => self.phase_shift.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -327,8 +327,8 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::control(Input::Rate),
-            InputMeta::control(Input::Phase),
+            InputMeta::control(Input::Rate(0)),
+            InputMeta::control(Input::Phase(0)),
         ];
 
         INPUTS
@@ -383,8 +383,8 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Rate => self.set_rate(value),
-                    Input::Phase => self.set_phase_shift(value),
+                    Input::Rate(0) => self.set_rate(value),
+                    Input::Phase(0) => self.set_phase_shift(value),
                     _ => (),
                 },
                 UiEvent::SegmentsUpdated => {

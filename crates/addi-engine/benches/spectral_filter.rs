@@ -109,7 +109,7 @@ fn spectral_filter(
     });
 
     filter.set_input_slots(&[InputSlots::Spectral {
-        input_type: Input::Spectrum,
+        input_type: Input::Spectrum(0),
         slot: spectrum_slot,
     }]);
     arena.allocate_slot(&mut filter);

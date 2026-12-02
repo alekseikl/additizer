@@ -65,13 +65,13 @@ const RENDER_RATE: Smp = 48_000.0;
 
 fn render_engine(env: EnvelopeConfig, amp_gain: Smp, link_envelope: bool) -> SynthEngine {
     let mut links = vec![
-        LinkConfig::direct(HE_ID, OSC_ID, Input::Spectrum),
-        LinkConfig::direct(OSC_ID, AMP_ID, Input::Audio),
-        LinkConfig::direct(AMP_ID, OUTPUT_MODULE_ID, Input::Audio),
+        LinkConfig::direct(HE_ID, OSC_ID, Input::Spectrum(0)),
+        LinkConfig::direct(OSC_ID, AMP_ID, Input::Audio(0)),
+        LinkConfig::direct(AMP_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
     ];
 
     if link_envelope {
-        links.push(LinkConfig::mixed(ENV_ID, AMP_ID, Input::LinLevel, 1.0));
+        links.push(LinkConfig::mixed(ENV_ID, AMP_ID, Input::LinLevel(0), 1.0));
     }
 
     let config = EngineConfig {

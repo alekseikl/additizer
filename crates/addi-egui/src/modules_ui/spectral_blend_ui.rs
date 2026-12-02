@@ -39,14 +39,14 @@ impl SpectralBlendUi {
                 ui.label("Blend");
                 if ui
                     .add(StereoInput::new(
-                        Input::Blend,
+                        Input::Blend(0),
                         module_id,
                         &mut config.blend,
                         bridge,
                     ))
                     .changed()
                 {
-                    blend_bridge.set_param(Input::Blend, config.blend);
+                    blend_bridge.set_param(Input::Blend(0), config.blend);
                 }
                 ui.end_row();
             });

@@ -37,8 +37,8 @@ fn minimal_engine() -> SynthEngine<PluginLinks> {
             })),
         ],
         links: vec![
-            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum),
-            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 
@@ -123,7 +123,7 @@ fn get_linkable_inputs_excludes_already_connected() {
     assert!(
         linkable
             .iter()
-            .all(|input| input.input_type != Input::Spectrum),
+            .all(|input| input.input_type != Input::Spectrum(0)),
         "connected harmonic editor must not appear as available for Spectrum"
     );
 }
@@ -138,7 +138,7 @@ fn get_linkable_inputs_includes_alternate_direct_source() {
     assert!(
         linkable
             .iter()
-            .any(|input| input.input_type == Input::Spectrum),
+            .any(|input| input.input_type == Input::Spectrum(0)),
         "second harmonic editor can replace Spectrum source"
     );
 }
@@ -156,7 +156,7 @@ fn get_linkable_inputs_excludes_self_and_type_mismatch() {
         bridge
             .get_linkable_inputs(OUTPUT_MODULE_ID, OSCILLATOR_ID)
             .iter()
-            .all(|input| input.input_type != Input::Spectrum)
+            .all(|input| input.input_type != Input::Spectrum(0))
     );
 }
 
@@ -165,7 +165,7 @@ fn create_link_routes_direct_spectrum() {
     let mut engine = minimal_engine();
     let he2 = engine.add_module(ModuleType::HarmonicEditor);
     let mut bridge = make_bridge(engine);
-    let spectrum = InputId::new(Input::Spectrum, OSCILLATOR_ID);
+    let spectrum = InputId::new(Input::Spectrum(0), OSCILLATOR_ID);
 
     bridge.create_link(he2, spectrum);
     sync(&mut bridge);
@@ -180,7 +180,7 @@ fn create_link_routes_mixed_detune() {
     let mut engine = minimal_engine();
     let lfo_id = engine.add_module(ModuleType::Lfo);
     let mut bridge = make_bridge(engine);
-    let detune = InputId::new(Input::Detune, OSCILLATOR_ID);
+    let detune = InputId::new(Input::Detune(0), OSCILLATOR_ID);
 
     bridge.create_link(lfo_id, detune);
     sync(&mut bridge);
@@ -197,7 +197,7 @@ fn get_available_mixed_excludes_connected_source() {
     engine
         .add_mixed_link(
             lfo_id,
-            InputId::new(Input::Detune, OSCILLATOR_ID),
+            InputId::new(Input::Detune(0), OSCILLATOR_ID),
             StereoSample::ONE,
         )
         .expect("lfo -> detune");
@@ -208,7 +208,7 @@ fn get_available_mixed_excludes_connected_source() {
     assert!(
         linkable
             .iter()
-            .all(|input| input.input_type != Input::Detune)
+            .all(|input| input.input_type != Input::Detune(0))
     );
 }
 

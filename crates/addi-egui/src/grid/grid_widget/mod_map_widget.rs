@@ -52,7 +52,7 @@ impl ModMapWidget {
         let config = map_bridge.config();
         let mut amount = config.amount;
 
-        bridge.apply_modulation(module_id, Input::Amount, &mut amount);
+        bridge.apply_modulation(module_id, Input::Amount(0), &mut amount);
 
         let amount = amount[0].clamp(0.0, 1.0);
         let bipolar = config.bipolar;

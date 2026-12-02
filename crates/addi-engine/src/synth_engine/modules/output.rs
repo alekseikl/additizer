@@ -246,7 +246,7 @@ impl SynthModule for Output {
     }
 
     fn inputs(&self) -> &'static [InputMeta] {
-        static INPUTS: &[InputMeta] = &[InputMeta::direct_audio(Input::Audio)];
+        static INPUTS: &[InputMeta] = &[InputMeta::direct_audio(Input::Audio(0))];
 
         INPUTS
     }
@@ -266,7 +266,7 @@ impl SynthModule for Output {
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {
         self.audio_input = inputs.iter().find_map(|input| match input {
             InputSlots::Direct {
-                input_type: Input::Audio,
+                input_type: Input::Audio(0),
                 slot,
             } => Some(*slot),
             _ => None,

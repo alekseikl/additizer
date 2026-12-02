@@ -77,12 +77,12 @@ impl EnvelopeWidget {
 
         let mut config = env_bridge.config().clone();
 
-        bridge.apply_modulation(module_id, Input::Delay, &mut config.delay);
-        bridge.apply_modulation(module_id, Input::Attack, &mut config.attack);
-        bridge.apply_modulation(module_id, Input::Hold, &mut config.hold);
-        bridge.apply_modulation(module_id, Input::Decay, &mut config.decay);
-        bridge.apply_modulation(module_id, Input::Sustain, &mut config.sustain);
-        bridge.apply_modulation(module_id, Input::Release, &mut config.release);
+        bridge.apply_modulation(module_id, Input::Delay(0), &mut config.delay);
+        bridge.apply_modulation(module_id, Input::Attack(0), &mut config.attack);
+        bridge.apply_modulation(module_id, Input::Hold(0), &mut config.hold);
+        bridge.apply_modulation(module_id, Input::Decay(0), &mut config.decay);
+        bridge.apply_modulation(module_id, Input::Sustain(0), &mut config.sustain);
+        bridge.apply_modulation(module_id, Input::Release(0), &mut config.release);
 
         let phase = if bridge.has_active_voices() {
             env_bridge.get_phase()

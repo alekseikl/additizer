@@ -29,37 +29,37 @@ impl AmplifierUI {
                 ui.label("Level");
                 if ui
                     .add(
-                        StereoInput::new(Input::LinLevel, module_id, &mut config.gain, bridge)
+                        StereoInput::new(Input::LinLevel(0), module_id, &mut config.gain, bridge)
                             .default(0.0),
                     )
                     .changed()
                 {
-                    amp_bridge.set_param(Input::LinLevel, config.gain);
+                    amp_bridge.set_param(Input::LinLevel(0), config.gain);
                 }
 
                 ui.label("Level dB");
                 if ui
                     .add(
-                        StereoInput::new(Input::Level, module_id, &mut config.level, bridge)
+                        StereoInput::new(Input::Level(0), module_id, &mut config.level, bridge)
                             .default(0.0),
                     )
                     .changed()
                 {
-                    amp_bridge.set_param(Input::Level, config.level);
+                    amp_bridge.set_param(Input::Level(0), config.level);
                 }
                 ui.end_row();
 
                 ui.label("Pan");
                 if ui
                     .add(StereoInput::new(
-                        Input::Pan,
+                        Input::Pan(0),
                         module_id,
                         &mut config.pan,
                         bridge,
                     ))
                     .changed()
                 {
-                    amp_bridge.set_param(Input::Pan, config.pan);
+                    amp_bridge.set_param(Input::Pan(0), config.pan);
                 }
                 ui.end_row();
             });

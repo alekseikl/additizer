@@ -68,7 +68,7 @@ impl<L: ModMapLinks> ModMapUiBridge<L> {
             return;
         }
 
-        if matches!(input, Input::Amount) {
+        if matches!(input, Input::Amount(0)) {
             self.config.amount = value;
         }
     }

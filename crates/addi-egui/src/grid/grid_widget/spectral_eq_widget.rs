@@ -63,9 +63,9 @@ impl SpectralEqWidget {
         let has_voices = bridge.has_active_voices();
 
         if has_voices {
-            bridge.apply_modulation(module_id, Input::Cutoff, &mut config.cutoff);
+            bridge.apply_modulation(module_id, Input::Cutoff(0), &mut config.cutoff);
         }
-        bridge.apply_modulation(module_id, Input::Level, &mut config.output_level);
+        bridge.apply_modulation(module_id, Input::Level(0), &mut config.output_level);
 
         let shift = if has_voices {
             (eq_bridge.pitch() - C4_PITCH) * config.keytrack

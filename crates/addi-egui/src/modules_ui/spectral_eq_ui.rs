@@ -55,7 +55,7 @@ impl SpectralEqUi {
                 ui.label("Cutoff");
                 if ui
                     .add(
-                        StereoInput::new(Input::Cutoff, module_id, &mut config.cutoff, bridge)
+                        StereoInput::new(Input::Cutoff(0), module_id, &mut config.cutoff, bridge)
                             .slider(|slider| {
                                 slider
                                     .units(Units::Octaves)
@@ -64,7 +64,7 @@ impl SpectralEqUi {
                     )
                     .changed()
                 {
-                    eq_bridge.set_param(Input::Cutoff, config.cutoff);
+                    eq_bridge.set_param(Input::Cutoff(0), config.cutoff);
                 }
 
                 ui.label("Q Cutoff");
@@ -113,14 +113,14 @@ impl SpectralEqUi {
                 ui.label("Output");
                 if ui
                     .add(StereoInput::new(
-                        Input::Level,
+                        Input::Level(0),
                         module_id,
                         &mut config.output_level,
                         bridge,
                     ))
                     .changed()
                 {
-                    eq_bridge.set_param(Input::Level, config.output_level);
+                    eq_bridge.set_param(Input::Level(0), config.output_level);
                 }
                 ui.end_row();
             });

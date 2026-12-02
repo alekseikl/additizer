@@ -45,7 +45,7 @@ pub use modules::{
 pub(crate) use nth_element::NthElement;
 pub use routing::{
     AUDIO_TO_UI_RING_CAPACITY, DataType, Expression, ExpressionEvent, Input, InputId, InputSource,
-    LevelType, MIN_MODULE_ID, MixType, ModuleId, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
+    LevelType, MIN_MODULE_ID, MixType, ModuleId, OUTPUT_LEVEL, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
     UI_TO_AUDIO_RING_CAPACITY, VoiceEvent,
 };
 pub use smooth::{SmoothedSampleParams, Smoother};
@@ -954,11 +954,11 @@ impl<E: EngineLinks> SynthEngine<E> {
             }
 
             for meta in module.inputs() {
-                if meta.input_type != Input::Pitch || !meta.is_direct {
+                if !matches!(meta.input_type, Input::Pitch(_)) || !meta.is_direct {
                     continue;
                 }
 
-                let dst = InputId::new(Input::Pitch, module_id);
+                let dst = InputId::new(meta.input_type, module_id);
 
                 if links.iter().any(|link| link.dst() == dst)
                     || self.can_be_linked(PITCH_MODULE_ID, dst, true).is_err()

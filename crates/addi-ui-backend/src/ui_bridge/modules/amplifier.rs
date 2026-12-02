@@ -27,9 +27,9 @@ impl<L: AmplifierLinks> AmplifierUiBridge<L> {
     pub fn set_param(&mut self, input: Input, value: StereoSample) {
         if self.ui_end.set_param(input, value) {
             match input {
-                Input::LinLevel => self.config.gain = value,
-                Input::Level => self.config.level = value,
-                Input::Pan => self.config.pan = value,
+                Input::LinLevel(0) => self.config.gain = value,
+                Input::Level(0) => self.config.level = value,
+                Input::Pan(0) => self.config.pan = value,
                 _ => (),
             }
         }

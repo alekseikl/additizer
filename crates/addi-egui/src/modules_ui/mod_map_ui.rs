@@ -60,14 +60,14 @@ impl ModMapUi {
                 ui.label("Amount");
                 if ui
                     .add(StereoInput::new(
-                        Input::Amount,
+                        Input::Amount(0),
                         module_id,
                         &mut amount,
                         bridge,
                     ))
                     .changed()
                 {
-                    map_bridge.set_param(Input::Amount, amount);
+                    map_bridge.set_param(Input::Amount(0), amount);
                 }
 
                 ui.label("Bipolar")

@@ -33,9 +33,9 @@ impl<L: SpectralFilterLinks> SpectralFilterUiBridge<L> {
         }
 
         match input {
-            Input::Cutoff => self.config.cutoff = value,
-            Input::Resonance => self.config.resonance = value,
-            Input::Drive => self.config.drive = value,
+            Input::Cutoff(0) => self.config.cutoff = value,
+            Input::Resonance(0) => self.config.resonance = value,
+            Input::Drive(0) => self.config.drive = value,
             _ => (),
         }
     }

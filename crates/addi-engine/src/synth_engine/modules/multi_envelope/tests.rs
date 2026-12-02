@@ -135,13 +135,13 @@ fn default_exposes_point_offsets() {
             .map(|input| input.input_type)
             .collect::<Vec<_>>(),
         vec![
-            Input::DurationMix(0),
-            Input::LinLevelMix(0),
-            Input::DurationMix(1),
-            Input::LinLevelMix(1),
-            Input::DurationMix(2),
-            Input::LinLevelMix(2),
-            Input::LinLevelMix(3),
+            Input::Duration(0),
+            Input::LinLevel(0),
+            Input::Duration(1),
+            Input::LinLevel(1),
+            Input::Duration(2),
+            Input::LinLevel(2),
+            Input::LinLevel(3),
         ]
     );
     assert!(env.inputs().iter().all(|input| !input.is_direct));
@@ -158,11 +158,11 @@ fn offset_inputs_follow_the_point_count() {
             .map(|input| input.input_type)
             .collect::<Vec<_>>(),
         vec![
-            Input::DurationMix(0),
-            Input::LinLevelMix(0),
-            Input::DurationMix(1),
-            Input::LinLevelMix(1),
-            Input::LinLevelMix(2)
+            Input::Duration(0),
+            Input::LinLevel(0),
+            Input::Duration(1),
+            Input::LinLevel(1),
+            Input::LinLevel(2)
         ]
     );
 }
@@ -387,7 +387,7 @@ fn last_point_duration_is_not_an_input() {
     assert!(
         env.inputs()
             .iter()
-            .all(|input| input.input_type != Input::DurationMix(1))
+            .all(|input| input.input_type != Input::Duration(1))
     );
 }
 

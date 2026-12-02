@@ -2,7 +2,9 @@ use super::ModuleUiBridge;
 use addi_engine::spectral_mixer::{
     SpectralMixer, SpectralMixerConfig, SpectralMixerLinks, SpectralMixerUiEnd, UiUpdate,
 };
-use addi_engine::{Input, LevelType, MixType, ModuleId, StereoSample, types::ComplexSample};
+use addi_engine::{
+    Input, LevelType, MixType, ModuleId, OUTPUT_LEVEL, StereoSample, types::ComplexSample,
+};
 
 pub struct SpectralMixerUiBridge<L: SpectralMixerLinks = crate::links::spectral_mixer::Links> {
     ui_end: L::UiEnd,
@@ -32,10 +34,10 @@ impl<L: SpectralMixerLinks> SpectralMixerUiBridge<L> {
         }
 
         match input {
-            Input::LinLevel => self.config.output_gain = value,
-            Input::Level => self.config.output_level = value,
-            Input::LinLevelMix(idx) => self.config.inputs[idx as usize].gain = value,
-            Input::LevelMix(idx) => self.config.inputs[idx as usize].level = value,
+            Input::LinLevel(OUTPUT_LEVEL) => self.config.output_gain = value,
+            Input::Level(OUTPUT_LEVEL) => self.config.output_level = value,
+            Input::LinLevel(idx) => self.config.inputs[idx as usize].gain = value,
+            Input::Level(idx) => self.config.inputs[idx as usize].level = value,
             _ => (),
         }
     }

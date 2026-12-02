@@ -58,8 +58,8 @@ fn make_engine_with(he: HarmonicEditorConfig, osc: OscillatorConfig) -> SynthEng
             ModuleConfig::Oscillator(Box::new(osc)),
         ],
         links: vec![
-            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum),
-            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 
@@ -821,8 +821,8 @@ fn make_two_voice_engine() -> SynthEngine {
             })),
         ],
         links: vec![
-            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum),
-            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio),
+            LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     };
 

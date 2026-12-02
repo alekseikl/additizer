@@ -390,14 +390,14 @@ impl OscillatorUI {
         ui.label("Detune");
         if ui
             .add(StereoInput::new(
-                Input::Detune,
+                Input::Detune(0),
                 module_id,
                 &mut config.detune,
                 synth_bridge,
             ))
             .changed()
         {
-            bridge.set_param(Input::Detune, config.detune);
+            bridge.set_param(Input::Detune(0), config.detune);
         }
 
         ui.label("Focus").on_hover_text(
@@ -405,14 +405,14 @@ impl OscillatorUI {
         );
         if ui
             .add(StereoInput::new(
-                Input::DetuneFocus,
+                Input::DetuneFocus(0),
                 module_id,
                 &mut config.detune_focus,
                 synth_bridge,
             ))
             .changed()
         {
-            bridge.set_param(Input::DetuneFocus, config.detune_focus);
+            bridge.set_param(Input::DetuneFocus(0), config.detune_focus);
         }
         ui.end_row();
 
@@ -464,14 +464,14 @@ impl OscillatorUI {
         );
         if ui
             .add(StereoInput::new(
-                Input::PhasesBlend,
+                Input::PhasesBlend(0),
                 module_id,
                 &mut config.phases_blend,
                 synth_bridge,
             ))
             .changed()
         {
-            bridge.set_param(Input::PhasesBlend, config.phases_blend);
+            bridge.set_param(Input::PhasesBlend(0), config.phases_blend);
         }
     }
 
@@ -494,7 +494,7 @@ impl OscillatorUI {
         });
         if ui
             .add(StereoInput::new(
-                Input::LevelsBlend,
+                Input::LevelsBlend(0),
                 module_id,
                 &mut config.gains_blend,
                 synth_bridge,
@@ -507,7 +507,7 @@ impl OscillatorUI {
             })
             .changed()
         {
-            bridge.set_param(Input::LevelsBlend, config.gains_blend);
+            bridge.set_param(Input::LevelsBlend(0), config.gains_blend);
         }
     }
 
@@ -532,27 +532,27 @@ impl OscillatorUI {
                 ui.label("Phase");
                 if ui
                     .add(StereoInput::new(
-                        Input::Phase,
+                        Input::Phase(0),
                         module_id,
                         &mut config.phase_shift,
                         bridge,
                     ))
                     .changed()
                 {
-                    osc_bridge.set_param(Input::Phase, config.phase_shift);
+                    osc_bridge.set_param(Input::Phase(0), config.phase_shift);
                 }
 
                 ui.label("Frequency");
                 if ui
                     .add(StereoInput::new(
-                        Input::FrequencyShift,
+                        Input::FrequencyShift(0),
                         module_id,
                         &mut config.frequency_shift,
                         bridge,
                     ))
                     .changed()
                 {
-                    osc_bridge.set_param(Input::FrequencyShift, config.frequency_shift);
+                    osc_bridge.set_param(Input::FrequencyShift(0), config.frequency_shift);
                 }
 
                 if ui

@@ -128,14 +128,14 @@ fn make_engine(engine: EngineParams, link_output: bool) -> SynthEngine {
     let mut links = vec![LinkConfig::direct(
         HARMONIC_EDITOR_ID,
         OSCILLATOR_ID,
-        Input::Spectrum,
+        Input::Spectrum(0),
     )];
 
     if link_output {
         links.push(LinkConfig::direct(
             OSCILLATOR_ID,
             OUTPUT_MODULE_ID,
-            Input::Audio,
+            Input::Audio(0),
         ));
     }
 
@@ -214,7 +214,7 @@ fn module_identity_is_fixed() {
 
     let inputs = output.inputs();
     assert_eq!(inputs.len(), 1);
-    assert_eq!(inputs[0].input_type, Input::Audio);
+    assert_eq!(inputs[0].input_type, Input::Audio(0));
     assert_eq!(inputs[0].data_type, DataType::Audio);
     assert!(inputs[0].is_direct);
 }
@@ -232,18 +232,18 @@ fn audio_input_slot_comes_from_the_direct_source() {
 
     output.set_input_slots(&[
         InputSlots::Spectral {
-            input_type: Input::Spectrum,
+            input_type: Input::Spectrum(0),
             slot: 2,
         },
         InputSlots::Direct {
-            input_type: Input::Audio,
+            input_type: Input::Audio(0),
             slot: 4,
         },
     ]);
     assert_eq!(output.audio_input, Some(4));
 
     output.set_input_slots(&[InputSlots::Direct {
-        input_type: Input::Audio,
+        input_type: Input::Audio(0),
         slot: 9,
     }]);
     assert_eq!(output.audio_input, Some(9));

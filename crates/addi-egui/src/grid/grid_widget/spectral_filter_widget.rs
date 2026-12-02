@@ -58,10 +58,10 @@ impl SpectralFilterWidget {
         let has_voices = bridge.has_active_voices();
 
         if has_voices {
-            bridge.apply_modulation(module_id, Input::Cutoff, &mut config.cutoff);
+            bridge.apply_modulation(module_id, Input::Cutoff(0), &mut config.cutoff);
         }
-        bridge.apply_modulation(module_id, Input::Resonance, &mut config.resonance);
-        bridge.apply_modulation(module_id, Input::Drive, &mut config.drive);
+        bridge.apply_modulation(module_id, Input::Resonance(0), &mut config.resonance);
+        bridge.apply_modulation(module_id, Input::Drive(0), &mut config.drive);
 
         let offset = if has_voices {
             (filter_bridge.pitch() - C4_PITCH) * config.keytrack

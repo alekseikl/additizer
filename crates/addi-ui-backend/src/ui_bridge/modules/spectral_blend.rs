@@ -27,7 +27,7 @@ impl<L: SpectralBlendLinks> SpectralBlendUiBridge<L> {
     }
 
     pub fn set_param(&mut self, input: Input, value: StereoSample) {
-        if self.ui_end.set_param(input, value) && input == Input::Blend {
+        if self.ui_end.set_param(input, value) && input == Input::Blend(0) {
             self.config.blend = value;
         }
     }

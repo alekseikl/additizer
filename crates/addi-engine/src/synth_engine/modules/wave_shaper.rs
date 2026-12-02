@@ -74,8 +74,8 @@ impl Default for Inputs {
     fn default() -> Self {
         Self {
             audio: None,
-            distortion: MixedSlots::new(Input::Distortion),
-            clipping_level: MixedSlots::new(Input::ClippingLevel),
+            distortion: MixedSlots::new(Input::Distortion(0)),
+            clipping_level: MixedSlots::new(Input::ClippingLevel(0)),
         }
     }
 }
@@ -87,13 +87,13 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Audio) {
+                    if matches!(input_type, Input::Audio(0)) {
                         result.audio = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::Distortion => result.distortion = input.clone(),
-                    Input::ClippingLevel => result.clipping_level = input.clone(),
+                    Input::Distortion(0) => result.distortion = input.clone(),
+                    Input::ClippingLevel(0) => result.clipping_level = input.clone(),
                     _ => (),
                 },
                 InputSlots::Spectral { .. } => (),
@@ -105,8 +105,8 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Distortion => self.distortion.update_amount(src_slot, amount),
-            Input::ClippingLevel => self.clipping_level.update_amount(src_slot, amount),
+            Input::Distortion(0) => self.distortion.update_amount(src_slot, amount),
+            Input::ClippingLevel(0) => self.clipping_level.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -236,9 +236,9 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::direct_audio(Input::Audio),
-            InputMeta::control(Input::ClippingLevel),
-            InputMeta::control(Input::Distortion),
+            InputMeta::direct_audio(Input::Audio(0)),
+            InputMeta::control(Input::ClippingLevel(0)),
+            InputMeta::control(Input::Distortion(0)),
         ];
 
         INPUTS
@@ -268,8 +268,8 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Distortion => self.set_distortion(value),
-                    Input::ClippingLevel => self.set_clipping_level(value),
+                    Input::Distortion(0) => self.set_distortion(value),
+                    Input::ClippingLevel(0) => self.set_clipping_level(value),
                     _ => (),
                 },
                 UiEvent::ShaperType(shaper_type) => self.set_shaper_type(shaper_type),

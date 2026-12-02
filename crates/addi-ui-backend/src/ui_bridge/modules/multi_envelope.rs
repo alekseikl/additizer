@@ -68,8 +68,8 @@ impl<L: MultiEnvelopeLinks> MultiEnvelopeUiBridge<L> {
         }
 
         match input {
-            Input::DurationMix(index) => self.config.set_duration_offset(index as usize, value),
-            Input::LinLevelMix(index) => self.config.set_level_offset(index as usize, value),
+            Input::Duration(index) => self.config.set_duration_offset(index as usize, value),
+            Input::LinLevel(index) => self.config.set_level_offset(index as usize, value),
             _ => {}
         }
     }

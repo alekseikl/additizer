@@ -36,50 +36,96 @@ pub enum DataType {
     Spectral,
 }
 
+/// Mixer and spectral-mixer output level.
+/// Per-input `LinLevel` / `Level` ports use the input index, so this is not `0`.
+pub const OUTPUT_LEVEL: u8 = u8::MAX;
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash, Serialize, Deserialize)]
 pub enum Input {
-    Audio,
-    Control,
-    AudioMix(u8),
-    LinLevel, // 0.0 - 1.0
-    LinLevelMix(u8),
-    Level,         // dB
-    LevelMix(u8),  // dB
-    Pan,           // [-1.0, 1.0]
-    Distortion,    // dB
-    ClippingLevel, // dB
-    Pitch,
-    PitchShift,
-    Detune,
-    DetuneFocus,
-    Glide,
-    GlideSlope,
-    #[serde(alias = "PhaseShift")]
-    Phase,
-    PhaseSteal, // [0.0, 1.0]
-    FrequencyShift,
-    Spectrum,
-    SpectrumMix(u8),
-    SpectrumTo,
-    Blend,
-    PhasesBlend,
-    LevelsBlend,
-    #[serde(alias = "LowFrequency")]
-    Rate,
-    Cutoff, // Octaves. Spectral EQ adds this offset to each band.
-    Resonance,
-    Drive, // dB
-    Delay,
-    Attack,
-    Hold,
-    Decay,
-    Sustain,
-    Release,
-    Amount, // [0.0, 1.0]
+    Audio(u8),
+    Control(u8),
+    /// 0.0 - 1.0
+    LinLevel(u8),
+    /// dB
+    Level(u8),
+    /// [-1.0, 1.0]
+    Pan(u8),
+    /// dB
+    Distortion(u8),
+    /// dB
+    ClippingLevel(u8),
+    Pitch(u8),
+    PitchShift(u8),
+    Detune(u8),
+    DetuneFocus(u8),
+    Glide(u8),
+    GlideSlope(u8),
+    Phase(u8),
+    /// [0.0, 1.0]
+    PhaseSteal(u8),
+    FrequencyShift(u8),
+    Spectrum(u8),
+    SpectrumTo(u8),
+    Blend(u8),
+    PhasesBlend(u8),
+    LevelsBlend(u8),
+    Rate(u8),
+    /// Octaves. Spectral EQ adds this offset to each band.
+    Cutoff(u8),
+    Resonance(u8),
+    /// dB
+    Drive(u8),
+    Delay(u8),
+    Attack(u8),
+    Hold(u8),
+    Decay(u8),
+    Sustain(u8),
+    Release(u8),
+    /// [0.0, 1.0]
+    Amount(u8),
     /// Seconds added to one Multi Envelope point. The index is the point.
     /// A duration on the last point is ignored.
-    #[serde(alias = "TimeMix")]
-    DurationMix(u8),
+    Duration(u8),
+}
+
+impl Input {
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Audio(index)
+            | Self::Control(index)
+            | Self::LinLevel(index)
+            | Self::Level(index)
+            | Self::Pan(index)
+            | Self::Distortion(index)
+            | Self::ClippingLevel(index)
+            | Self::Pitch(index)
+            | Self::PitchShift(index)
+            | Self::Detune(index)
+            | Self::DetuneFocus(index)
+            | Self::Glide(index)
+            | Self::GlideSlope(index)
+            | Self::Phase(index)
+            | Self::PhaseSteal(index)
+            | Self::FrequencyShift(index)
+            | Self::Spectrum(index)
+            | Self::SpectrumTo(index)
+            | Self::Blend(index)
+            | Self::PhasesBlend(index)
+            | Self::LevelsBlend(index)
+            | Self::Rate(index)
+            | Self::Cutoff(index)
+            | Self::Resonance(index)
+            | Self::Drive(index)
+            | Self::Delay(index)
+            | Self::Attack(index)
+            | Self::Hold(index)
+            | Self::Decay(index)
+            | Self::Sustain(index)
+            | Self::Release(index)
+            | Self::Amount(index)
+            | Self::Duration(index) => index,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

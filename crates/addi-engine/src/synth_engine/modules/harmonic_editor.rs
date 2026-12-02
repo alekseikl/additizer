@@ -51,12 +51,12 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Pitch) {
+                    if matches!(input_type, Input::Pitch(0)) {
                         result.pitch = Some(*slot);
                     }
                 }
                 InputSlots::Spectral { input_type, slot } => {
-                    if matches!(input_type, Input::Spectrum) {
+                    if matches!(input_type, Input::Spectrum(0)) {
                         result.spectrum = Some(*slot);
                     }
                 }
@@ -616,8 +616,8 @@ impl<L: HarmonicEditorLinks> SynthModule for HarmonicEditor<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::spectral(Input::Spectrum),
-            InputMeta::direct_control(Input::Pitch),
+            InputMeta::spectral(Input::Spectrum(0)),
+            InputMeta::direct_control(Input::Pitch(0)),
         ];
 
         INPUTS

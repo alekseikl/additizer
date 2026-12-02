@@ -91,8 +91,8 @@ impl Default for Inputs {
         Self {
             spectrum: None,
             pitch: None,
-            cutoff: MixedSlots::new(Input::Cutoff),
-            output_level: MixedSlots::new(Input::Level),
+            cutoff: MixedSlots::new(Input::Cutoff(0)),
+            output_level: MixedSlots::new(Input::Level(0)),
         }
     }
 }
@@ -104,18 +104,18 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Direct { input_type, slot } => {
-                    if matches!(input_type, Input::Pitch) {
+                    if matches!(input_type, Input::Pitch(0)) {
                         result.pitch = Some(*slot);
                     }
                 }
                 InputSlots::Spectral { input_type, slot } => {
-                    if matches!(input_type, Input::Spectrum) {
+                    if matches!(input_type, Input::Spectrum(0)) {
                         result.spectrum = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::Cutoff => result.cutoff = input.clone(),
-                    Input::Level => result.output_level = input.clone(),
+                    Input::Cutoff(0) => result.cutoff = input.clone(),
+                    Input::Level(0) => result.output_level = input.clone(),
                     _ => (),
                 },
             }
@@ -126,8 +126,8 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::Cutoff => self.cutoff.update_amount(src_slot, amount),
-            Input::Level => self.output_level.update_amount(src_slot, amount),
+            Input::Cutoff(0) => self.cutoff.update_amount(src_slot, amount),
+            Input::Level(0) => self.output_level.update_amount(src_slot, amount),
             _ => (),
         }
     }
@@ -311,10 +311,10 @@ impl<L: SpectralEqLinks> SynthModule for SpectralEq<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::spectral(Input::Spectrum),
-            InputMeta::direct_control(Input::Pitch),
-            InputMeta::control(Input::Cutoff),
-            InputMeta::control(Input::Level),
+            InputMeta::spectral(Input::Spectrum(0)),
+            InputMeta::direct_control(Input::Pitch(0)),
+            InputMeta::control(Input::Cutoff(0)),
+            InputMeta::control(Input::Level(0)),
         ];
 
         INPUTS
@@ -344,8 +344,8 @@ impl<L: SpectralEqLinks> SynthModule for SpectralEq<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Cutoff => self.set_cutoff(value),
-                    Input::Level => self.set_output_level(value),
+                    Input::Cutoff(0) => self.set_cutoff(value),
+                    Input::Level(0) => self.set_output_level(value),
                     _ => (),
                 },
                 UiEvent::LinearPhase(value) => self.set_linear_phase(value),

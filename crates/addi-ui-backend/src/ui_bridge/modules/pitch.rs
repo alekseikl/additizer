@@ -30,9 +30,9 @@ impl<L: PitchLinks> PitchUiBridge<L> {
         }
 
         match input {
-            Input::PitchShift => self.config.pitch_shift = value,
-            Input::Glide => self.config.glide = value,
-            Input::GlideSlope => self.config.glide_slope = value,
+            Input::PitchShift(0) => self.config.pitch_shift = value,
+            Input::Glide(0) => self.config.glide = value,
+            Input::GlideSlope(0) => self.config.glide_slope = value,
             _ => (),
         }
     }

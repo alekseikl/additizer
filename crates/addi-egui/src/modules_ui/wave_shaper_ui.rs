@@ -68,27 +68,27 @@ impl WaveShaperUI {
                 ui.label("Distortion");
                 if ui
                     .add(StereoInput::new(
-                        Input::Distortion,
+                        Input::Distortion(0),
                         module_id,
                         &mut config.distortion,
                         bridge,
                     ))
                     .changed()
                 {
-                    shaper_bridge.set_param(Input::Distortion, config.distortion);
+                    shaper_bridge.set_param(Input::Distortion(0), config.distortion);
                 }
 
                 ui.label("Clipping level");
                 if ui
                     .add(StereoInput::new(
-                        Input::ClippingLevel,
+                        Input::ClippingLevel(0),
                         module_id,
                         &mut config.clipping_level,
                         bridge,
                     ))
                     .changed()
                 {
-                    shaper_bridge.set_param(Input::ClippingLevel, config.clipping_level);
+                    shaper_bridge.set_param(Input::ClippingLevel(0), config.clipping_level);
                 }
                 ui.end_row();
             });

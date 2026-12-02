@@ -29,41 +29,41 @@ impl EnvelopeUI {
                 ui.label("Delay");
                 if ui
                     .add(StereoInput::new(
-                        Input::Delay,
+                        Input::Delay(0),
                         module_id,
                         &mut config.delay,
                         bridge,
                     ))
                     .changed()
                 {
-                    env_bridge.set_param(Input::Delay, config.delay);
+                    env_bridge.set_param(Input::Delay(0), config.delay);
                 }
 
                 ui.label("Hold");
                 if ui
                     .add(StereoInput::new(
-                        Input::Hold,
+                        Input::Hold(0),
                         module_id,
                         &mut config.hold,
                         bridge,
                     ))
                     .changed()
                 {
-                    env_bridge.set_param(Input::Hold, config.hold);
+                    env_bridge.set_param(Input::Hold(0), config.hold);
                 }
                 ui.end_row();
 
                 ui.label("Attack");
                 if ui
                     .add(StereoInput::new(
-                        Input::Attack,
+                        Input::Attack(0),
                         module_id,
                         &mut config.attack,
                         bridge,
                     ))
                     .changed()
                 {
-                    env_bridge.set_param(Input::Attack, config.attack);
+                    env_bridge.set_param(Input::Attack(0), config.attack);
                 }
 
                 ui.label("Attack Slope");
@@ -82,14 +82,14 @@ impl EnvelopeUI {
                 ui.label("Decay");
                 if ui
                     .add(StereoInput::new(
-                        Input::Decay,
+                        Input::Decay(0),
                         module_id,
                         &mut config.decay,
                         bridge,
                     ))
                     .changed()
                 {
-                    env_bridge.set_param(Input::Decay, config.decay);
+                    env_bridge.set_param(Input::Decay(0), config.decay);
                 }
 
                 ui.label("Decay Slope");
@@ -104,28 +104,28 @@ impl EnvelopeUI {
                 ui.label("Sustain");
                 if ui
                     .add(StereoInput::new(
-                        Input::Sustain,
+                        Input::Sustain(0),
                         module_id,
                         &mut config.sustain,
                         bridge,
                     ))
                     .changed()
                 {
-                    env_bridge.set_param(Input::Sustain, config.sustain);
+                    env_bridge.set_param(Input::Sustain(0), config.sustain);
                 }
                 ui.end_row();
 
                 ui.label("Release");
                 if ui
                     .add(StereoInput::new(
-                        Input::Release,
+                        Input::Release(0),
                         module_id,
                         &mut config.release,
                         bridge,
                     ))
                     .changed()
                 {
-                    env_bridge.set_param(Input::Release, config.release);
+                    env_bridge.set_param(Input::Release(0), config.release);
                 }
 
                 ui.label("Release Slope");

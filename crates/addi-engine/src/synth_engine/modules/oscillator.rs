@@ -891,15 +891,15 @@ impl<L: OscillatorLinks> SynthModule for Oscillator<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::spectral(Input::Spectrum),
-            InputMeta::direct_control(Input::Pitch),
-            InputMeta::audio(Input::Phase),
-            InputMeta::audio(Input::FrequencyShift),
-            InputMeta::control(Input::Detune),
-            InputMeta::control(Input::DetuneFocus),
-            InputMeta::control(Input::PhaseSteal),
-            InputMeta::control(Input::PhasesBlend),
-            InputMeta::control(Input::LevelsBlend),
+            InputMeta::spectral(Input::Spectrum(0)),
+            InputMeta::direct_control(Input::Pitch(0)),
+            InputMeta::audio(Input::Phase(0)),
+            InputMeta::audio(Input::FrequencyShift(0)),
+            InputMeta::control(Input::Detune(0)),
+            InputMeta::control(Input::DetuneFocus(0)),
+            InputMeta::control(Input::PhaseSteal(0)),
+            InputMeta::control(Input::PhasesBlend(0)),
+            InputMeta::control(Input::LevelsBlend(0)),
         ];
 
         INPUTS
@@ -947,12 +947,12 @@ impl<L: OscillatorLinks> SynthModule for Oscillator<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::Phase => self.set_phase_shift(value),
-                    Input::FrequencyShift => self.set_frequency_shift(value),
-                    Input::Detune => self.set_detune(value),
-                    Input::DetuneFocus => self.set_detune_focus(value),
-                    Input::PhasesBlend => self.set_phases_blend(value),
-                    Input::LevelsBlend => self.set_gains_blend(value),
+                    Input::Phase(0) => self.set_phase_shift(value),
+                    Input::FrequencyShift(0) => self.set_frequency_shift(value),
+                    Input::Detune(0) => self.set_detune(value),
+                    Input::DetuneFocus(0) => self.set_detune_focus(value),
+                    Input::PhasesBlend(0) => self.set_phases_blend(value),
+                    Input::LevelsBlend(0) => self.set_gains_blend(value),
                     _ => (),
                 },
                 UiEvent::Unison(unison) => self.set_unison(unison),

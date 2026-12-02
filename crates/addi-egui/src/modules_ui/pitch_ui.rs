@@ -31,7 +31,7 @@ impl PitchUi {
                 if ui
                     .add(
                         StereoInput::new(
-                            Input::PitchShift,
+                            Input::PitchShift(0),
                             module_id,
                             &mut config.pitch_shift,
                             bridge,
@@ -44,7 +44,7 @@ impl PitchUi {
                     )
                     .changed()
                 {
-                    pitch_bridge.set_param(Input::PitchShift, config.pitch_shift);
+                    pitch_bridge.set_param(Input::PitchShift(0), config.pitch_shift);
                 }
 
                 ui.label("Keytrack");
@@ -59,14 +59,14 @@ impl PitchUi {
                 ui.label("Glide");
                 if ui
                     .add(StereoInput::new(
-                        Input::Glide,
+                        Input::Glide(0),
                         module_id,
                         &mut config.glide,
                         bridge,
                     ))
                     .changed()
                 {
-                    pitch_bridge.set_param(Input::Glide, config.glide);
+                    pitch_bridge.set_param(Input::Glide(0), config.glide);
                 }
 
                 ui.label("Glide always");
@@ -81,14 +81,14 @@ impl PitchUi {
                 ui.label("Glide slope");
                 if ui
                     .add(StereoInput::new(
-                        Input::GlideSlope,
+                        Input::GlideSlope(0),
                         module_id,
                         &mut config.glide_slope,
                         bridge,
                     ))
                     .changed()
                 {
-                    pitch_bridge.set_param(Input::GlideSlope, config.glide_slope);
+                    pitch_bridge.set_param(Input::GlideSlope(0), config.glide_slope);
                 }
 
                 ui.label("Glide per octave");

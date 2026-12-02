@@ -88,10 +88,10 @@ impl SegmentsEnvelopeUi {
                 ui.label("Rate")
                     .on_hover_text("Length of one pass, in the selected unit.");
                 if ui
-                    .add(StereoInput::new(Input::Rate, module_id, &mut rate, bridge))
+                    .add(StereoInput::new(Input::Rate(0), module_id, &mut rate, bridge))
                     .changed()
                 {
-                    envelope_bridge.set_param(Input::Rate, rate);
+                    envelope_bridge.set_param(Input::Rate(0), rate);
                 }
 
                 ui.horizontal(|ui| {
@@ -116,12 +116,12 @@ impl SegmentsEnvelopeUi {
                 );
                 if ui
                     .add(
-                        StereoInput::new(Input::Phase, module_id, &mut phase_shift, bridge)
+                        StereoInput::new(Input::Phase(0), module_id, &mut phase_shift, bridge)
                             .slider(|slider| slider.without_inverse()),
                     )
                     .changed()
                 {
-                    envelope_bridge.set_param(Input::Phase, phase_shift);
+                    envelope_bridge.set_param(Input::Phase(0), phase_shift);
                 }
 
                 ui.horizontal(|ui| {

@@ -47,8 +47,8 @@ impl<L: SpectralNoiseLinks> SpectralNoiseUiBridge<L> {
         }
 
         match input {
-            Input::Amount => self.config.amount = value,
-            Input::Level => self.config.level = value,
+            Input::Amount(0) => self.config.amount = value,
+            Input::Level(0) => self.config.level = value,
             _ => (),
         }
     }

@@ -8,7 +8,8 @@ use crate::{
         buffer::VoicesLayout,
         routing::{
             DataType, Input, InputMeta, InputSlots, LevelType, MixType, MixedSlots, ModuleId,
-            ProcessContext, RouterFactory, SpectralOutput, SpectralRouterType, VoiceTarget,
+            OUTPUT_LEVEL, ProcessContext, RouterFactory, SpectralOutput, SpectralRouterType,
+            VoiceTarget,
         },
         synth_module::SynthModule,
         types::{ComplexSample, Smp},
@@ -85,11 +86,11 @@ pub struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         Self {
-            gain: MixedSlots::new(Input::LinLevel),
-            level: MixedSlots::new(Input::Level),
+            gain: MixedSlots::new(Input::LinLevel(OUTPUT_LEVEL)),
+            level: MixedSlots::new(Input::Level(OUTPUT_LEVEL)),
             spectrum_mix: [None; MAX_INPUTS as usize],
-            gain_mix: array::from_fn(|idx| MixedSlots::new(Input::LinLevelMix(idx as u8))),
-            level_mix: array::from_fn(|idx| MixedSlots::new(Input::LevelMix(idx as u8))),
+            gain_mix: array::from_fn(|idx| MixedSlots::new(Input::LinLevel(idx as u8))),
+            level_mix: array::from_fn(|idx| MixedSlots::new(Input::Level(idx as u8))),
         }
     }
 }
@@ -101,19 +102,19 @@ impl Inputs {
         for input in inputs {
             match input {
                 InputSlots::Spectral { input_type, slot } => {
-                    if let Input::SpectrumMix(idx) = input_type
+                    if let Input::Spectrum(idx) = input_type
                         && *idx < MAX_INPUTS
                     {
                         result.spectrum_mix[*idx as usize] = Some(*slot);
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
-                    Input::LinLevel => result.gain = input.clone(),
-                    Input::Level => result.level = input.clone(),
-                    Input::LinLevelMix(idx) if idx < MAX_INPUTS => {
+                    Input::LinLevel(OUTPUT_LEVEL) => result.gain = input.clone(),
+                    Input::Level(OUTPUT_LEVEL) => result.level = input.clone(),
+                    Input::LinLevel(idx) if idx < MAX_INPUTS => {
                         result.gain_mix[idx as usize] = input.clone();
                     }
-                    Input::LevelMix(idx) if idx < MAX_INPUTS => {
+                    Input::Level(idx) if idx < MAX_INPUTS => {
                         result.level_mix[idx as usize] = input.clone();
                     }
                     _ => (),
@@ -127,12 +128,12 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
-            Input::LinLevel => self.gain.update_amount(src_slot, amount),
-            Input::Level => self.level.update_amount(src_slot, amount),
-            Input::LinLevelMix(idx) if idx < MAX_INPUTS => {
+            Input::LinLevel(OUTPUT_LEVEL) => self.gain.update_amount(src_slot, amount),
+            Input::Level(OUTPUT_LEVEL) => self.level.update_amount(src_slot, amount),
+            Input::LinLevel(idx) if idx < MAX_INPUTS => {
                 self.gain_mix[idx as usize].update_amount(src_slot, amount);
             }
-            Input::LevelMix(idx) if idx < MAX_INPUTS => {
+            Input::Level(idx) if idx < MAX_INPUTS => {
                 self.level_mix[idx as usize].update_amount(src_slot, amount);
             }
             _ => (),
@@ -253,21 +254,25 @@ impl<L: SpectralMixerLinks> SpectralMixer<L> {
 
         for input_idx in 0..self.params.num_inputs {
             self.inputs_meta
-                .push(InputMeta::spectral(Input::SpectrumMix(input_idx)));
+                .push(InputMeta::spectral(Input::Spectrum(input_idx)));
 
             match self.params.inputs[input_idx as usize].volume_type {
                 LevelType::Db => self
                     .inputs_meta
-                    .push(InputMeta::control(Input::LevelMix(input_idx))),
+                    .push(InputMeta::control(Input::Level(input_idx))),
                 LevelType::Linear => self
                     .inputs_meta
-                    .push(InputMeta::control(Input::LinLevelMix(input_idx))),
+                    .push(InputMeta::control(Input::LinLevel(input_idx))),
             }
         }
 
         match self.params.output_volume_type {
-            LevelType::Db => self.inputs_meta.push(InputMeta::control(Input::Level)),
-            LevelType::Linear => self.inputs_meta.push(InputMeta::control(Input::LinLevel)),
+            LevelType::Db => self
+                .inputs_meta
+                .push(InputMeta::control(Input::Level(OUTPUT_LEVEL))),
+            LevelType::Linear => self
+                .inputs_meta
+                .push(InputMeta::control(Input::LinLevel(OUTPUT_LEVEL))),
         }
     }
 
@@ -386,10 +391,10 @@ impl<L: SpectralMixerLinks> SynthModule for SpectralMixer<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
-                    Input::LinLevel => self.set_output_gain(value),
-                    Input::Level => self.set_output_level(value),
-                    Input::LinLevelMix(idx) => self.set_input_gain(idx, value),
-                    Input::LevelMix(idx) => self.set_input_level(idx, value),
+                    Input::LinLevel(OUTPUT_LEVEL) => self.set_output_gain(value),
+                    Input::Level(OUTPUT_LEVEL) => self.set_output_level(value),
+                    Input::LinLevel(idx) => self.set_input_gain(idx, value),
+                    Input::Level(idx) => self.set_input_level(idx, value),
                     _ => (),
                 },
                 UiEvent::NumInputs(num_inputs) => {

@@ -84,11 +84,11 @@ fn connect_five_osc_inputs(bridge: &mut Harness, osc: ModuleId) {
     let lfo = place_module(bridge, ModuleType::Lfo, GridVec::new(20, 0));
 
     for input in [
-        Input::Detune,
-        Input::DetuneFocus,
-        Input::PhaseSteal,
-        Input::PhasesBlend,
-        Input::LevelsBlend,
+        Input::Detune(0),
+        Input::DetuneFocus(0),
+        Input::PhaseSteal(0),
+        Input::PhasesBlend(0),
+        Input::LevelsBlend(0),
     ] {
         bridge.create_link(lfo, InputId::new(input, osc));
     }
