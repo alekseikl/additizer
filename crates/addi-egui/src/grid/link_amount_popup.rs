@@ -1,7 +1,7 @@
 use egui::containers::menu::menu_style;
 use egui::{
-    Align, FontFamily, FontId, Frame, Grid, Label, Layout, Margin, Popup, PopupCloseBehavior,
-    PopupKind, Response, Sense, TextFormat, TextStyle, Ui,
+    Align, Color32, FontFamily, FontId, Frame, Grid, Label, Layout, Margin, Popup,
+    PopupCloseBehavior, PopupKind, Response, Sense, TextFormat, TextStyle, Ui,
     text::{LayoutJob, TextWrapping},
     vec2,
 };
@@ -54,11 +54,7 @@ impl LinkAmountPopup {
                     .min_col_width(0.0)
                     .striped(false)
                     .show(ui, |ui| {
-                        ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                            ui.set_max_width(MAX_LABEL_WIDTH);
-                            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                            ui.add(Label::new(&src.label).truncate());
-                        });
+                        Self::link_source_label(ui, &src.label);
 
                         let slider_response = ui.add(self.input.amount_slider(&mut amount));
 
@@ -110,5 +106,27 @@ impl LinkAmountPopup {
             job.wrap = TextWrapping::truncate_at_width(MAX_LABEL_WIDTH);
             ui.add(Label::new(job).truncate());
         });
+    }
+
+    /// Right-aligned source name, vertically centered in the grid row.
+    fn link_source_label(ui: &mut Ui, label: &str) {
+        let font_id = TextStyle::Body.resolve(ui.style());
+        let text_size = ui
+            .fonts_mut(|fonts| {
+                fonts.layout_no_wrap(label.to_owned(), font_id, Color32::PLACEHOLDER)
+            })
+            .size();
+        let width = text_size
+            .x
+            .min(MAX_LABEL_WIDTH)
+            .max(ui.available_width().min(MAX_LABEL_WIDTH));
+
+        ui.allocate_ui_with_layout(
+            vec2(width, text_size.y),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                ui.add(Label::new(label).truncate());
+            },
+        );
     }
 }

@@ -31,6 +31,11 @@ const OVER_TIP_COLOR: Hsva = hsva(0.03, 0.8, 0.5, 1.0);
 const CORNER_RADIUS: f32 = 2.0;
 
 const BORDER_WIDTH: f32 = 1.0;
+const LENGTH: f32 = 160.0;
+const THICKNESS: f32 = 14.0;
+
+/// Flat fill for a link that has no adjustable amount.
+const PLACEHOLDER_FILL: Hsva = hsva(0.115, 0.05, 0.06, 1.0);
 const TIP_WIDTH: f32 = 2.0;
 
 const LABEL_TEXT_COLOR: Hsva = hsva(0.115, 0.05, 0.5, 1.0);
@@ -187,8 +192,8 @@ impl<'a> Slider<'a> {
             skew: 1.0,
             logarithmic: false,
             default: None,
-            length: 160.0,
-            thickness: 14.0,
+            length: LENGTH,
+            thickness: THICKNESS,
             orientation: Orientation::default(),
             show_label: false,
         }
@@ -275,6 +280,24 @@ impl<'a> Slider<'a> {
     pub fn show_label(mut self) -> Self {
         self.show_label = true;
         self
+    }
+
+    /// Non-interactive track with the default slider size and border.
+    pub fn placeholder(ui: &mut Ui) -> Response {
+        let response = ui.allocate_response(vec2(LENGTH, THICKNESS), Sense::hover());
+
+        if ui.is_rect_visible(response.rect) {
+            let rect = response.rect.round_to_pixel_center(ui.pixels_per_point());
+            ui.painter().rect(
+                rect,
+                CORNER_RADIUS,
+                Color32::from(PLACEHOLDER_FILL),
+                Stroke::new(BORDER_WIDTH, Color32::from(BORDER_COLOR)),
+                StrokeKind::Middle,
+            );
+        }
+
+        response
     }
 
     /// Normalize so zero stays zero; scale by the larger of `|from|` and `|to|`.

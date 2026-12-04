@@ -7,6 +7,7 @@ use egui::{
 };
 
 use crate::routing_ui_ext::{InputUi, ModuleTypeUi};
+use crate::slider::Slider;
 use crate::utils::popup_should_close;
 use addi_engine::{Input, InputId, ModuleId, ModuleType, routing_state::ConnectedInputSource};
 use addi_ui_backend::ui_bridge::UiBridge;
@@ -115,11 +116,7 @@ impl InputMixerPopup {
         input_id: InputId,
         src: &ConnectedInputSource,
     ) {
-        ui.with_layout(Layout::top_down(Align::Max), |ui| {
-            ui.set_max_width(MAX_LABEL_WIDTH);
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            ui.add(Label::new(&src.label).truncate());
-        });
+        link_source_label(ui, &src.label);
 
         if let Some(mut amount) = src.amount {
             let slider_response = ui.add(self.input.amount_slider(&mut amount));
@@ -128,7 +125,7 @@ impl InputMixerPopup {
                 bridge.set_link_amount(src.src, input_id, amount);
             }
         } else {
-            ui.label("");
+            Slider::placeholder(ui);
         }
 
         if Self::remove_button(ui)
@@ -144,4 +141,24 @@ impl InputMixerPopup {
     fn remove_button(ui: &mut Ui) -> Response {
         ui.button(RichText::new(REMOVE_ICON).color(REMOVE_TINT))
     }
+}
+
+/// Right-aligned source name, vertically centered in the grid row.
+fn link_source_label(ui: &mut Ui, label: &str) {
+    let font_id = TextStyle::Body.resolve(ui.style());
+    let text_size = ui
+        .fonts_mut(|fonts| fonts.layout_no_wrap(label.to_owned(), font_id, Color32::PLACEHOLDER))
+        .size();
+    let width = text_size
+        .x
+        .min(MAX_LABEL_WIDTH)
+        .max(ui.available_width().min(MAX_LABEL_WIDTH));
+
+    ui.allocate_ui_with_layout(
+        vec2(width, text_size.y),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            ui.add(Label::new(label).truncate());
+        },
+    );
 }
