@@ -198,7 +198,7 @@ fn get_available_mixed_excludes_connected_source() {
         .add_mixed_link(
             lfo_id,
             InputId::new(Input::Detune(0), OSCILLATOR_ID),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect("lfo -> detune");
 

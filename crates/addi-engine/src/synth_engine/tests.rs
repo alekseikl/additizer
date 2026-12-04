@@ -91,11 +91,11 @@ fn link(src_id: ModuleId, dst_id: ModuleId, dst_input: Input) -> LinkConfig {
         Input::Audio(_) | Input::Spectrum(_) | Input::SpectrumTo(_) => {
             LinkConfig::direct(src_id, dst_id, dst_input)
         }
-        _ => LinkConfig::mixed(src_id, dst_id, dst_input, StereoSample::ONE),
+        _ => LinkConfig::mixed(src_id, dst_id, dst_input, Some(StereoSample::ONE)),
     }
 }
 
-fn link_amount(link: &LinkConfig) -> StereoSample {
+fn link_amount(link: &LinkConfig) -> Option<StereoSample> {
     match *link {
         LinkConfig::Mixed { amount, .. } => amount,
         LinkConfig::Direct { .. } => panic!("expected mixed link"),
@@ -465,7 +465,7 @@ fn legacy_modulator_id_is_ignored() {
     assert_eq!(link.src_id(), 1);
     assert_eq!(link.dst_id(), 2);
     assert_eq!(link.dst_input(), Input::LinLevel(0));
-    assert_eq!(link_amount(&link), StereoSample::new(0.25, 0.5));
+    assert_eq!(link_amount(&link), Some(StereoSample::new(0.25, 0.5)));
 }
 
 #[test]
@@ -507,7 +507,7 @@ fn set_config_links_skips_mixed_kind_on_direct_input() {
         HE1_ID,
         OSC1_ID,
         Input::Spectrum(0),
-        StereoSample::ONE,
+        Some(StereoSample::ONE),
     ));
 
     let engine = <SynthEngine>::try_new(&config, SAMPLE_RATE, false)
@@ -539,7 +539,7 @@ fn add_link_rejects_direct_input() {
         .add_mixed_link(
             HARMONIC_EDITOR_ID,
             InputId::new(Input::Spectrum(0), OSCILLATOR_ID),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect_err("spectrum is a direct input");
 
@@ -928,10 +928,10 @@ fn add_link_overrides_existing_link() {
     let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
 
     engine
-        .add_mixed_link(lfo_id, dst, StereoSample::ONE)
+        .add_mixed_link(lfo_id, dst, Some(StereoSample::ONE))
         .expect("first link");
     engine
-        .add_mixed_link(lfo_id, dst, StereoSample::splat(0.25))
+        .add_mixed_link(lfo_id, dst, Some(StereoSample::splat(0.25)))
         .expect("override link");
 
     let cfg = engine.get_config();
@@ -942,7 +942,7 @@ fn add_link_overrides_existing_link() {
         .collect();
 
     assert_eq!(links.len(), 1);
-    assert_eq!(link_amount(links[0]), StereoSample::splat(0.25));
+    assert_eq!(link_amount(links[0]), Some(StereoSample::splat(0.25)));
 }
 
 #[test]
@@ -1013,7 +1013,7 @@ fn update_link_amount_changes_routing() {
     let lfo_id = engine.add_module(ModuleType::Lfo);
     let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
     engine
-        .add_mixed_link(lfo_id, dst, StereoSample::ONE)
+        .add_mixed_link(lfo_id, dst, Some(StereoSample::ONE))
         .expect("detune modulation link");
     engine.update_link_amount(&lfo_id, &dst, StereoSample::splat(0.5));
 
@@ -1024,7 +1024,7 @@ fn update_link_amount_changes_routing() {
         .find(|link| link.src_id() == lfo_id && link.dst_id() == OSCILLATOR_ID)
         .expect("lfo -> osc detune link");
 
-    assert_eq!(link_amount(link), StereoSample::splat(0.5));
+    assert_eq!(link_amount(link), Some(StereoSample::splat(0.5)));
 }
 
 #[test]
@@ -1080,13 +1080,13 @@ fn add_mixed_link_allows_control_into_audio_input() {
         .add_mixed_link(
             lfo_id,
             InputId::new(Input::Phase(0), OSCILLATOR_ID),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect("control may drive mixed audio Phase");
 }
 
 #[test]
-fn add_mixed_link_same_unit_control_forces_unity_amount() {
+fn add_mixed_link_keeps_provided_amount() {
     let mut engine = make_engine(
         EngineParams::default(),
         OscillatorConfig {
@@ -1096,9 +1096,10 @@ fn add_mixed_link_same_unit_control_forces_unity_amount() {
     );
     let svf_id = engine.add_module(ModuleType::Svf);
     let dst = InputId::new(Input::Cutoff(0), svf_id);
+    let amount = StereoSample::splat(0.25);
 
     engine
-        .add_mixed_link(PITCH_MODULE_ID, dst, StereoSample::splat(0.25))
+        .add_mixed_link(PITCH_MODULE_ID, dst, Some(amount))
         .expect("octaves pitch can drive octaves cutoff");
 
     let stored = engine
@@ -1106,16 +1107,17 @@ fn add_mixed_link_same_unit_control_forces_unity_amount() {
         .into_iter()
         .find(|link| link.dst() == dst)
         .expect("cutoff link");
-    assert_eq!(link_amount(&stored.config()), StereoSample::ONE);
+    assert_eq!(link_amount(&stored.config()), Some(amount));
 
-    engine.update_link_amount(&PITCH_MODULE_ID, &dst, StereoSample::splat(0.5));
+    let updated = StereoSample::splat(0.5);
+    engine.update_link_amount(&PITCH_MODULE_ID, &dst, updated);
 
     let stored = engine
         .get_links()
         .into_iter()
         .find(|link| link.dst() == dst)
         .expect("cutoff link");
-    assert_eq!(link_amount(&stored.config()), StereoSample::ONE);
+    assert_eq!(link_amount(&stored.config()), Some(updated));
 }
 
 #[test]
@@ -1132,7 +1134,7 @@ fn add_mixed_link_rejects_octave_control_into_audio() {
         .add_mixed_link(
             PITCH_MODULE_ID,
             InputId::new(Input::Phase(0), OSCILLATOR_ID),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect_err("octaves cannot drive audio");
 
@@ -1154,7 +1156,7 @@ fn add_mixed_link_rejects_octave_control_into_other_unit() {
         .add_mixed_link(
             PITCH_MODULE_ID,
             InputId::new(Input::Attack(0), env_id),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect_err("octaves cannot drive time");
 
@@ -1176,7 +1178,7 @@ fn add_mixed_link_normalized_keeps_amount() {
     let amount = StereoSample::splat(0.25);
 
     engine
-        .add_mixed_link(lfo_id, dst, amount)
+        .add_mixed_link(lfo_id, dst, Some(amount))
         .expect("normalized control can drive octaves cutoff");
 
     let stored = engine
@@ -1184,11 +1186,11 @@ fn add_mixed_link_normalized_keeps_amount() {
         .into_iter()
         .find(|link| link.dst() == dst)
         .expect("cutoff link");
-    assert_eq!(link_amount(&stored.config()), amount);
+    assert_eq!(link_amount(&stored.config()), Some(amount));
 
     let sustain = InputId::new(Input::Sustain(0), engine.add_module(ModuleType::Envelope));
     engine
-        .add_mixed_link(lfo_id, sustain, amount)
+        .add_mixed_link(lfo_id, sustain, Some(amount))
         .expect("normalized control can drive normalized sustain");
 
     let stored = engine
@@ -1196,7 +1198,39 @@ fn add_mixed_link_normalized_keeps_amount() {
         .into_iter()
         .find(|link| link.dst() == sustain)
         .expect("sustain link");
-    assert_eq!(link_amount(&stored.config()), amount);
+    assert_eq!(link_amount(&stored.config()), Some(amount));
+}
+
+#[test]
+fn add_mixed_link_none_amount_stays_unset() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    let lfo_id = engine.add_module(ModuleType::Lfo);
+    let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
+
+    engine
+        .add_mixed_link(lfo_id, dst, None)
+        .expect("unset amount is a valid mixed link");
+
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == dst)
+        .expect("detune link");
+    assert_eq!(link_amount(&stored.config()), None);
+
+    engine.update_link_amount(&lfo_id, &dst, StereoSample::splat(0.5));
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == dst)
+        .expect("detune link");
+    assert_eq!(link_amount(&stored.config()), None);
 }
 
 #[test]
@@ -1274,7 +1308,7 @@ fn add_mixed_link_rejects_audio_into_control() {
         .add_mixed_link(
             OSCILLATOR_ID,
             InputId::new(Input::Attack(0), env_id),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect_err("audio cannot drive control Attack");
 
@@ -1561,7 +1595,7 @@ fn engine_extended_setters_round_trip() {
     let lfo_id = engine.add_module(ModuleType::Lfo);
     let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
     engine
-        .add_mixed_link(lfo_id, dst, StereoSample::ONE)
+        .add_mixed_link(lfo_id, dst, Some(StereoSample::ONE))
         .expect("detune link");
     engine.update_link_amount(&lfo_id, &dst, StereoSample::splat(0.25));
 
@@ -1577,7 +1611,7 @@ fn engine_extended_setters_round_trip() {
         .iter()
         .find(|link| link.src_id() == lfo_id && link.dst_id() == OSCILLATOR_ID)
         .expect("lfo -> osc detune link");
-    assert_eq!(link_amount(link), StereoSample::splat(0.25));
+    assert_eq!(link_amount(link), Some(StereoSample::splat(0.25)));
 }
 
 #[test]
@@ -1628,7 +1662,7 @@ fn add_link_connects_new_modules() {
         .add_mixed_link(
             env_id,
             InputId::new(Input::LinLevel(0), amp_id),
-            StereoSample::ONE,
+            Some(StereoSample::ONE),
         )
         .expect("env -> amp gain");
 
@@ -1744,7 +1778,12 @@ fn fixed_pitch_prewires_unconnected_pitch_inputs() {
             .any(|link| link.dst() == InputId::new(Input::Pitch(0), HARMONIC_EDITOR_ID))
     );
     assert!(
-        !ModuleLink::mixed(1, InputId::new(Input::LinLevel(0), 2), StereoSample::ONE).is_hidden()
+        !ModuleLink::mixed(
+            1,
+            InputId::new(Input::LinLevel(0), 2),
+            Some(StereoSample::ONE)
+        )
+        .is_hidden()
     );
 
     let cfg = engine.get_config();
@@ -2340,7 +2379,7 @@ fn link_rejects_invalid_module_id() {
 
     let dst = InputId::new(Input::Detune(0), OSCILLATOR_ID);
     let err = engine
-        .add_mixed_link(9999, dst, StereoSample::ONE)
+        .add_mixed_link(9999, dst, Some(StereoSample::ONE))
         .expect_err("unknown source module");
 
     assert!(err.contains("Invalid") || err.contains("mismatch"));
@@ -2470,7 +2509,7 @@ fn process_order_lists_each_module_once() {
     let links = vec![
         ModuleLink::direct(1, InputId::new(Input::Audio(0), 2)),
         ModuleLink::direct(1, InputId::new(Input::LinLevel(0), 2)),
-        ModuleLink::mixed(1, InputId::new(Input::Level(0), 2), StereoSample::ONE),
+        ModuleLink::mixed(1, InputId::new(Input::Level(0), 2), Some(StereoSample::ONE)),
     ];
 
     let order = routing_helpers::process_order(&links, [1, 2]).expect("valid order");
@@ -2596,11 +2635,11 @@ fn map_slots_keeps_mixed_amounts() {
         InputSource::Mixed(vec![
             routing::MixedSource {
                 module_id: ENVELOPE_AMP_ID,
-                amount: amount_env,
+                amount: Some(amount_env),
             },
             routing::MixedSource {
                 module_id: EXPRESSIONS_ID,
-                amount: amount_expr,
+                amount: Some(amount_expr),
             },
         ]),
     );
@@ -2626,9 +2665,9 @@ fn map_slots_keeps_mixed_amounts() {
 
     assert_eq!(detune.slots.len(), 2);
     assert_eq!(detune.slots[0].src_slot, 2);
-    assert_eq!(detune.slots[0].amount, amount_env);
+    assert_eq!(detune.slots[0].amount, Some(amount_env));
     assert_eq!(detune.slots[1].src_slot, 7);
-    assert_eq!(detune.slots[1].amount, amount_expr);
+    assert_eq!(detune.slots[1].amount, Some(amount_expr));
     assert!(
         mapped[&OSCILLATOR_ID]
             .iter()
@@ -2684,13 +2723,13 @@ fn slot_mapping_engine() -> SynthEngine {
                 SLOT_ENV,
                 SLOT_OSC,
                 Input::Detune(0),
-                StereoSample::new(0.25, 0.75),
+                Some(StereoSample::new(0.25, 0.75)),
             ),
             LinkConfig::mixed(
                 SLOT_EXPR,
                 SLOT_OSC,
                 Input::Detune(0),
-                StereoSample::splat(0.5),
+                Some(StereoSample::splat(0.5)),
             ),
             LinkConfig::direct(SLOT_OSC, SLOT_AMP, Input::Audio(0)),
             LinkConfig::direct(SLOT_AMP, OUTPUT_MODULE_ID, Input::Audio(0)),
@@ -2756,9 +2795,9 @@ fn engine_maps_output_slots_onto_inputs() {
     let detune = osc.detune_slots();
     assert_eq!(detune.len(), 2);
     assert_eq!(detune[0].src_slot, output_slot_of(&engine, SLOT_ENV));
-    assert_eq!(detune[0].amount, StereoSample::new(0.25, 0.75));
+    assert_eq!(detune[0].amount, Some(StereoSample::new(0.25, 0.75)));
     assert_eq!(detune[1].src_slot, output_slot_of(&engine, SLOT_EXPR));
-    assert_eq!(detune[1].amount, StereoSample::splat(0.5));
+    assert_eq!(detune[1].amount, Some(StereoSample::splat(0.5)));
 
     assert_eq!(
         amplifier_audio_slot(&engine),
@@ -2809,9 +2848,9 @@ fn update_link_amount_updates_mapped_slot() {
     engine.update_link_amount(&SLOT_ENV, &InputId::new(Input::Detune(0), SLOT_OSC), amount);
 
     let detune = oscillator_of(&engine).detune_slots();
-    assert_eq!(detune[0].amount, amount);
+    assert_eq!(detune[0].amount, Some(amount));
     assert_eq!(detune[0].src_slot, output_slot_of(&engine, SLOT_ENV));
-    assert_eq!(detune[1].amount, StereoSample::splat(0.5));
+    assert_eq!(detune[1].amount, Some(StereoSample::splat(0.5)));
 }
 
 #[test]
@@ -2830,7 +2869,7 @@ fn reused_output_slot_is_remapped() {
         .add_mixed_link(
             new_id,
             InputId::new(Input::Detune(0), SLOT_OSC),
-            StereoSample::splat(0.3),
+            Some(StereoSample::splat(0.3)),
         )
         .expect("relink reused slot");
 
@@ -2839,7 +2878,7 @@ fn reused_output_slot_is_remapped() {
         .iter()
         .find(|slot| slot.src_slot == freed)
         .expect("reused slot mapped onto detune");
-    assert_eq!(mapped.amount, StereoSample::splat(0.3));
+    assert_eq!(mapped.amount, Some(StereoSample::splat(0.3)));
     assert_before(&engine.process_order, new_id, SLOT_OSC);
     assert_eq!(*engine.process_order.last().unwrap(), OUTPUT_MODULE_ID);
 }

@@ -151,7 +151,7 @@ impl OutputsArena {
                 self.assert_control_rate(slot.src_slot);
             }
 
-            let amount = slot.amount[channel_idx];
+            let amount = slot.mix_amount(channel_idx);
             let input = self.samples[slot.src_slot]
                 .at(channel_idx, voice_idx)
                 .buffer()
@@ -200,7 +200,7 @@ impl OutputsArena {
                 voice_idx,
                 this_frame,
                 block_samples,
-            ) * slot.amount[channel_idx];
+            ) * slot.mix_amount(channel_idx);
         }
 
         Some(result)

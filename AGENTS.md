@@ -95,7 +95,7 @@ topo sort of source → destination.
 | --------------- | ----------------------------------------------------------- |
 | Data types      | Audio, `Control(Unit)`, Spectral                            |
 | Link kinds      | **Direct** (exactly one source) or **Mixed** (many sources) |
-| Amount          | Direct is implicit `1.0`. Same-unit control, except Normalized, is fixed at `1.0`. Normalized control and other mixed links use a `StereoSample` amount. |
+| Amount          | Direct is implicit `1.0`. `add_mixed_link` stores the given `Option<StereoSample>`: `Some` is adjustable, `None` mixes as `1.0`. The UI passes `None` for same-unit control other than Normalized. `update_link_amount` ignores a link with no amount. |
 | Spectral inputs | Direct only (`InputMeta.is_direct`)                         |
 
 Full rules (validation, acyclicity, mutation APIs): `docs/module-routing-rules.md`.

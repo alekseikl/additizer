@@ -33,9 +33,9 @@ impl LinkAmountPopup {
             return true;
         };
 
-        if src.amount_fixed {
+        let Some(mut amount) = src.amount else {
             return true;
-        }
+        };
 
         let Some(popup) = Popup::from_response(response)
             .kind(PopupKind::Popup)
@@ -60,7 +60,6 @@ impl LinkAmountPopup {
                             ui.add(Label::new(&src.label).truncate());
                         });
 
-                        let mut amount = src.amount;
                         let slider_response = ui.add(self.input.amount_slider(&mut amount));
 
                         if slider_response.changed() {

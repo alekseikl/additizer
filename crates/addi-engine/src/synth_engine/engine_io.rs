@@ -75,7 +75,7 @@ pub enum UiEvent {
     AddMixedLink {
         src: ModuleId,
         dst: InputId,
-        amount: StereoSample,
+        amount: Option<StereoSample>,
     },
     RemoveLink {
         src: ModuleId,

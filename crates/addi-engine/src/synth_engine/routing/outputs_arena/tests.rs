@@ -4,7 +4,7 @@ use crate::synth_engine::StereoSample;
 fn slot(src_slot: usize) -> InputSlot {
     InputSlot {
         src_slot,
-        amount: StereoSample::ONE,
+        amount: Some(StereoSample::ONE),
     }
 }
 
@@ -62,6 +62,67 @@ fn add_buff_to_reads_audio_or_control_as_audio() {
 
     assert!(add_buff(&arena, &[slot(audio_slot)], false));
     assert!(add_buff(&arena, &[slot(control_slot)], false));
+}
+
+#[test]
+fn missing_amount_mixes_as_unity() {
+    let mut arena = OutputsArena::new(4);
+    let src_slot = arena.allocate_samples_slot(false);
+    arena.samples[src_slot].at_mut(0, 0).buffer_mut().fill(0.5);
+
+    let mut unity = [0.0; 4];
+    let mut unset = [0.0; 4];
+    let mut half = [0.0; 4];
+    let read = |amount| InputSlot { src_slot, amount };
+
+    arena.add_buff_to(&[read(Some(StereoSample::ONE))], false, 0, 0, 0, &mut unity);
+    arena.add_buff_to(&[read(None)], false, 0, 0, 0, &mut unset);
+    arena.add_buff_to(
+        &[read(Some(StereoSample::splat(0.5)))],
+        false,
+        0,
+        0,
+        0,
+        &mut half,
+    );
+
+    assert_eq!(unset, unity);
+    assert_eq!(unset, [0.5; 4]);
+    assert_eq!(half, [0.25; 4]);
+}
+
+#[test]
+fn get_scalar_treats_missing_amount_as_unity() {
+    let mut arena = OutputsArena::new(4);
+    let src_slot = arena.allocate_samples_slot(true);
+    arena.samples[src_slot].at_mut(0, 0).buffer_mut()[0] = 0.4;
+
+    assert_eq!(
+        arena.get_scalar(
+            &[InputSlot {
+                src_slot,
+                amount: None
+            }],
+            0,
+            0,
+            Some(0),
+            4,
+        ),
+        Some(0.4)
+    );
+    assert_eq!(
+        arena.get_scalar(
+            &[InputSlot {
+                src_slot,
+                amount: Some(StereoSample::splat(0.5))
+            }],
+            0,
+            0,
+            Some(0),
+            4,
+        ),
+        Some(0.2)
+    );
 }
 
 #[test]

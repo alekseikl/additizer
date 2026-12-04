@@ -104,10 +104,20 @@ fn default_engine_config() -> EngineConfig {
         ],
         links: vec![
             LinkConfig::direct(HARMONIC_EDITOR_ID, FILTER_ID, Input::Spectrum(0)),
-            LinkConfig::mixed(FILTER_ENV_ID, FILTER_ID, Input::Cutoff(0), from_st(64.0)),
+            LinkConfig::mixed(
+                FILTER_ENV_ID,
+                FILTER_ID,
+                Input::Cutoff(0),
+                Some(from_st(64.0).into()),
+            ),
             LinkConfig::direct(FILTER_ID, OSC_ID, Input::Spectrum(0)),
             LinkConfig::direct(OSC_ID, AMP_ID, Input::Audio(0)),
-            LinkConfig::mixed(AMP_ENV_ID, AMP_ID, Input::LinLevel(0), StereoSample::ONE),
+            LinkConfig::mixed(
+                AMP_ENV_ID,
+                AMP_ID,
+                Input::LinLevel(0),
+                Some(StereoSample::ONE),
+            ),
             LinkConfig::direct(AMP_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
     }

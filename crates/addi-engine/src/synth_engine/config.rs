@@ -57,7 +57,9 @@ pub enum LinkConfig {
         src_id: ModuleId,
         dst_id: ModuleId,
         dst_input: Input,
-        amount: StereoSample,
+        /// `None` mixes as 1.0.
+        #[serde(default)]
+        amount: Option<StereoSample>,
     },
 }
 
@@ -74,13 +76,13 @@ impl LinkConfig {
         src_id: ModuleId,
         dst_id: ModuleId,
         dst_input: Input,
-        amount: impl Into<StereoSample>,
+        amount: Option<StereoSample>,
     ) -> Self {
         Self::Mixed {
             src_id,
             dst_id,
             dst_input,
-            amount: amount.into(),
+            amount,
         }
     }
 

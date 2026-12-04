@@ -71,7 +71,12 @@ fn render_engine(env: EnvelopeConfig, amp_gain: Smp, link_envelope: bool) -> Syn
     ];
 
     if link_envelope {
-        links.push(LinkConfig::mixed(ENV_ID, AMP_ID, Input::LinLevel(0), 1.0));
+        links.push(LinkConfig::mixed(
+            ENV_ID,
+            AMP_ID,
+            Input::LinLevel(0),
+            Some(1.0.into()),
+        ));
     }
 
     let config = EngineConfig {

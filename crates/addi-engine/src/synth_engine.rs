@@ -6,8 +6,7 @@ use crate::synth_engine::{
     automation::NUM_EXT_PARAMS,
     modules::Output,
     routing::{
-        MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams,
-        data_types_compatible, link_amount_fixed,
+        MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams, data_types_compatible,
     },
     synth_module::SynthModule,
     voices_handler::{DecayingVoices, PlayingVoices, VoicesHandler},
@@ -443,7 +442,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         &mut self,
         src: ModuleId,
         dst: InputId,
-        amount: StereoSample,
+        amount: Option<StereoSample>,
     ) -> Result<(), String> {
         self.can_be_linked(src, dst, false)?;
 
@@ -459,15 +458,13 @@ impl<E: EngineLinks> SynthEngine<E> {
     }
 
     pub fn update_link_amount(&mut self, src: &ModuleId, dst: &InputId, amount: StereoSample) {
-        if self.fixed_link_amount(*src, *dst).is_some() {
-            return;
-        }
-
-        if let Some(inputs) = self.input_sources.get_mut(dst)
-            && inputs.update_amount(*src, amount)
+        if let Some(InputSource::Mixed(sources)) = self.input_sources.get_mut(dst)
+            && let Some(source) = sources.iter_mut().find(|source| source.module_id == *src)
+            && let Some(src_amount) = &mut source.amount
             && let Some(src_slot) = self.modules.get(src).map(|m| m.output_slot())
             && let Some(dst_module) = self.modules.get_mut(&dst.module_id)
         {
+            *src_amount = amount;
             dst_module.update_input_amount(dst.input_type, src_slot, amount);
         }
     }
@@ -904,20 +901,6 @@ impl<E: EngineLinks> SynthEngine<E> {
         Ok(())
     }
 
-    /// `Some(1.0)` when this control link's amount is fixed by matching units.
-    fn fixed_link_amount(&self, src: ModuleId, dst: InputId) -> Option<StereoSample> {
-        let src_type = self.modules.get(&src)?.output_type();
-        let dst_type = self
-            .modules
-            .get(&dst.module_id)?
-            .inputs()
-            .iter()
-            .find(|meta| meta.input_type == dst.input_type)
-            .map(|meta| meta.data_type)?;
-
-        link_amount_fixed(src_type, dst_type).then_some(StereoSample::ONE)
-    }
-
     fn get_links(&self) -> Vec<ModuleLink> {
         self.input_sources
             .iter()
@@ -1019,7 +1002,7 @@ impl<E: EngineLinks> SynthEngine<E> {
 
                     sources.push(MixedSource {
                         module_id: *src,
-                        amount: self.fixed_link_amount(*src, *dst).unwrap_or(*amount),
+                        amount: *amount,
                     });
                 }
             }

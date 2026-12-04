@@ -332,7 +332,9 @@ pub(super) enum ModuleLink {
     Mixed {
         src: ModuleId,
         dst: InputId,
-        amount: StereoSample,
+        /// `None` mixes as 1.0.
+        #[serde(default)]
+        amount: Option<StereoSample>,
     },
 }
 
@@ -358,12 +360,8 @@ impl ModuleLink {
         matches!(self, Self::Direct { hidden: true, .. })
     }
 
-    pub fn mixed(src: ModuleId, dst: InputId, amount: impl Into<StereoSample>) -> Self {
-        Self::Mixed {
-            src,
-            dst,
-            amount: amount.into(),
-        }
+    pub fn mixed(src: ModuleId, dst: InputId, amount: Option<StereoSample>) -> Self {
+        Self::Mixed { src, dst, amount }
     }
 
     pub fn is_direct(&self) -> bool {
@@ -411,7 +409,8 @@ impl ModuleLink {
 #[derive(Debug, Clone, Copy)]
 pub struct MixedSource {
     pub module_id: ModuleId,
-    pub amount: StereoSample,
+    /// `None` mixes as 1.0.
+    pub amount: Option<StereoSample>,
 }
 
 #[derive(Debug, Clone)]
@@ -475,20 +474,6 @@ impl InputSource {
 
         direct.into_iter().chain(mixed.into_iter().flatten())
     }
-
-    pub fn update_amount(&mut self, src: ModuleId, amount: StereoSample) -> bool {
-        match self {
-            Self::Mixed(sources) => {
-                if let Some(source) = sources.iter_mut().find(|s| s.module_id == src) {
-                    source.amount = amount;
-                    true
-                } else {
-                    false
-                }
-            }
-            Self::Direct { .. } => false,
-        }
-    }
 }
 
 /// Whether `src` may feed `dst`.
@@ -518,7 +503,16 @@ pub fn link_amount_fixed(src: DataType, dst: DataType) -> bool {
 #[derive(Clone)]
 pub struct InputSlot {
     pub src_slot: usize,
-    pub amount: StereoSample,
+    /// `None` mixes as 1.0.
+    pub amount: Option<StereoSample>,
+}
+
+impl InputSlot {
+    /// Per-channel mix amount. `None` is unity.
+    #[inline]
+    pub fn mix_amount(&self, channel_idx: usize) -> Smp {
+        self.amount.map(|amount| amount[channel_idx]).unwrap_or(1.0)
+    }
 }
 
 #[derive(Clone)]
@@ -540,17 +534,24 @@ impl MixedSlots {
     }
 
     pub fn update_amount(&mut self, slot: usize, amount: StereoSample) {
-        if let Some(src) = self.slots.iter_mut().find(|src| src.src_slot == slot) {
-            src.amount = amount
+        if let Some(src) = self.slots.iter_mut().find(|src| src.src_slot == slot)
+            && let Some(src_amount) = &mut src.amount
+        {
+            *src_amount = amount;
         }
     }
 
     // Modulated input value projected into [0.0, 1.0] range for control rate input indicator
     pub fn normalized_modulated(&self, channel_idx: usize, modulated_amount: Smp) -> Smp {
+        // Have unnormalized input. Disable input indicator.
+        if self.slots.iter().any(|slot| slot.amount.is_none()) {
+            return 0.0;
+        }
+
         let max_mod_amount = self
             .slots
             .iter()
-            .map(|s| s.amount[channel_idx])
+            .map(|slot| slot.mix_amount(channel_idx))
             .sum::<Smp>()
             + Smp::EPSILON;
 

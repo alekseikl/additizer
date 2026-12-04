@@ -294,7 +294,7 @@ fn visit(target: &VoiceTarget) -> Visit {
 fn source(slot: usize, amount: StereoSample) -> InputSlot {
     InputSlot {
         src_slot: slot,
-        amount,
+        amount: Some(amount),
     }
 }
 

@@ -488,9 +488,9 @@ impl<E: EngineLinks> UiBridge<E> {
             self.set_direct_link(src, dst);
         } else {
             let amount = if link_amount_fixed(self.output_type(src), meta.data_type) {
-                StereoSample::ONE
+                None
             } else {
-                StereoSample::ZERO
+                Some(StereoSample::ZERO)
             };
             self.add_link(src, dst, amount);
         }
@@ -513,9 +513,8 @@ impl<E: EngineLinks> UiBridge<E> {
 
                 vec![ConnectedInputSource {
                     src: *module_id,
-                    amount: StereoSample::ONE,
+                    amount: None,
                     label: self.display_module_label(*module_id),
-                    amount_fixed: self.link_amount_is_fixed(*module_id, input),
                 }]
             }
             InputSource::Mixed(mixed) => mixed
@@ -525,7 +524,6 @@ impl<E: EngineLinks> UiBridge<E> {
                     src: source.module_id,
                     amount: source.amount,
                     label: self.display_module_label(source.module_id),
-                    amount_fixed: self.link_amount_is_fixed(source.module_id, input),
                 })
                 .collect(),
         }
@@ -588,20 +586,6 @@ impl<E: EngineLinks> UiBridge<E> {
             .get(&module_id)
             .map(|module| module.output_type)
             .unwrap_or(DataType::Audio)
-    }
-
-    fn link_amount_is_fixed(&self, src: ModuleId, dst: InputId) -> bool {
-        let Some(dst_type) = self.routing.modules.get(&dst.module_id).and_then(|module| {
-            module
-                .inputs
-                .iter()
-                .find(|meta| meta.input_type == dst.input_type)
-                .map(|meta| meta.data_type)
-        }) else {
-            return false;
-        };
-
-        link_amount_fixed(self.output_type(src), dst_type)
     }
 
     // Whether `src` may target this destination input
@@ -785,7 +769,7 @@ impl<E: EngineLinks> UiBridge<E> {
         let _ = self.ui_end.send_event(UiEvent::SetDirectLink { src, dst });
     }
 
-    pub fn add_link(&mut self, src: ModuleId, dst: InputId, amount: StereoSample) {
+    pub fn add_link(&mut self, src: ModuleId, dst: InputId, amount: Option<StereoSample>) {
         let _ = self
             .ui_end
             .send_event(UiEvent::AddMixedLink { src, dst, amount });
@@ -871,9 +855,11 @@ impl<E: EngineLinks> UiBridge<E> {
 
     pub fn set_link_amount(&mut self, src: ModuleId, dst: InputId, amount: StereoSample) {
         if self.ui_end.set_link_amount(src, dst, amount)
-            && let Some(sources) = self.routing.routing.get_mut(&dst)
+            && let Some(InputSource::Mixed(sources)) = self.routing.routing.get_mut(&dst)
+            && let Some(source) = sources.iter_mut().find(|source| source.module_id == src)
+            && let Some(src_amount) = &mut source.amount
         {
-            sources.update_amount(src, amount);
+            *src_amount = amount;
         }
     }
 
