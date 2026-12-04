@@ -1086,6 +1086,180 @@ fn add_mixed_link_allows_control_into_audio_input() {
 }
 
 #[test]
+fn add_mixed_link_same_unit_control_forces_unity_amount() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    let svf_id = engine.add_module(ModuleType::Svf);
+    let dst = InputId::new(Input::Cutoff(0), svf_id);
+
+    engine
+        .add_mixed_link(PITCH_MODULE_ID, dst, StereoSample::splat(0.25))
+        .expect("octaves pitch can drive octaves cutoff");
+
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == dst)
+        .expect("cutoff link");
+    assert_eq!(link_amount(&stored.config()), StereoSample::ONE);
+
+    engine.update_link_amount(&PITCH_MODULE_ID, &dst, StereoSample::splat(0.5));
+
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == dst)
+        .expect("cutoff link");
+    assert_eq!(link_amount(&stored.config()), StereoSample::ONE);
+}
+
+#[test]
+fn add_mixed_link_rejects_octave_control_into_audio() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+
+    let err = engine
+        .add_mixed_link(
+            PITCH_MODULE_ID,
+            InputId::new(Input::Phase(0), OSCILLATOR_ID),
+            StereoSample::ONE,
+        )
+        .expect_err("octaves cannot drive audio");
+
+    assert!(err.contains("mismatch") || err.contains("Data types"));
+}
+
+#[test]
+fn add_mixed_link_rejects_octave_control_into_other_unit() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    let env_id = engine.add_module(ModuleType::Envelope);
+
+    let err = engine
+        .add_mixed_link(
+            PITCH_MODULE_ID,
+            InputId::new(Input::Attack(0), env_id),
+            StereoSample::ONE,
+        )
+        .expect_err("octaves cannot drive time");
+
+    assert!(err.contains("mismatch") || err.contains("Data types"));
+}
+
+#[test]
+fn add_mixed_link_normalized_keeps_amount() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    let lfo_id = engine.add_module(ModuleType::Lfo);
+    let svf_id = engine.add_module(ModuleType::Svf);
+    let dst = InputId::new(Input::Cutoff(0), svf_id);
+    let amount = StereoSample::splat(0.25);
+
+    engine
+        .add_mixed_link(lfo_id, dst, amount)
+        .expect("normalized control can drive octaves cutoff");
+
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == dst)
+        .expect("cutoff link");
+    assert_eq!(link_amount(&stored.config()), amount);
+
+    let sustain = InputId::new(Input::Sustain(0), engine.add_module(ModuleType::Envelope));
+    engine
+        .add_mixed_link(lfo_id, sustain, amount)
+        .expect("normalized control can drive normalized sustain");
+
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == sustain)
+        .expect("sustain link");
+    assert_eq!(link_amount(&stored.config()), amount);
+}
+
+#[test]
+fn input_unit_follows_parameter_unit() {
+    assert_eq!(Input::Level(0).unit(), Units::Db);
+    assert_eq!(Input::Drive(1).unit(), Units::Db);
+    assert_eq!(Input::Pitch(0).unit(), Units::Octaves);
+    assert_eq!(Input::PitchShift(0).unit(), Units::Octaves);
+    assert_eq!(Input::Detune(0).unit(), Units::Octaves);
+    assert_eq!(Input::Cutoff(0).unit(), Units::Octaves);
+    assert_eq!(Input::FrequencyShift(0).unit(), Units::Frequency);
+    assert_eq!(Input::Rate(0).unit(), Units::Rate);
+    assert_eq!(Input::Glide(0).unit(), Units::Time);
+    assert_eq!(Input::Attack(0).unit(), Units::Time);
+    assert_eq!(Input::Duration(3).unit(), Units::Time);
+    assert_eq!(Input::LinLevel(0).unit(), Units::Normalized);
+    assert_eq!(Input::Sustain(0).unit(), Units::Normalized);
+    assert_eq!(Input::Amount(0).unit(), Units::Normalized);
+    assert_eq!(Input::Control(0).unit(), Units::Normalized);
+
+    assert!(routing::data_types_compatible(
+        DataType::Control(Units::Octaves),
+        DataType::Control(Units::Octaves),
+    ));
+    assert!(!routing::data_types_compatible(
+        DataType::Control(Units::Octaves),
+        DataType::Control(Units::Time),
+    ));
+    assert!(!routing::data_types_compatible(
+        DataType::Control(Units::Octaves),
+        DataType::Audio,
+    ));
+    assert!(routing::data_types_compatible(
+        DataType::Control(Units::Normalized),
+        DataType::Control(Units::Octaves),
+    ));
+    assert!(routing::data_types_compatible(
+        DataType::Control(Units::Normalized),
+        DataType::Control(Units::Normalized),
+    ));
+    assert!(routing::data_types_compatible(
+        DataType::Control(Units::Normalized),
+        DataType::Audio,
+    ));
+    assert!(routing::link_amount_fixed(
+        DataType::Control(Units::Octaves),
+        DataType::Control(Units::Octaves),
+    ));
+    assert!(!routing::link_amount_fixed(
+        DataType::Control(Units::Normalized),
+        DataType::Control(Units::Normalized),
+    ));
+    assert!(!routing::link_amount_fixed(
+        DataType::Control(Units::Normalized),
+        DataType::Control(Units::Time),
+    ));
+    assert!(!routing::link_amount_fixed(
+        DataType::Control(Units::Normalized),
+        DataType::Audio,
+    ));
+}
+
+#[test]
 fn add_mixed_link_rejects_audio_into_control() {
     let mut engine = make_engine(
         EngineParams::default(),
@@ -2372,7 +2546,7 @@ fn map_slots_assigns_spectral_and_direct_variants() {
         &[
             (HARMONIC_EDITOR_ID, DataType::Spectral, 0),
             (OSCILLATOR_ID, DataType::Audio, 0),
-            (LFO_ID, DataType::Control, 4),
+            (LFO_ID, DataType::Control(Units::Normalized), 4),
             (OUTPUT_MODULE_ID, DataType::Audio, usize::MAX),
         ],
         sources,
@@ -2433,8 +2607,8 @@ fn map_slots_keeps_mixed_amounts() {
 
     let mapped = mapped_slots(
         &[
-            (ENVELOPE_AMP_ID, DataType::Control, 2),
-            (EXPRESSIONS_ID, DataType::Control, 7),
+            (ENVELOPE_AMP_ID, DataType::Control(Units::Normalized), 2),
+            (EXPRESSIONS_ID, DataType::Control(Units::Normalized), 7),
             (OSCILLATOR_ID, DataType::Audio, 0),
         ],
         sources,

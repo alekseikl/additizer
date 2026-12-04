@@ -6,7 +6,8 @@ use crate::synth_engine::{
     automation::NUM_EXT_PARAMS,
     modules::Output,
     routing::{
-        MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams, data_types_compatible,
+        MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams,
+        data_types_compatible, link_amount_fixed,
     },
     synth_module::SynthModule,
     voices_handler::{DecayingVoices, PlayingVoices, VoicesHandler},
@@ -46,7 +47,7 @@ pub(crate) use nth_element::NthElement;
 pub use routing::{
     AUDIO_TO_UI_RING_CAPACITY, DataType, Expression, ExpressionEvent, Input, InputId, InputSource,
     LevelType, MIN_MODULE_ID, MixType, ModuleId, OUTPUT_LEVEL, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
-    UI_TO_AUDIO_RING_CAPACITY, VoiceEvent,
+    UI_TO_AUDIO_RING_CAPACITY, Units, VoiceEvent,
 };
 pub use smooth::{SmoothedSampleParams, Smoother};
 pub use stereo_sample::StereoSample;
@@ -458,6 +459,10 @@ impl<E: EngineLinks> SynthEngine<E> {
     }
 
     pub fn update_link_amount(&mut self, src: &ModuleId, dst: &InputId, amount: StereoSample) {
+        if self.fixed_link_amount(*src, *dst).is_some() {
+            return;
+        }
+
         if let Some(inputs) = self.input_sources.get_mut(dst)
             && inputs.update_amount(*src, amount)
             && let Some(src_slot) = self.modules.get(src).map(|m| m.output_slot())
@@ -899,6 +904,20 @@ impl<E: EngineLinks> SynthEngine<E> {
         Ok(())
     }
 
+    /// `Some(1.0)` when this control link's amount is fixed by matching units.
+    fn fixed_link_amount(&self, src: ModuleId, dst: InputId) -> Option<StereoSample> {
+        let src_type = self.modules.get(&src)?.output_type();
+        let dst_type = self
+            .modules
+            .get(&dst.module_id)?
+            .inputs()
+            .iter()
+            .find(|meta| meta.input_type == dst.input_type)
+            .map(|meta| meta.data_type)?;
+
+        link_amount_fixed(src_type, dst_type).then_some(StereoSample::ONE)
+    }
+
     fn get_links(&self) -> Vec<ModuleLink> {
         self.input_sources
             .iter()
@@ -1000,7 +1019,7 @@ impl<E: EngineLinks> SynthEngine<E> {
 
                     sources.push(MixedSource {
                         module_id: *src,
-                        amount: *amount,
+                        amount: self.fixed_link_amount(*src, *dst).unwrap_or(*amount),
                     });
                 }
             }

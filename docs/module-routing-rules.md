@@ -4,7 +4,7 @@ A patch is a directed graph. Edges target `InputId = (module_id, Input)`. Proces
 
 |                  |                          |
 | ---------------- | ------------------------ |
-| Data types       | Audio, Control, Spectral |
+| Data types       | Audio, Control(Unit), Spectral |
 | Link kinds       | Direct, Mixed            |
 | Output module id | `0`                      |
 | Fixed pitch id   | `-1` (`PITCH_MODULE_ID`) |
@@ -12,10 +12,10 @@ A patch is a directed graph. Edges target `InputId = (module_id, Input)`. Proces
 
 ## Link kinds
 
-| Kind   | Cardinality on dst                  | Amount                    |
-| ------ | ----------------------------------- | ------------------------- |
-| Direct | Exactly one source (replaces prior) | Implicit `1.0`            |
-| Mixed  | Many sources; each `src` once       | `StereoSample` per source |
+| Kind   | Cardinality on dst                  | Amount                                                                 |
+| ------ | ----------------------------------- | ---------------------------------------------------------------------- |
+| Direct | Exactly one source (replaces prior) | Implicit `1.0`                                                         |
+| Mixed  | Many sources; each `src` once       | `StereoSample` per source, unless a control link fixes it at `1.0`    |
 
 Input kind is fixed by `InputMeta.is_direct`, declared by the module in `inputs()` via the `InputMeta` constructors (`routing.rs`): `direct_audio` / `audio`, `direct_control` / `control`, `spectral`. Direct and Mixed cannot share an `InputId`. Spectral inputs are Direct only (`InputMeta::spectral` always sets `is_direct`).
 
@@ -30,13 +30,20 @@ Per-link checks only — does **not** check acyclicity. Checks run in this order
 | Endpoints exist  | `src` and `dst.module_id` in `modules`                                      | `"Invalid node."`                                                     |
 | Input exists     | `dst.input_type` in `dst_module.inputs()`                                   | `"Invalid destination input."`                                        |
 | Kind matches     | Direct ↔ `is_direct`; Mixed ↔ `!is_direct`                                  | `"Mixed inputs require add_mixed_link."` / `"Direct inputs require set_direct_link."` |
-| Types compatible | `data_types_compatible`: equal types, or Control → Audio                    | `"Data types mismatch."`                                              |
+| Types compatible | `data_types_compatible` (see below)                                         | `"Data types mismatch."`                                              |
 
-| src \\ dst | Audio | Control | Spectral |
-| ---------- | ----- | ------- | -------- |
-| Audio      | yes   | no      | no       |
-| Control    | yes   | yes     | no       |
-| Spectral   | no    | no      | yes      |
+`Input::unit()` is the control unit of each input. `InputMeta::control` / `direct_control` store it as `DataType::Control(input.unit())`. Audio and spectral inputs stay `DataType::Audio` / `DataType::Spectral`; their `unit()` is `Normalized` and is not what the compatibility check reads.
+
+Control modules output `DataType::Control(Units::Normalized)`, except Pitch, which outputs `DataType::Control(Units::Octaves)`.
+
+| src \\ dst              | Audio                         | Control, same unit                          | Control, other unit              | Spectral |
+| ----------------------- | ----------------------------- | ------------------------------------------- | -------------------------------- | -------- |
+| Audio                   | yes                           | no                                          | no                               | no       |
+| Control (Normalized)    | yes, mixed links have amount  | yes, mixed links have amount                | yes, mixed links have amount     | no       |
+| Control (other unit)    | no                            | yes, amount fixed at `1.0`, no amount slider | no                              | no       |
+| Spectral                | no                            | no                                          | no                               | yes      |
+
+Normalized → Normalized uses an amount, the same as Normalized → any other unit. A same-unit link whose unit is not Normalized (`link_amount_fixed`) stores `StereoSample::ONE`. `update_link_amount` leaves it unchanged, and the input mixer omits that source's amount slider. Direct links stay at implicit `1.0` with no slider.
 
 ## Acyclicity (`setup_routing`)
 

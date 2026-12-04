@@ -1,5 +1,5 @@
 use addi_engine::{
-    DataType, ModuleId, Smp,
+    DataType, ModuleId, Smp, Units,
     routing::{EngineAudioEnd, InputMeta, ProcessContext},
     synth_module::SynthModule,
 };
@@ -59,7 +59,7 @@ impl SynthModule for Control {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control
+        DataType::Control(Units::Normalized)
     }
 
     fn output_slot(&self) -> usize {

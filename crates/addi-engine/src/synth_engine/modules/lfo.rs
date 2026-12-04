@@ -25,7 +25,7 @@ use crate::synth_engine::{
     phase::Phase,
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
-        RouterFactory, SamplesOutput, VoiceEvent, VoiceTarget,
+        RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceTarget,
     },
     smooth::SmoothedSample,
     synth_module::SynthModule,
@@ -335,7 +335,7 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control
+        DataType::Control(Units::Normalized)
     }
 
     fn output_slot(&self) -> usize {

@@ -93,7 +93,7 @@ pub(super) fn assign_slots(
                         slot: src_output_slot,
                     });
                 } else {
-                    assert_matches!(src_data_type, DataType::Audio | DataType::Control);
+                    assert_matches!(src_data_type, DataType::Audio | DataType::Control(_));
 
                     dst_module.push(InputSlots::Direct {
                         input_type: input.input_type,
@@ -110,7 +110,7 @@ pub(super) fn assign_slots(
                         .copied()
                         .expect("should be in place");
 
-                    assert_matches!(src_data_type, DataType::Audio | DataType::Control);
+                    assert_matches!(src_data_type, DataType::Audio | DataType::Control(_));
 
                     slots.push(InputSlot {
                         src_slot: src_output_slot,

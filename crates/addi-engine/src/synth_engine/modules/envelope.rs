@@ -19,7 +19,8 @@ use crate::{
         buffer::{VoicesLayout, new_voices_layout},
         routing::{
             ControlRouterType, DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId,
-            ProcessContext, RouterFactory, SamplesOutput, VoiceEvent, VoiceRouter, VoiceTarget,
+            ProcessContext, RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceRouter,
+            VoiceTarget,
         },
         synth_module::SynthModule,
         types::Smp,
@@ -449,7 +450,7 @@ impl<L: EnvelopeLinks> SynthModule for Envelope<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control
+        DataType::Control(Units::Normalized)
     }
 
     fn output_slot(&self) -> usize {

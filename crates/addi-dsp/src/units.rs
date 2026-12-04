@@ -120,7 +120,7 @@ pub enum DisplayUnits {
     Frequency,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Units {
     Normalized,
     Db,

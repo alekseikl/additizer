@@ -105,14 +105,14 @@ impl OutputsArena {
     pub fn allocate_slot(&mut self, module: &mut impl SynthModule) {
         match module.output_type() {
             DataType::Audio => module.set_output_slot(self.allocate_samples_slot(false)),
-            DataType::Control => module.set_output_slot(self.allocate_samples_slot(true)),
+            DataType::Control(_) => module.set_output_slot(self.allocate_samples_slot(true)),
             DataType::Spectral => module.set_output_slot(self.allocate_spectral_slot()),
         }
     }
 
     pub fn free_slot(&mut self, module: &impl SynthModule) {
         match module.output_type() {
-            DataType::Audio | DataType::Control => self.free_samples_slot(module.output_slot()),
+            DataType::Audio | DataType::Control(_) => self.free_samples_slot(module.output_slot()),
             DataType::Spectral => self.free_spectral_slot(module.output_slot()),
         }
     }

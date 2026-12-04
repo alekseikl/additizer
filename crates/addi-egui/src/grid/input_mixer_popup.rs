@@ -121,11 +121,15 @@ impl InputMixerPopup {
             ui.add(Label::new(&src.label).truncate());
         });
 
-        let mut amount = src.amount;
-        let slider_response = ui.add(self.input.amount_slider(&mut amount));
+        if src.amount_fixed {
+            ui.label("");
+        } else {
+            let mut amount = src.amount;
+            let slider_response = ui.add(self.input.amount_slider(&mut amount));
 
-        if slider_response.changed() {
-            bridge.set_link_amount(src.src, input_id, amount);
+            if slider_response.changed() {
+                bridge.set_link_amount(src.src, input_id, amount);
+            }
         }
 
         if Self::remove_button(ui)

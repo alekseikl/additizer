@@ -30,6 +30,8 @@ pub struct ConnectedInputSource {
     pub src: ModuleId,
     pub amount: StereoSample,
     pub label: String,
+    /// Amount is locked at 1. The link-amount slider is omitted.
+    pub amount_fixed: bool,
 }
 
 #[derive(Clone)]

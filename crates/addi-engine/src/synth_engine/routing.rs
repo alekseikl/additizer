@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
+pub use addi_dsp::Units;
+
 use crate::{
     synth_engine::note_to_pitch,
     synth_engine::{Smp, StereoSample, config::LinkConfig},
@@ -32,7 +34,7 @@ pub const AUDIO_TO_UI_RING_CAPACITY: usize = 64;
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum DataType {
     Audio,
-    Control,
+    Control(Units),
     Spectral,
 }
 
@@ -126,6 +128,46 @@ impl Input {
             | Self::Duration(index) => index,
         }
     }
+
+    /// Control unit carried by this input.
+    ///
+    /// Audio and spectral inputs are `Normalized`. Routing still uses their `DataType`,
+    /// so a control output connects to them only through the normalized-to-audio rule.
+    pub const fn unit(self) -> Units {
+        match self {
+            Self::Level(_) | Self::Distortion(_) | Self::ClippingLevel(_) | Self::Drive(_) => {
+                Units::Db
+            }
+            Self::Pitch(_) | Self::PitchShift(_) | Self::Detune(_) | Self::Cutoff(_) => {
+                Units::Octaves
+            }
+            Self::FrequencyShift(_) => Units::Frequency,
+            Self::Rate(_) => Units::Rate,
+            Self::Glide(_)
+            | Self::Delay(_)
+            | Self::Attack(_)
+            | Self::Hold(_)
+            | Self::Decay(_)
+            | Self::Release(_)
+            | Self::Duration(_) => Units::Time,
+            Self::Audio(_)
+            | Self::Control(_)
+            | Self::LinLevel(_)
+            | Self::Pan(_)
+            | Self::DetuneFocus(_)
+            | Self::GlideSlope(_)
+            | Self::Phase(_)
+            | Self::PhaseSteal(_)
+            | Self::Spectrum(_)
+            | Self::SpectrumTo(_)
+            | Self::Blend(_)
+            | Self::PhasesBlend(_)
+            | Self::LevelsBlend(_)
+            | Self::Resonance(_)
+            | Self::Sustain(_)
+            | Self::Amount(_) => Units::Normalized,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -155,7 +197,7 @@ impl InputMeta {
     pub const fn direct_control(input: Input) -> Self {
         Self {
             input_type: input,
-            data_type: DataType::Control,
+            data_type: DataType::Control(input.unit()),
             is_direct: true,
         }
     }
@@ -163,7 +205,7 @@ impl InputMeta {
     pub const fn control(input: Input) -> Self {
         Self {
             input_type: input,
-            data_type: DataType::Control,
+            data_type: DataType::Control(input.unit()),
             is_direct: false,
         }
     }
@@ -449,8 +491,28 @@ impl InputSource {
     }
 }
 
+/// Whether `src` may feed `dst`.
+///
+/// Audio and spectral outputs connect only to the same type. A control output connects to a
+/// control input of the same unit. `Units::Normalized` also connects to every control input and
+/// to audio inputs.
 pub fn data_types_compatible(src: DataType, dst: DataType) -> bool {
-    src == dst || (dst == DataType::Audio && src == DataType::Control)
+    match (src, dst) {
+        (DataType::Audio, DataType::Audio) | (DataType::Spectral, DataType::Spectral) => true,
+        (DataType::Control(Units::Normalized), DataType::Control(_) | DataType::Audio) => true,
+        (DataType::Control(src_unit), DataType::Control(dst_unit)) => src_unit == dst_unit,
+        _ => false,
+    }
+}
+
+/// Same-unit control links, other than Normalized, always use amount 1.
+pub fn link_amount_fixed(src: DataType, dst: DataType) -> bool {
+    match (src, dst) {
+        (DataType::Control(src_unit), DataType::Control(dst_unit)) => {
+            src_unit != Units::Normalized && src_unit == dst_unit
+        }
+        _ => false,
+    }
 }
 
 #[derive(Clone)]

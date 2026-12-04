@@ -88,7 +88,7 @@ impl SelectInputPopup {
                 ctx.events.push(GridEvent::Moved(self.dst));
                 ui.close();
 
-                if !input.is_direct {
+                if input.needs_amount {
                     return Some(input.input_type);
                 }
             }

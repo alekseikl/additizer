@@ -23,7 +23,7 @@ use crate::synth_engine::{
     buffer::{VoicesLayout, new_voices_layout},
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
-        RouterFactory, SamplesOutput, VoiceEvent, VoiceTarget,
+        RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceTarget,
     },
     synth_module::SynthModule,
     voices::NUM_CHANNELS,
@@ -679,7 +679,7 @@ impl<L: MultiEnvelopeLinks> SynthModule for MultiEnvelope<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control
+        DataType::Control(Units::Normalized)
     }
 
     fn output_slot(&self) -> usize {

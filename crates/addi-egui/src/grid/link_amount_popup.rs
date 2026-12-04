@@ -33,6 +33,10 @@ impl LinkAmountPopup {
             return true;
         };
 
+        if src.amount_fixed {
+            return true;
+        }
+
         let Some(popup) = Popup::from_response(response)
             .kind(PopupKind::Popup)
             .close_behavior(PopupCloseBehavior::CloseOnClickOutside)

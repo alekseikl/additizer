@@ -290,7 +290,7 @@ impl DataTypeUi for DataType {
     fn hue(&self) -> f32 {
         match self {
             Self::Audio => 0.0,
-            Self::Control => 0.36,
+            Self::Control(_) => 0.36,
             Self::Spectral => 0.84,
         }
     }

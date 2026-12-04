@@ -18,7 +18,7 @@ use crate::{
         },
         routing::{
             ControlRouterType, DataType, InputMeta, ProcessContext, RouterFactory, SamplesOutput,
-            VoiceEvent, VoiceTarget,
+            Units, VoiceEvent, VoiceTarget,
         },
         synth_module::SynthModule,
     },
@@ -287,7 +287,7 @@ impl<L: AutomationLinks> SynthModule for Automation<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control
+        DataType::Control(Units::Normalized)
     }
 
     fn output_slot(&self) -> usize {

@@ -5,7 +5,7 @@ use addi_dsp::SmoothedSample;
 use super::{OutputRouterType, OutputVoiceState, VoiceLane, VoiceOutput, VoicesBlock};
 use crate::synth_engine::{
     ComplexSample, DataType, EngineAudioEnd, HostTimeline, Input, ModuleId, NUM_CHANNELS,
-    SPECTRAL_BUFFER_SIZE, SmoothedSampleParams, Smp, StereoSample,
+    SPECTRAL_BUFFER_SIZE, SmoothedSampleParams, Smp, StereoSample, Units,
     buffer::{VoicesLayout, zero_buffer},
     engine_io::{UiEvent, VoicesTelemetry},
     routing::{
@@ -154,7 +154,7 @@ impl Rig {
     }
 
     fn alloc_control(&mut self) -> usize {
-        self.alloc(DataType::Control)
+        self.alloc(DataType::Control(Units::Normalized))
     }
 
     fn alloc_spectral(&mut self) -> usize {
@@ -1091,7 +1091,7 @@ fn control_for_voices_skips_triggered_voices_until_the_trigger_stage() {
 fn control_for_voices_panics_when_the_slot_is_freed() {
     let mut rig = Rig::new(vec![PlayingVoice::new(0, 60)]);
     let slot = rig.alloc_control();
-    rig.free(slot, DataType::Control);
+    rig.free(slot, DataType::Control(Units::Normalized));
 
     let mut ctx = rig.context();
     ctx.control(MODULE_ID, slot).for_voices(|_, _, _| {});
