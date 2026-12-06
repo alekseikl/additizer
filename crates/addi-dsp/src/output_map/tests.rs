@@ -44,7 +44,7 @@ fn octaves_are_shown_in_semitones_and_default_at_zero() {
 
 #[test]
 fn time_skews_toward_zero_seconds() {
-    let output = OutputMap::Time { min: 0.0, max: 8.0 };
+    let output = OutputMap::Time { max: 8.0 };
 
     assert_eq!(output.map_signal(0.0), 0.0);
     assert_eq!(output.map_signal(1.0), 8.0);
@@ -84,7 +84,7 @@ fn param_unit_uses_the_fixed_scale_label() {
         .param_unit(),
         "st"
     );
-    assert_eq!(OutputMap::Time { min: 0.0, max: 1.0 }.param_unit(), "s");
+    assert_eq!(OutputMap::Time { max: 1.0 }.param_unit(), "s");
     assert_eq!(OutputMap::Rate { max: 8.0 }.param_unit(), "");
 }
 
@@ -110,14 +110,11 @@ fn sanitize_clamps_ranges_and_keeps_min_below_max() {
         }
     );
     assert_eq!(
-        OutputMap::Time {
-            min: -4.0,
-            max: 40.0,
-        }
-        .sanitized(),
-        OutputMap::Time {
-            min: 0.0,
-            max: MAX_DURATION,
-        }
+        OutputMap::Time { max: 40.0 }.sanitized(),
+        OutputMap::Time { max: MAX_DURATION }
+    );
+    assert_eq!(
+        OutputMap::Time { max: -4.0 }.sanitized(),
+        OutputMap::Time { max: 0.0 }
     );
 }

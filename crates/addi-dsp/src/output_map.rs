@@ -37,8 +37,8 @@ pub enum OutputMap {
         min: Smp,
         max: Smp,
     },
+    /// Seconds, from 0 up to `max`.
     Time {
-        min: Smp,
         max: Smp,
     },
     Rate {
@@ -64,7 +64,6 @@ impl OutputMap {
                 max: DEFAULT_OCTAVE_SPAN,
             },
             Units::Time => Self::Time {
-                min: 0.0,
                 max: DEFAULT_TIME_SPAN,
             },
             Units::Rate => Self::Rate {
@@ -104,10 +103,9 @@ impl OutputMap {
                 let (min, max) = ordered(min, max, -OCTAVE_LIMIT, OCTAVE_LIMIT);
                 Self::Octaves { min, max }
             }
-            Self::Time { min, max } => {
-                let (min, max) = ordered(min, max, 0.0, MAX_DURATION);
-                Self::Time { min, max }
-            }
+            Self::Time { max } => Self::Time {
+                max: finite(max, 0.0, MAX_DURATION),
+            },
             Self::Rate { max } => Self::Rate {
                 max: finite(max, RATE_UPPER_MIN, RATE_UPPER_MAX),
             },
@@ -122,11 +120,6 @@ impl OutputMap {
             }
             .sanitized(),
             Self::Octaves { max, .. } => Self::Octaves {
-                min: min.min(max),
-                max,
-            }
-            .sanitized(),
-            Self::Time { max, .. } => Self::Time {
                 min: min.min(max),
                 max,
             }
@@ -147,11 +140,7 @@ impl OutputMap {
                 max: max.max(min),
             }
             .sanitized(),
-            Self::Time { min, .. } => Self::Time {
-                min,
-                max: max.max(min),
-            }
-            .sanitized(),
+            Self::Time { .. } => Self::Time { max }.sanitized(),
             Self::Rate { .. } => Self::Rate { max }.sanitized(),
             other => other,
         }
@@ -165,7 +154,7 @@ impl OutputMap {
             Self::Normalized { bipolar: false } => t,
             Self::Normalized { bipolar: true } => t.mul_add(2.0, -1.0),
             Self::Db { min, max } | Self::Octaves { min, max } => lerp(t, min, max),
-            Self::Time { min, max } => map_time(t, min, max),
+            Self::Time { max } => map_time(t, max),
             Self::Rate { max } => max.powf(t.mul_add(2.0, -1.0)),
         }
     }
@@ -232,7 +221,7 @@ impl OutputMap {
             Self::Normalized { bipolar: false } => signal.clamp(0.0, 1.0),
             Self::Normalized { bipolar: true } => (signal.clamp(-1.0, 1.0) + 1.0) * 0.5,
             Self::Db { min, max } | Self::Octaves { min, max } => unlerp(signal, min, max),
-            Self::Time { min, max } => unmap_time(signal, min, max),
+            Self::Time { max } => unmap_time(signal, max),
             Self::Rate { max } => unmap_rate(signal, max),
         }
     }
@@ -244,11 +233,11 @@ impl Hash for OutputMap {
 
         match *self {
             Self::Normalized { bipolar } => bipolar.hash(state),
-            Self::Db { min, max } | Self::Octaves { min, max } | Self::Time { min, max } => {
+            Self::Db { min, max } | Self::Octaves { min, max } => {
                 min.to_bits().hash(state);
                 max.to_bits().hash(state);
             }
-            Self::Rate { max } => max.to_bits().hash(state),
+            Self::Time { max } | Self::Rate { max } => max.to_bits().hash(state),
         }
     }
 }
@@ -279,43 +268,20 @@ fn unlerp(value: Smp, min: Smp, max: Smp) -> Smp {
     }
 }
 
-fn skew_unit(value: Smp) -> Smp {
-    value.abs().powf(TIME_SKEW.recip()) * value.signum()
-}
-
-fn unskew_unit(value: Smp) -> Smp {
-    value.abs().powf(TIME_SKEW) * value.signum()
-}
-
-fn map_time(t: Smp, min: Smp, max: Smp) -> Smp {
-    let scale = min.abs().max(max.abs());
-
-    if scale == 0.0 {
+fn map_time(t: Smp, max: Smp) -> Smp {
+    if max <= 0.0 {
         return 0.0;
     }
 
-    let from = skew_unit(min / scale);
-    let to = skew_unit(max / scale);
-    unskew_unit(from + t * (to - from)) * scale
+    t.powf(TIME_SKEW) * max
 }
 
-fn unmap_time(signal: Smp, min: Smp, max: Smp) -> Smp {
-    let scale = min.abs().max(max.abs());
-
-    if scale == 0.0 {
+fn unmap_time(signal: Smp, max: Smp) -> Smp {
+    if max <= 0.0 {
         return 0.0;
     }
 
-    let from = skew_unit(min / scale);
-    let to = skew_unit(max / scale);
-    let span = to - from;
-
-    if span == 0.0 {
-        return 0.0;
-    }
-
-    let signal = signal.clamp(min, max);
-    ((skew_unit(signal / scale) - from) / span).clamp(0.0, 1.0)
+    (signal.clamp(0.0, max) / max).powf(TIME_SKEW.recip())
 }
 
 fn unmap_rate(signal: Smp, max: Smp) -> Smp {

@@ -139,18 +139,24 @@ impl AutomationUI {
                     |min, max| OutputMap::Octaves { min, max },
                     param_bridge,
                 ),
-                OutputMap::Time { min, max } => edit_bounds(
-                    ui,
-                    min,
-                    max,
-                    BoundDrag {
+                OutputMap::Time { max } => {
+                    ui.label(format_bound(Units::Time, 0.0))
+                        .on_hover_text("Lower bound is 0 seconds");
+                    ui.label("to");
+                    let mut max = max.round() as i32;
+                    let drag = BoundDrag {
                         range: 0..=MAX_DURATION as i32,
                         units: Units::Time,
                         hover: "Skewed toward 0 seconds. The parameter default is 0",
-                    },
-                    |min, max| OutputMap::Time { min, max },
-                    param_bridge,
-                ),
+                    };
+                    if ui
+                        .add(unit_drag(&mut max, &drag))
+                        .on_hover_text(drag.hover)
+                        .changed()
+                    {
+                        param_bridge.set_output(OutputMap::Time { max: max as Smp });
+                    }
+                }
                 OutputMap::Rate { max } => {
                     let lower = max.recip();
                     ui.label(Units::Rate.format(lower, DisplayUnits::Semitones))

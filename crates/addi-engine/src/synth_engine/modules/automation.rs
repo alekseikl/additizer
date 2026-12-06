@@ -30,7 +30,7 @@ use crate::{
     voices::LEFT_CHANNEL,
 };
 
-pub const NUM_EXT_PARAMS: usize = 8;
+pub const NUM_EXT_PARAMS: usize = 16;
 
 struct Params {
     param_index: Option<usize>,
