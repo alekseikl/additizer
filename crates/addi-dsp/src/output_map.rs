@@ -95,13 +95,7 @@ impl OutputMap {
 
     /// Unit label for hosts that keep the unit out of the value text.
     pub fn param_unit(self) -> &'static str {
-        match self {
-            Self::Normalized { .. } => "%",
-            Self::Db { .. } => "dB",
-            Self::Octaves { .. } => "st",
-            Self::Time { .. } => "s",
-            Self::Rate { .. } => "",
-        }
+        self.units().fixed_scale_unit(self.display_units())
     }
 
     pub fn sanitized(self) -> Self {
@@ -224,14 +218,10 @@ impl OutputMap {
         let display = self.display_units();
 
         if include_unit {
-            return units.format(signal, display);
+            units.format(signal, display)
+        } else {
+            units.format_fixed_scale(signal, display)
         }
-
-        if matches!(self, Self::Time { .. }) {
-            return format_seconds(signal);
-        }
-
-        units.format_input(signal, display)
     }
 
     pub fn parse_text(self, text: &str) -> Option<Smp> {
@@ -350,22 +340,6 @@ fn parse_normalized(text: &str) -> Option<Smp> {
     let percent = text.ends_with('%');
     let number: Smp = text.trim_end_matches('%').trim().parse().ok()?;
     Some(if percent { number / 100.0 } else { number })
-}
-
-fn format_seconds(value: Smp) -> String {
-    let value = if value == 0.0 { 0.0 } else { value };
-    let mut text = format!("{value:.3}");
-
-    if text.contains('.') {
-        while text.ends_with('0') {
-            text.pop();
-        }
-        if text.ends_with('.') {
-            text.pop();
-        }
-    }
-
-    text
 }
 
 #[cfg(test)]

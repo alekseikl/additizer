@@ -54,7 +54,7 @@ fn time_skews_around_zero_seconds() {
     // Halfway from 0 seconds to +8 seconds lands at 2 seconds, matching skew 2.
     assert!((output.map_signal(0.75) - 2.0).abs() < 1.0e-5);
     assert_eq!(output.default_normalized(), 0.5);
-    assert_eq!(output.format_normalized(0.5, false), "0");
+    assert_eq!(output.format_normalized(0.5, false), "0.000");
 }
 
 #[test]
@@ -66,6 +66,36 @@ fn rate_is_logarithmic_and_defaults_at_one() {
     assert!((output.map_signal(1.0) - 50.0).abs() < 1.0e-4);
     assert_eq!(output.default_normalized(), 0.5);
     assert_eq!(output.parse_text("1"), Some(0.5));
+}
+
+#[test]
+fn param_unit_uses_the_fixed_scale_label() {
+    assert_eq!(OutputMap::default().param_unit(), "%");
+    assert_eq!(
+        OutputMap::Db {
+            min: -12.0,
+            max: 12.0
+        }
+        .param_unit(),
+        "dB"
+    );
+    assert_eq!(
+        OutputMap::Octaves {
+            min: -1.0,
+            max: 1.0
+        }
+        .param_unit(),
+        "st"
+    );
+    assert_eq!(
+        OutputMap::Time {
+            min: -1.0,
+            max: 1.0
+        }
+        .param_unit(),
+        "s"
+    );
+    assert_eq!(OutputMap::Rate { max: 8.0 }.param_unit(), "");
 }
 
 #[test]

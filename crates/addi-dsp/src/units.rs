@@ -183,6 +183,40 @@ impl Units {
         self.display_value(value, display).format_input()
     }
 
+    /// Unit label kept separate from the fixed-scale value text.
+    pub fn fixed_scale_unit(self, display: DisplayUnits) -> &'static str {
+        match self {
+            Self::Normalized => "%",
+            Self::Db => "dB",
+            Self::Rolloff => "dB/oct",
+            Self::Octaves => match display {
+                DisplayUnits::Semitones => "st",
+                DisplayUnits::Frequency => "Hz",
+            },
+            Self::Frequency => "Hz",
+            Self::Rate => "",
+            Self::Time => "s",
+        }
+    }
+
+    /// Bare number in this unit's fixed scale: seconds, semitones, or hertz.
+    pub fn format_fixed_scale(&self, value: Smp, display: DisplayUnits) -> String {
+        match self {
+            Self::Normalized => DisplayValue::Percents(value * 100.0).format_input(),
+            Self::Db => DisplayValue::Db(value).format_input(),
+            Self::Rolloff => DisplayValue::Rolloff(value).format_input(),
+            Self::Octaves => match display {
+                DisplayUnits::Frequency => {
+                    DisplayValue::Hz(pitch_to_freq(C4_PITCH + value)).format_input()
+                }
+                DisplayUnits::Semitones => DisplayValue::Semitones(value * 12.0).format_input(),
+            },
+            Self::Frequency => DisplayValue::Hz(value).format_input(),
+            Self::Rate => DisplayValue::Rate(value).format_input(),
+            Self::Time => DisplayValue::Secs(value).format_input(),
+        }
+    }
+
     pub fn parse_mono(&self, text: &str, display: DisplayUnits) -> Option<Smp> {
         Some(self.parse(text, false, display)?.left())
     }

@@ -233,7 +233,90 @@ fn format_input_trims_default_units_and_trailing_zeros() {
     );
     assert_eq!(
         Units::Time.format_input(1.4, DisplayUnits::default()),
-        "1.4"
+        "1.400"
+    );
+}
+
+#[test]
+fn fixed_scale_unit_is_the_host_label() {
+    assert_eq!(
+        Units::Normalized.fixed_scale_unit(DisplayUnits::default()),
+        "%"
+    );
+    assert_eq!(Units::Db.fixed_scale_unit(DisplayUnits::default()), "dB");
+    assert_eq!(
+        Units::Rolloff.fixed_scale_unit(DisplayUnits::default()),
+        "dB/oct"
+    );
+    assert_eq!(
+        Units::Octaves.fixed_scale_unit(DisplayUnits::Semitones),
+        "st"
+    );
+    assert_eq!(
+        Units::Octaves.fixed_scale_unit(DisplayUnits::Frequency),
+        "Hz"
+    );
+    assert_eq!(
+        Units::Frequency.fixed_scale_unit(DisplayUnits::default()),
+        "Hz"
+    );
+    assert_eq!(Units::Rate.fixed_scale_unit(DisplayUnits::default()), "");
+    assert_eq!(Units::Time.fixed_scale_unit(DisplayUnits::default()), "s");
+}
+
+#[test]
+fn format_fixed_scale_stays_in_seconds_semitones_and_hertz() {
+    assert_eq!(
+        Units::Time.format_fixed_scale(0.004, DisplayUnits::default()),
+        "0.004"
+    );
+    assert_eq!(
+        Units::Time.format_fixed_scale(1.4, DisplayUnits::default()),
+        "1.400"
+    );
+    assert_eq!(
+        Units::Time.format_fixed_scale(-0.0, DisplayUnits::default()),
+        "0.000"
+    );
+    assert_eq!(
+        Units::Octaves.format_fixed_scale(50.0 / 1_200.0, DisplayUnits::Semitones),
+        "0.5"
+    );
+    assert_eq!(
+        Units::Octaves.format_fixed_scale(12.5 / 12.0, DisplayUnits::Semitones),
+        "12.5"
+    );
+    assert_eq!(
+        Units::Octaves.format_fixed_scale(0.0, DisplayUnits::Semitones),
+        "0"
+    );
+    assert_eq!(
+        Units::Frequency.format_fixed_scale(440.0, DisplayUnits::default()),
+        "440"
+    );
+    assert_eq!(
+        Units::Frequency.format_fixed_scale(2_500.0, DisplayUnits::default()),
+        "2500"
+    );
+    assert_eq!(
+        Units::Octaves.format_fixed_scale(freq_to_c4_pitch(2_500.0), DisplayUnits::Frequency),
+        "2500"
+    );
+    assert_eq!(
+        Units::Normalized.format_fixed_scale(0.5, DisplayUnits::default()),
+        "50"
+    );
+    assert_eq!(
+        Units::Db.format_fixed_scale(-6.0, DisplayUnits::default()),
+        "-6"
+    );
+    assert_eq!(
+        Units::Rolloff.format_fixed_scale(24.0, DisplayUnits::default()),
+        "24"
+    );
+    assert_eq!(
+        Units::Rate.format_fixed_scale(0.02, DisplayUnits::default()),
+        "0.02"
     );
 }
 
