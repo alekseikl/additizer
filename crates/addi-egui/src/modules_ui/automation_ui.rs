@@ -120,10 +120,8 @@ impl AutomationUI {
                     min,
                     max,
                     BoundDrag {
-                        range: DB_MIN..=DB_MAX,
-                        speed: 0.1,
+                        range: DB_MIN as i32..=DB_MAX as i32,
                         units: Units::Db,
-                        display: DisplayUnits::default(),
                         hover: "Maps [0, 1] across this range. The parameter default is 0 dB",
                     },
                     |min, max| OutputMap::Db { min, max },
@@ -134,10 +132,8 @@ impl AutomationUI {
                     min,
                     max,
                     BoundDrag {
-                        range: -OCTAVE_LIMIT..=OCTAVE_LIMIT,
-                        speed: 1.0 / 120.0,
+                        range: -OCTAVE_LIMIT as i32..=OCTAVE_LIMIT as i32,
                         units: Units::Octaves,
-                        display: DisplayUnits::Semitones,
                         hover: "Shown in semitones. The parameter default is 0 st",
                     },
                     |min, max| OutputMap::Octaves { min, max },
@@ -148,10 +144,8 @@ impl AutomationUI {
                     min,
                     max,
                     BoundDrag {
-                        range: -TIME_LIMIT..=TIME_LIMIT,
-                        speed: 0.01,
+                        range: -TIME_LIMIT as i32..=TIME_LIMIT as i32,
                         units: Units::Time,
-                        display: DisplayUnits::default(),
                         hover: "Skewed around 0 seconds. The parameter default is 0",
                     },
                     |min, max| OutputMap::Time { min, max },
@@ -159,15 +153,13 @@ impl AutomationUI {
                 ),
                 OutputMap::Rate { max } => {
                     let lower = max.recip();
-                    ui.label(Units::Rate.format(lower, DisplayUnits::default()))
+                    ui.label(Units::Rate.format(lower, DisplayUnits::Semitones))
                         .on_hover_text("Lower bound is 1 divided by the upper bound");
                     ui.label("to");
-                    let mut max = max;
+                    let mut max = max.round() as i32;
                     let drag = BoundDrag {
-                        range: RATE_UPPER_MIN..=RATE_UPPER_MAX,
-                        speed: 0.1,
+                        range: RATE_UPPER_MIN as i32..=RATE_UPPER_MAX as i32,
                         units: Units::Rate,
-                        display: DisplayUnits::default(),
                         hover: "Logarithmic from 1/upper to upper. The middle value is 1",
                     };
                     if ui
@@ -175,7 +167,7 @@ impl AutomationUI {
                         .on_hover_text(drag.hover)
                         .changed()
                     {
-                        param_bridge.set_output(OutputMap::Rate { max });
+                        param_bridge.set_output(OutputMap::Rate { max: max as Smp });
                     }
                 }
             }
@@ -202,8 +194,8 @@ fn edit_bounds(
     map: impl Fn(Smp, Smp) -> OutputMap,
     param_bridge: &mut AutomationUiBridge,
 ) {
-    let mut min = min;
-    let mut max = max;
+    let mut min = min.round() as i32;
+    let mut max = max.round() as i32;
     let min_changed = ui
         .add(unit_drag(&mut min, &drag))
         .on_hover_text(drag.hover)
@@ -215,33 +207,50 @@ fn edit_bounds(
         .changed();
 
     if min_changed {
+        let min = min as Smp;
+        let max = max as Smp;
         param_bridge.set_output(map(min, max).with_min(min));
     } else if max_changed {
+        let min = min as Smp;
+        let max = max as Smp;
         param_bridge.set_output(map(min, max).with_max(max));
     }
 }
 
 struct BoundDrag {
-    range: std::ops::RangeInclusive<Smp>,
-    speed: f32,
+    range: std::ops::RangeInclusive<i32>,
     units: Units,
-    display: DisplayUnits,
     hover: &'static str,
 }
 
-fn unit_drag<'a>(value: &'a mut Smp, drag: &BoundDrag) -> DragValue<'a> {
+fn unit_drag<'a>(value: &'a mut i32, drag: &BoundDrag) -> DragValue<'a> {
     let units = drag.units;
-    let display = drag.display;
 
     DragValue::new(value)
         .range(drag.range.clone())
-        .speed(drag.speed)
-        .custom_formatter(move |value, _| units.format(value as Smp, display))
+        .custom_formatter(move |value, _| format_bound(units, value as Smp))
         .custom_parser(move |text| {
             units
-                .parse(text, false, display)
-                .map(|value| value.left() as f64)
+                .parse(text, false, DisplayUnits::Semitones)
+                .map(|parsed| parsed.left().round() as f64)
         })
+}
+
+fn format_bound(units: Units, value: Smp) -> String {
+    let shown = match units {
+        Units::Octaves => (value * 12.0).round() as i32,
+        _ => value.round() as i32,
+    };
+    let number = if units == Units::Db && shown != 0 {
+        format!("{shown:+}")
+    } else {
+        shown.to_string()
+    };
+
+    match units.fixed_scale_unit(DisplayUnits::Semitones) {
+        "" => number,
+        unit => format!("{number} {unit}"),
+    }
 }
 
 impl ModuleUi for AutomationUI {

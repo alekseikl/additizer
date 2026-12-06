@@ -87,10 +87,7 @@ impl OutputMap {
     }
 
     pub fn display_units(self) -> DisplayUnits {
-        match self {
-            Self::Octaves { .. } => DisplayUnits::Semitones,
-            _ => DisplayUnits::default(),
-        }
+        DisplayUnits::Semitones
     }
 
     /// Unit label for hosts that keep the unit out of the value text.
