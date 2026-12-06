@@ -28,7 +28,7 @@ pub use math::{
     db_to_gain, db_to_gain_fast, freq_to_c4_pitch, freq_to_pitch, from_ms, from_st, gain_to_db,
     gain_to_db_fast, note_to_pitch, pan_gain, pitch_to_freq, power_scale,
 };
-pub use output_map::OutputMap;
+pub use output_map::UnitsMap;
 pub use phase::{Phase, PhaseX4};
 pub use segments::rel_segments::{RelSegments, SegPoint};
 pub use segments::time_segments::{TimePoint, TimeSegments};

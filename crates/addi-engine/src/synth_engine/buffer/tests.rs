@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-use super::{VoicesLayout, new_voices_layout, new_voices_layout_with};
+use super::{ValueBuffer, VoicesLayout, new_voices_layout, new_voices_layout_with};
 use crate::synth_engine::{
     routing::SamplesOutput,
     voices::{LEFT_CHANNEL, MAX_VOICES, NUM_CHANNELS, RIGHT_CHANNEL},
@@ -154,6 +154,19 @@ fn buffers_block_mut_orders_stereo_pairs() {
         [other[0][0], other[1][0], other[2][0], other[3][0]],
         [0.0, 0.0, 0.0, 0.0]
     );
+}
+
+#[test]
+fn value_buffer_reset_parks_the_latest_value_at_sample_zero() {
+    let mut values = ValueBuffer::new(8);
+    values.set(0.25, 0);
+    values.set(0.8, 4);
+    values.reset();
+
+    let mut out = [0.0; 8];
+    values.read_and_reset(&mut out);
+
+    assert_eq!(out, [0.8; 8]);
 }
 
 #[test]

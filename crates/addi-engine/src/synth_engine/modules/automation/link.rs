@@ -1,4 +1,4 @@
-use addi_dsp::OutputMap;
+use addi_dsp::UnitsMap;
 
 use crate::synth_engine::{Smp, engine_io};
 
@@ -8,7 +8,7 @@ pub enum UiEvent {
     AssignParam(usize),
     SampleOnTrigger(bool),
     Smooth(Smp),
-    Output(OutputMap),
+    Output(UnitsMap),
 }
 
 pub enum UiUpdate {
@@ -29,7 +29,7 @@ pub trait AutomationUiEnd: Send {
     fn assign_param(&mut self, index: usize) -> bool;
     fn set_sample_on_trigger(&mut self, value: bool) -> bool;
     fn set_smooth(&mut self, value: Smp) -> bool;
-    fn set_output(&mut self, output: OutputMap) -> bool;
+    fn set_units_map(&mut self, units_map: UnitsMap) -> bool;
     fn pop_update(&mut self) -> Option<UiUpdate>;
 }
 

@@ -3,7 +3,7 @@ use std::ops::{Deref, DerefMut};
 use addi_engine::{
     EngineConfig, EngineParams, Input, InputId, LinkConfig, ModuleConfig, ModuleId, ModuleType,
     OUTPUT_MODULE_ID, Smp, StereoSample, SynthEngine,
-    automation::{AutomationConfig, NUM_EXT_PARAMS, OutputMap},
+    automation::{AutomationConfig, NUM_EXT_PARAMS, UnitsMap},
     harmonic_editor::HarmonicEditorConfig,
     oscillator::{Oscillator, OscillatorConfig},
     spectral_eq::{EqFilter, SpectralEq, SpectralEqConfig},
@@ -349,7 +349,7 @@ fn host_param_signature_tracks_the_output_map() {
 
     harness.with_module_bridge(id, |_bridge, module| {
         if let ModuleBridge::Automation(module) = module {
-            module.set_output(OutputMap::from_units(addi_engine::Units::Rate));
+            module.set_units_map(UnitsMap::from_units(addi_engine::Units::Rate));
         }
     });
     harness.update();

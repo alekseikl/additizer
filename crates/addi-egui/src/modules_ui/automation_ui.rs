@@ -4,7 +4,7 @@ use egui::{Checkbox, ComboBox, DragValue, Ui};
 use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider};
 use addi_dsp::{DisplayUnits, Units};
 use addi_engine::automation::{
-    DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN,
+    DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, UnitsMap, RATE_UPPER_MAX, RATE_UPPER_MIN,
 };
 use addi_engine::{MAX_DURATION, ModuleId, ModuleType, Smp};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -84,7 +84,7 @@ impl AutomationUI {
 
     fn output_ui(&mut self, param_bridge: &mut AutomationUiBridge, ui: &mut Ui) {
         let module_id = self.module_id;
-        let output = param_bridge.config().output;
+        let output = param_bridge.config().units_map;
         let mut selected = output.units();
 
         ui.horizontal(|ui| {
@@ -98,24 +98,24 @@ impl AutomationUI {
                             .clicked()
                             && units != output.units()
                         {
-                            param_bridge.set_output(OutputMap::from_units(units));
+                            param_bridge.set_units_map(UnitsMap::from_units(units));
                         }
                     }
                 });
 
-            let output = param_bridge.config().output;
+            let output = param_bridge.config().units_map;
 
             match output {
-                OutputMap::Normalized { mut bipolar } => {
+                UnitsMap::Normalized { mut bipolar } => {
                     if ui
                         .add(Checkbox::new(&mut bipolar, "Bipolar"))
                         .on_hover_text("Maps [0, 1] to [-1, 1]")
                         .changed()
                     {
-                        param_bridge.set_output(OutputMap::Normalized { bipolar });
+                        param_bridge.set_units_map(UnitsMap::Normalized { bipolar });
                     }
                 }
-                OutputMap::Db { min, max } => edit_bounds(
+                UnitsMap::Db { min, max } => edit_bounds(
                     ui,
                     min,
                     max,
@@ -124,10 +124,10 @@ impl AutomationUI {
                         units: Units::Db,
                         hover: "Maps [0, 1] across this range. The parameter default is 0 dB",
                     },
-                    |min, max| OutputMap::Db { min, max },
+                    |min, max| UnitsMap::Db { min, max },
                     param_bridge,
                 ),
-                OutputMap::Octaves { min, max } => edit_bounds(
+                UnitsMap::Octaves { min, max } => edit_bounds(
                     ui,
                     min,
                     max,
@@ -136,10 +136,10 @@ impl AutomationUI {
                         units: Units::Octaves,
                         hover: "Shown in semitones. The parameter default is 0 st",
                     },
-                    |min, max| OutputMap::Octaves { min, max },
+                    |min, max| UnitsMap::Octaves { min, max },
                     param_bridge,
                 ),
-                OutputMap::Time { max } => {
+                UnitsMap::Time { max } => {
                     ui.label(format_bound(Units::Time, 0.0))
                         .on_hover_text("Lower bound is 0 seconds");
                     ui.label("to");
@@ -154,10 +154,10 @@ impl AutomationUI {
                         .on_hover_text(drag.hover)
                         .changed()
                     {
-                        param_bridge.set_output(OutputMap::Time { max: max as Smp });
+                        param_bridge.set_units_map(UnitsMap::Time { max: max as Smp });
                     }
                 }
-                OutputMap::Rate { max } => {
+                UnitsMap::Rate { max } => {
                     let lower = max.recip();
                     ui.label(Units::Rate.format(lower, DisplayUnits::Semitones))
                         .on_hover_text("Lower bound is 1 divided by the upper bound");
@@ -173,7 +173,7 @@ impl AutomationUI {
                         .on_hover_text(drag.hover)
                         .changed()
                     {
-                        param_bridge.set_output(OutputMap::Rate { max: max as Smp });
+                        param_bridge.set_units_map(UnitsMap::Rate { max: max as Smp });
                     }
                 }
             }
@@ -197,7 +197,7 @@ fn edit_bounds(
     min: Smp,
     max: Smp,
     drag: BoundDrag,
-    map: impl Fn(Smp, Smp) -> OutputMap,
+    map: impl Fn(Smp, Smp) -> UnitsMap,
     param_bridge: &mut AutomationUiBridge,
 ) {
     let mut min = min.round() as i32;
@@ -215,11 +215,11 @@ fn edit_bounds(
     if min_changed {
         let min = min as Smp;
         let max = max as Smp;
-        param_bridge.set_output(map(min, max).with_min(min));
+        param_bridge.set_units_map(map(min, max).with_min(min));
     } else if max_changed {
         let min = min as Smp;
         let max = max as Smp;
-        param_bridge.set_output(map(min, max).with_max(max));
+        param_bridge.set_units_map(map(min, max).with_max(max));
     }
 }
 

@@ -2,7 +2,10 @@ use std::hash::{Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DisplayUnits, MAX_DURATION, Smp, Units, utils::sanitize};
+use crate::{
+    DisplayUnits, MAX_DURATION, Smp, Units, WideSmp, fast_math::fast_exp2_wide,
+    simd_utils::map_in_place, utils::sanitize,
+};
 
 /// Lowest and highest level an automation output may target.
 pub const DB_MIN: Smp = -90.0;
@@ -14,6 +17,7 @@ pub const TIME_SKEW: Smp = 3.0;
 /// Rate outputs run from `1/max` to `max`. `max` stays in this range.
 pub const RATE_UPPER_MIN: Smp = 2.0;
 pub const RATE_UPPER_MAX: Smp = 50.0;
+const _: () = assert!(RATE_UPPER_MAX <= 120.0);
 
 const DEFAULT_DB_MIN: Smp = -12.0;
 const DEFAULT_DB_MAX: Smp = 12.0;
@@ -23,7 +27,7 @@ const DEFAULT_RATE_UPPER: Smp = 8.0;
 
 /// Maps a normalized `[0, 1]` automation value into the module's output units.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum OutputMap {
+pub enum UnitsMap {
     Normalized {
         #[serde(default)]
         bipolar: bool,
@@ -46,13 +50,13 @@ pub enum OutputMap {
     },
 }
 
-impl Default for OutputMap {
+impl Default for UnitsMap {
     fn default() -> Self {
         Self::Normalized { bipolar: false }
     }
 }
 
-impl OutputMap {
+impl UnitsMap {
     pub fn from_units(units: Units) -> Self {
         match units {
             Units::Db => Self::Db {
@@ -147,7 +151,7 @@ impl OutputMap {
     }
 
     /// Cable value for a normalized automation sample.
-    pub fn map_signal(self, normalized: Smp) -> Smp {
+    pub fn map(self, normalized: Smp) -> Smp {
         let t = normalized.clamp(0.0, 1.0);
 
         match self {
@@ -159,19 +163,21 @@ impl OutputMap {
         }
     }
 
+    /// Maps a block of normalized samples to cable values in SIMD groups.
+    /// Unipolar normalized values are already cable values.
     pub fn apply(self, samples: &mut [Smp]) {
-        if self == (Self::Normalized { bipolar: false }) {
-            return;
-        }
-
-        for sample in samples {
-            *sample = self.map_signal(*sample);
+        match self {
+            Self::Normalized { bipolar: false } => {}
+            Self::Normalized { bipolar: true } => apply_span(samples, -1.0, 1.0),
+            Self::Db { min, max } | Self::Octaves { min, max } => apply_span(samples, min, max),
+            Self::Time { max } => apply_time(samples, max),
+            Self::Rate { max } => apply_rate(samples, max),
         }
     }
 
     /// Host plain value. Octaves are semitones; everything else matches the cable.
     pub fn plain(self, normalized: Smp) -> Smp {
-        let signal = self.map_signal(normalized);
+        let signal = self.map(normalized);
 
         match self {
             Self::Octaves { .. } => signal * 12.0,
@@ -197,7 +203,7 @@ impl OutputMap {
     }
 
     pub fn format_normalized(self, normalized: Smp, include_unit: bool) -> String {
-        let signal = self.map_signal(normalized);
+        let signal = self.map(normalized);
         let units = self.units();
         let display = self.display_units();
 
@@ -227,7 +233,7 @@ impl OutputMap {
     }
 }
 
-impl Hash for OutputMap {
+impl Hash for UnitsMap {
     fn hash<H: Hasher>(&self, state: &mut H) {
         std::mem::discriminant(self).hash(state);
 
@@ -240,6 +246,51 @@ impl Hash for OutputMap {
             Self::Time { max } | Self::Rate { max } => max.to_bits().hash(state),
         }
     }
+}
+
+const TWO: WideSmp = WideSmp::splat(2.0);
+const NEG_ONE: WideSmp = WideSmp::splat(-1.0);
+
+const _: () = assert!(TIME_SKEW == 3.0);
+
+#[inline(always)]
+fn clamp_unit(t: WideSmp) -> WideSmp {
+    t.fast_max(WideSmp::ZERO).fast_min(WideSmp::ONE)
+}
+
+#[inline(always)]
+fn apply_span(samples: &mut [Smp], min: Smp, max: Smp) {
+    let origin = WideSmp::splat(min);
+    let delta = WideSmp::splat(max - min);
+
+    map_in_place(samples, |t| clamp_unit(t).mul_add(delta, origin));
+}
+
+#[inline(always)]
+fn apply_time(samples: &mut [Smp], max: Smp) {
+    if max <= 0.0 {
+        samples.fill(0.0);
+        return;
+    }
+
+    let scale = WideSmp::splat(max);
+
+    map_in_place(samples, |t| {
+        let t = clamp_unit(t);
+        // `TIME_SKEW` is 3, so `t^TIME_SKEW` is the cube `t³`.
+        t * t * t * scale
+    });
+}
+
+#[inline(always)]
+fn apply_rate(samples: &mut [Smp], max: Smp) {
+    // `max^(2t - 1) = 2^((2t - 1) * log2(max))`.
+    let log2_max = WideSmp::splat(max.log2());
+
+    map_in_place(samples, |t| {
+        let exponent = clamp_unit(t).mul_add(TWO, NEG_ONE) * log2_max;
+        fast_exp2_wide(exponent)
+    });
 }
 
 fn finite(value: Smp, min: Smp, max: Smp) -> Smp {

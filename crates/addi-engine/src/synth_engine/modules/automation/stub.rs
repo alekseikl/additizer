@@ -1,4 +1,4 @@
-use super::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, OutputMap, UiEvent, UiUpdate};
+use super::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UiEvent, UiUpdate, UnitsMap};
 
 use crate::synth_engine::Smp;
 
@@ -59,7 +59,7 @@ impl AutomationUiEnd for NoUi {
         self.diverge()
     }
 
-    fn set_output(&mut self, _output: OutputMap) -> bool {
+    fn set_units_map(&mut self, _units_map: UnitsMap) -> bool {
         self.diverge()
     }
 

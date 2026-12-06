@@ -8,7 +8,7 @@ use addi_dsp::{
 };
 
 pub use addi_dsp::output_map::{
-    DB_MAX, DB_MIN, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN,
+    DB_MAX, DB_MIN, OCTAVE_LIMIT, RATE_UPPER_MAX, RATE_UPPER_MIN, UnitsMap,
 };
 pub use config::{AutomationConfig, MAX_SMOOTH};
 pub use link::{
@@ -27,7 +27,7 @@ use crate::{
         },
         synth_module::SynthModule,
     },
-    voices::LEFT_CHANNEL,
+    voices::{LEFT_CHANNEL, RIGHT_CHANNEL},
 };
 
 pub const NUM_EXT_PARAMS: usize = 16;
@@ -37,7 +37,7 @@ struct Params {
     automation_value: Smp,
     sample_on_trigger: bool,
     smooth: Smp,
-    output: OutputMap,
+    units_map: UnitsMap,
 }
 
 impl Params {
@@ -47,7 +47,7 @@ impl Params {
             automation_value: c.automation_value.clamp(0.0, 1.0),
             sample_on_trigger: c.sample_on_trigger,
             smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
-            output: c.output.sanitized(),
+            units_map: c.units_map.sanitized(),
         }
     }
 }
@@ -55,7 +55,6 @@ impl Params {
 struct Voice {
     values: ValueBuffer,
     value_at_trigger: Smp,
-    buffer: Buffer,
     smoother: CtrlFilter,
 }
 
@@ -64,7 +63,6 @@ impl Voice {
         Self {
             values: ValueBuffer::new(buffer_size),
             value_at_trigger: 0.0,
-            buffer: zero_buffer(buffer_size),
             smoother: CtrlFilter::default(),
         }
     }
@@ -81,6 +79,8 @@ pub struct Automation<L: AutomationLinks = stub::Links> {
     mod_values: ValueBuffer,
     polyphonic: bool,
     mono_buff: Buffer,
+    /// Normalized polyphonic block. Voices are rendered one at a time.
+    scratch_buff: Buffer,
     /// Slew for the shared buffer. Polyphonic voices keep their own filters.
     mono_smoother: CtrlFilter,
     voices: MonoVoicesLayout<Voice>,
@@ -121,6 +121,7 @@ impl<L: AutomationLinks> Automation<L> {
             mod_values: ValueBuffer::new(buffer_size),
             polyphonic: false,
             mono_buff: zero_buffer(buffer_size),
+            scratch_buff: zero_buffer(buffer_size),
             mono_smoother: CtrlFilter::default(),
             voices: new_mono_voices_layout_with(|| Voice::new(buffer_size)),
             coeffs: None,
@@ -134,15 +135,15 @@ impl<L: AutomationLinks> Automation<L> {
             automation_value: self.params.automation_value,
             sample_on_trigger: self.params.sample_on_trigger,
             smooth: self.params.smooth,
-            output: self.params.output,
+            units_map: self.params.units_map,
         }
     }
 
     /// Returns whether the cable unit changed. The caller refreshes routing then.
-    pub(crate) fn set_output(&mut self, output: OutputMap) -> bool {
-        let output = output.sanitized();
-        let units_changed = output.units() != self.params.output.units();
-        self.params.output = output;
+    pub(crate) fn set_units_map(&mut self, units_map: UnitsMap) -> bool {
+        let units_map = units_map.sanitized();
+        let units_changed = units_map.units() != self.params.units_map.units();
+        self.params.units_map = units_map;
         units_changed
     }
 
@@ -195,13 +196,13 @@ impl<L: AutomationLinks> Automation<L> {
     }
 
     fn process_module(&mut self, rf: &RouterFactory<ControlRouterType, L::EngineEnd>) {
-        let polyphonic = self.polyphonic;
+        let mono = !self.polyphonic;
         let samples = rf.params().samples;
         let buff = &mut self.mono_buff[..samples];
 
         self.values.read_and_reset(buff);
 
-        if !polyphonic && !self.mod_values.is_empty() {
+        if mono && !self.mod_values.is_empty() {
             self.mod_values.add_and_reset(buff);
 
             for sample in buff.iter_mut() {
@@ -211,10 +212,20 @@ impl<L: AutomationLinks> Automation<L> {
 
         self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
 
-        if !polyphonic && let Some(coeffs) = self.coeffs {
+        if rf.params().needs_update_ui {
+            self.audio_end.update_value(self.mono_buff[0]);
+        }
+
+        // For monophonic mode do smoothing once for all voices
+        if mono && let Some(coeffs) = self.coeffs {
             for sample in &mut self.mono_buff[..samples] {
                 *sample = self.mono_smoother.tick(coeffs.g, *sample);
             }
+        }
+
+        // For monophonic mode do mapping once for all voices when hold is disabled
+        if mono && !self.params.sample_on_trigger {
+            self.params.units_map.apply(&mut self.mono_buff[..samples]);
         }
     }
 
@@ -226,59 +237,86 @@ impl<L: AutomationLinks> Automation<L> {
     ) {
         let block_samples = rf.params().samples;
         let (router, mut voice_output) = rf.for_voice(target, outputs);
-        let trigger = target.triggered;
-        let polyphonic = self.polyphonic;
-        let update_ui = router.need_update_ui();
+        let sample_on_trigger = self.params.sample_on_trigger;
+        let voice = &mut self.voices[target.voice_idx];
+        let mono = &self.mono_buff[..block_samples];
 
-        // Mono voice state is shared across channels; prepare it once.
-        if target.channel_idx == LEFT_CHANNEL {
-            let voice = &mut self.voices[target.voice_idx];
-            let buff = &mut voice.buffer[..block_samples];
-            let mono = &self.mono_buff[..block_samples];
-
-            if polyphonic && !voice.values.is_empty() {
-                voice.values.read_and_reset(buff);
-
-                for (out, &mono_value) in buff.iter_mut().zip(mono) {
-                    *out = (mono_value + *out).clamp(0.0, 1.0);
-                }
-            } else {
-                buff.copy_from_slice(mono);
-            }
-
+        if !self.polyphonic {
             if self.params.sample_on_trigger {
-                if let Some(offset) = target.triggered {
-                    voice.value_at_trigger = buff[offset];
+                if target.channel_idx == LEFT_CHANNEL
+                    && let Some(offset) = target.triggered
+                {
+                    voice.value_at_trigger = mono[offset];
                 }
 
-                buff.fill(voice.value_at_trigger);
+                let held = self.params.units_map.map(voice.value_at_trigger);
+                voice_output.output().fill(held);
+            } else {
+                // mono_buff already mapped to the output units
+                voice_output.fill_with_ext_control(mono);
             }
 
-            if polyphonic && let Some(coeffs) = self.coeffs {
-                let offset = trigger.unwrap_or(0);
+            return;
+        }
 
-                assert!(offset < block_samples);
+        if target.channel_idx == RIGHT_CHANNEL {
+            voice_output.copy_from_left();
+            return;
+        }
 
-                if trigger.is_some() {
-                    voice.smoother.reset(voice.buffer[offset]);
-                }
+        // The held sample was captured on the trigger pass. Later passes only replay it.
+        if sample_on_trigger && !router.triggered() {
+            voice.values.reset();
 
-                for sample in &mut voice.buffer[offset..block_samples] {
-                    *sample = voice.smoother.tick(coeffs.g, *sample);
-                }
+            if router.need_update_ui() {
+                self.audio_end.update_value(voice.value_at_trigger);
             }
 
-            if update_ui {
-                let buff = &self.voices[target.voice_idx].buffer;
-                let shown = trigger.map(|offset| buff[offset]).unwrap_or(buff[0]);
+            let held = self.params.units_map.map(voice.value_at_trigger);
+            voice_output.output().fill(held);
+            return;
+        }
 
-                self.audio_end.update_value(shown);
+        let buff = &mut self.scratch_buff[..block_samples];
+
+        if !voice.values.is_empty() {
+            voice.values.read_and_reset(buff);
+
+            for (sample, &mono_value) in buff.iter_mut().zip(mono) {
+                *sample = (mono_value + *sample).clamp(0.0, 1.0);
+            }
+        } else {
+            buff.copy_from_slice(mono);
+        }
+
+        voice_output.fill_with_ext_control(buff);
+
+        let out = voice_output.output();
+
+        if router.need_update_ui() {
+            self.audio_end.update_value(out[0]);
+        }
+
+        if let Some(coeffs) = self.coeffs {
+            if router.triggered() {
+                voice.smoother.reset(out[0]);
+            }
+
+            for sample in out.iter_mut() {
+                *sample = voice.smoother.tick(coeffs.g, *sample);
             }
         }
 
-        let output = self.params.output;
-        voice_output.fill_with_ext_control(&self.voices[target.voice_idx].buffer[..block_samples]);
-        output.apply(voice_output.output());
+        if sample_on_trigger && router.triggered() {
+            voice.value_at_trigger = out[0];
+        }
+
+        if sample_on_trigger {
+            let held = self.params.units_map.map(voice.value_at_trigger);
+            out.fill(held);
+        } else {
+            self.params.units_map.apply(out);
+        }
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
@@ -286,11 +324,6 @@ impl<L: AutomationLinks> Automation<L> {
             .for_module(|rf| self.process_module(rf))
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
-            })
-            .advance(|rf| {
-                if rf.params().needs_update_ui && rf.params().active_voices.is_empty() {
-                    self.audio_end.update_value(self.mono_buff[0]);
-                }
             });
     }
 }
@@ -305,7 +338,7 @@ impl<L: AutomationLinks> SynthModule for Automation<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control(self.params.output.units())
+        DataType::Control(self.params.units_map.units())
     }
 
     fn output_slot(&self) -> usize {
@@ -332,8 +365,8 @@ impl<L: AutomationLinks> SynthModule for Automation<L> {
                 }
                 UiEvent::SampleOnTrigger(value) => self.set_sample_on_trigger(value),
                 UiEvent::Smooth(value) => self.set_smooth(value),
-                UiEvent::Output(output) => {
-                    if self.set_output(output) {
+                UiEvent::Output(units_map) => {
+                    if self.set_units_map(units_map) {
                         self.audio_end.refresh_routing();
                     }
                 }

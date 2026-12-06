@@ -3,7 +3,7 @@ use triple_buffer::triple_buffer;
 use addi_engine::{
     AUDIO_TO_UI_RING_CAPACITY, Smp, UI_TO_AUDIO_RING_CAPACITY,
     automation::{
-        AutomationAudioEnd, AutomationLinks, AutomationUiEnd, OutputMap, UiEvent, UiUpdate,
+        AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UnitsMap, UiEvent, UiUpdate,
     },
 };
 
@@ -49,8 +49,8 @@ impl UiEnd {
         self.tx.push(UiEvent::Smooth(value)).is_ok()
     }
 
-    pub fn set_output(&mut self, output: OutputMap) -> bool {
-        self.tx.push(UiEvent::Output(output)).is_ok()
+    pub fn set_units_map(&mut self, units_map: UnitsMap) -> bool {
+        self.tx.push(UiEvent::Output(units_map)).is_ok()
     }
 
     pub fn pop_update(&mut self) -> Option<UiUpdate> {
@@ -140,8 +140,8 @@ impl AutomationUiEnd for UiEnd {
     fn set_smooth(&mut self, value: Smp) -> bool {
         UiEnd::set_smooth(self, value)
     }
-    fn set_output(&mut self, output: OutputMap) -> bool {
-        UiEnd::set_output(self, output)
+    fn set_units_map(&mut self, units_map: UnitsMap) -> bool {
+        UiEnd::set_units_map(self, units_map)
     }
     fn pop_update(&mut self) -> Option<UiUpdate> {
         UiEnd::pop_update(self)

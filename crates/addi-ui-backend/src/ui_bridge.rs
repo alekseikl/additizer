@@ -5,7 +5,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use addi_engine::{
     EngineConfig, InputId, LinkConfig, MIN_MODULE_ID, ModuleId, ModuleType, OUTPUT_MODULE_ID,
     PITCH_MODULE_ID, Smp, StereoSample, SynthEngine,
-    automation::{NUM_EXT_PARAMS, OutputMap},
+    automation::{NUM_EXT_PARAMS, UnitsMap},
     config::EngineParams,
     engine_io::{EngineLinks, ModuleUiLink},
     routing::{DataType, Input, InputMeta, InputSource, data_types_compatible, link_amount_fixed},
@@ -33,7 +33,7 @@ pub struct ModuleItem {
 pub struct HostParamBinding {
     pub name: String,
     pub value: Smp,
-    pub output: OutputMap,
+    pub output: UnitsMap,
 }
 
 #[derive(Clone, Copy)]
@@ -295,8 +295,8 @@ impl<E: EngineLinks> UiBridge<E> {
             name,
             value,
             output: match self.module_bridges.get(&module_id).and_then(Option::as_ref) {
-                Some(ModuleBridge::Automation(module)) => module.config().output,
-                _ => OutputMap::default(),
+                Some(ModuleBridge::Automation(module)) => module.config().units_map,
+                _ => UnitsMap::default(),
             },
         })
     }
@@ -322,10 +322,10 @@ impl<E: EngineLinks> UiBridge<E> {
         );
     }
 
-    fn automation_output(&self, module_id: ModuleId) -> OutputMap {
+    fn automation_output(&self, module_id: ModuleId) -> UnitsMap {
         match self.module_bridges.get(&module_id).and_then(Option::as_ref) {
-            Some(ModuleBridge::Automation(module)) => module.config().output,
-            _ => OutputMap::default(),
+            Some(ModuleBridge::Automation(module)) => module.config().units_map,
+            _ => UnitsMap::default(),
         }
     }
 
@@ -931,7 +931,7 @@ impl<E: EngineLinks> UiBridge<E> {
 }
 
 /// Hash of one optional name and output map per host-parameter slot. `Some` is bound.
-fn host_param_signature<'a>(slots: impl IntoIterator<Item = Option<(&'a str, OutputMap)>>) -> u64 {
+fn host_param_signature<'a>(slots: impl IntoIterator<Item = Option<(&'a str, UnitsMap)>>) -> u64 {
     let mut hasher = std::hash::DefaultHasher::new();
     NUM_EXT_PARAMS.hash(&mut hasher);
     for slot in slots {

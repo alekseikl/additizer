@@ -719,6 +719,16 @@ impl<'v> VoiceOutput<'v, ControlRouterType> {
 
         output[..len].copy_from_slice(&in_buff[..len]);
     }
+
+    /// Copies this voice's rendered left channel into the active channel.
+    pub fn copy_from_left(&mut self) {
+        let samples = self.samples;
+        let [left, right] = self.outputs.channels_at_mut(self.target.voice_idx);
+        let left = left.buffer_mut();
+        let right = right.buffer_mut();
+
+        right[..samples].copy_from_slice(&left[..samples]);
+    }
 }
 
 impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, SpectralRouterType, A> {

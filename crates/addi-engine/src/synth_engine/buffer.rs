@@ -194,6 +194,12 @@ impl ValueBuffer {
         self.change_at = at;
     }
 
+    /// Parks the latest value at sample 0. Offsets from this block are dropped.
+    pub fn reset(&mut self) {
+        let held = self.buffer[self.change_at];
+        self.set(held, 0);
+    }
+
     pub fn read_and_reset(&mut self, out: &mut [Smp]) {
         let filled_len = self.change_at + 1;
         let copy_len = filled_len.min(out.len());
@@ -204,7 +210,7 @@ impl ValueBuffer {
             out[filled_len..].fill(self.buffer[self.change_at]);
         }
 
-        self.set(self.buffer[self.change_at], 0);
+        self.reset();
     }
 
     pub fn add_and_reset(&mut self, out: &mut [Smp]) {
@@ -226,7 +232,7 @@ impl ValueBuffer {
                 .for_each(|sample| *sample += held);
         }
 
-        self.set(held, 0);
+        self.reset();
     }
 }
 

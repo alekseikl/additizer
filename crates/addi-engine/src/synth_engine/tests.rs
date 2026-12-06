@@ -2168,7 +2168,7 @@ fn refreshing_routing_drops_automation_links_the_new_unit_cannot_feed() {
         .expect("normalized automation can drive drive");
 
     if let Some(ModuleHandle::Automation(module)) = engine.get_module_mut(auto_id) {
-        assert!(module.set_output(automation::OutputMap::Octaves {
+        assert!(module.set_units_map(automation::UnitsMap::Octaves {
             min: -2.0,
             max: 2.0,
         }));

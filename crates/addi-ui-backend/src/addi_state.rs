@@ -152,7 +152,7 @@ fn binding_from_preset(preset: &Preset, index: usize) -> Option<HostParamBinding
     Some(HostParamBinding {
         name,
         value: module.automation_value,
-        output: module.output,
+        output: module.units_map,
     })
 }
 

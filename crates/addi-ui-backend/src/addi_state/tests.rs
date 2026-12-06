@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use addi_engine::automation::{AutomationConfig, OutputMap};
+use addi_engine::automation::{AutomationConfig, UnitsMap};
 use nice_plug_core::params::ParamFlags;
 use rustc_hash::FxHashMap;
 
@@ -93,7 +93,7 @@ fn host_param_text_follows_the_automation_output() {
     let mut preset = preset_with_params(vec![(1, 0, "Level", 0.0)]);
 
     if let ModuleConfig::Automation(config) = &mut preset.engine.modules[0] {
-        config.output = OutputMap::Db {
+        config.units_map = UnitsMap::Db {
             min: -12.0,
             max: 12.0,
         };
@@ -108,9 +108,9 @@ fn host_param_text_follows_the_automation_output() {
     assert_eq!(state.param_normalized_to_plain(0, 1.0), 12.0);
     assert_eq!(state.param_text_to_normalized(0, "0 dB"), Some(0.5));
 
-    let rate = OutputMap::Rate { max: 8.0 };
+    let rate = UnitsMap::Rate { max: 8.0 };
     if let ModuleConfig::Automation(config) = &mut preset.engine.modules[0] {
-        config.output = rate;
+        config.units_map = rate;
     }
     store_preset(&state, &preset);
 

@@ -1,6 +1,6 @@
 use super::ModuleUiBridge;
 use addi_engine::automation::{
-    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS, OutputMap,
+    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS, UnitsMap,
     UiUpdate,
 };
 use addi_engine::{ModuleId, Smp};
@@ -72,15 +72,15 @@ impl<L: AutomationLinks> AutomationUiBridge<L> {
         }
     }
 
-    pub fn set_output(&mut self, output: OutputMap) {
-        let output = output.sanitized();
+    pub fn set_units_map(&mut self, units_map: UnitsMap) {
+        let units_map = units_map.sanitized();
 
-        if output == self.config.output {
+        if units_map == self.config.units_map {
             return;
         }
 
-        if self.ui_end.set_output(output) {
-            self.config.output = output;
+        if self.ui_end.set_units_map(units_map) {
+            self.config.units_map = units_map;
             self.param_display_dirty = true;
         }
     }
