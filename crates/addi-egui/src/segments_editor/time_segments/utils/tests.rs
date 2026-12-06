@@ -1,3 +1,5 @@
+use addi_dsp::MAX_DURATION;
+
 use super::{drag_span, zoom_drag, zoom_span};
 
 #[test]
@@ -12,7 +14,7 @@ fn positive_amount_zooms_in() {
 
     assert!((wider - 8.0).abs() < 1e-4);
     assert!((zoom_span(0.2, 800.0) - 0.125).abs() < 1e-4);
-    assert!(zoom_span(50.0, -800.0) <= 60.0);
+    assert!((zoom_span(50.0, -800.0) - MAX_DURATION).abs() < 1e-4);
 }
 
 #[test]

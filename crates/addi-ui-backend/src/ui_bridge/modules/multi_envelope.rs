@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::ModuleUiBridge;
-use addi_dsp::segments::time_segments::{MAX_TIME, TimeSegments};
+use addi_dsp::MAX_DURATION;
+use addi_dsp::segments::time_segments::TimeSegments;
 use addi_dsp::utils::sanitize;
 use addi_engine::multi_envelope::{
     MultiEnvelope, MultiEnvelopeConfig, MultiEnvelopeLinks, MultiEnvelopePhase, MultiEnvelopeUiEnd,
@@ -32,7 +33,8 @@ impl MultiEnvelopeViewCfg {
     /// Clamp the row count and the visible time into the range the plot can draw.
     pub fn sanitize(&mut self) {
         self.rows = self.rows.clamp(Self::MIN_ROWS, Self::MAX_ROWS);
-        self.span = sanitize(self.span, Self::MIN_SPAN, MAX_TIME).clamp(Self::MIN_SPAN, MAX_TIME);
+        self.span =
+            sanitize(self.span, Self::MIN_SPAN, MAX_DURATION).clamp(Self::MIN_SPAN, MAX_DURATION);
     }
 }
 

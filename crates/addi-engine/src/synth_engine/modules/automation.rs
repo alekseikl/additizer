@@ -8,7 +8,7 @@ use addi_dsp::{
 };
 
 pub use addi_dsp::output_map::{
-    DB_MAX, DB_MIN, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN, TIME_LIMIT,
+    DB_MAX, DB_MIN, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN,
 };
 pub use config::{AutomationConfig, MAX_SMOOTH};
 pub use link::{

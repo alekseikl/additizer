@@ -8,7 +8,7 @@ pub use config::PitchConfig;
 pub use link::{PitchAudioEnd, PitchLinks, PitchUiEnd, PitchUiLink, UiEvent};
 
 use crate::{
-    synth_engine::{C4_PITCH, from_ms, from_st},
+    synth_engine::{C4_PITCH, MAX_DURATION, from_ms, from_st},
     synth_engine::{
         SmoothedSampleParams, StereoSample,
         buffer::{Buffer, VoicesLayout, add_buffer_value, new_voices_layout, zero_buffer},
@@ -23,7 +23,6 @@ use crate::{
     },
 };
 
-pub const MAX_GLIDE_TIME: Smp = 8.0;
 const MAX_GLIDE_POWER: Smp = 8.0;
 const GLIDE_TIME_THRESHOLD: Smp = from_ms(0.1);
 
@@ -224,7 +223,7 @@ impl<L: PitchLinks> Pitch<L> {
         pitch_shift,
         pitch_shift.clamp(from_st(-60.0), from_st(60.0))
     );
-    set_stereo_param!(set_glide, glide, glide.clamp(0.0, MAX_GLIDE_TIME));
+    set_stereo_param!(set_glide, glide, glide.clamp(0.0, MAX_DURATION));
     set_stereo_param!(set_glide_slope, glide_slope, glide_slope.clamp(-1.0, 1.0));
 
     #[inline]
@@ -277,7 +276,7 @@ impl<L: PitchLinks> Pitch<L> {
 
         let mut glide_time = router
             .scalar(&inputs.glide, channel.glide)
-            .clamp(0.0, MAX_GLIDE_TIME);
+            .clamp(0.0, MAX_DURATION);
         let glide_slope = router
             .scalar(&inputs.glide_slope, channel.glide_slope)
             .clamp(-1.0, 1.0);

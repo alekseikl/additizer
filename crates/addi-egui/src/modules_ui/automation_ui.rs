@@ -4,9 +4,9 @@ use egui::{Checkbox, ComboBox, DragValue, Ui};
 use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider};
 use addi_dsp::{DisplayUnits, Units};
 use addi_engine::automation::{
-    DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN, TIME_LIMIT,
+    DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN,
 };
-use addi_engine::{ModuleId, ModuleType, Smp};
+use addi_engine::{MAX_DURATION, ModuleId, ModuleType, Smp};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 const OUTPUT_UNITS: [Units; 5] = [
@@ -144,7 +144,7 @@ impl AutomationUI {
                     min,
                     max,
                     BoundDrag {
-                        range: 0..=TIME_LIMIT as i32,
+                        range: 0..=MAX_DURATION as i32,
                         units: Units::Time,
                         hover: "Skewed toward 0 seconds. The parameter default is 0",
                     },

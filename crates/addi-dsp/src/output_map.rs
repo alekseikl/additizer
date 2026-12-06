@@ -2,17 +2,15 @@ use std::hash::{Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DisplayUnits, Smp, Units, utils::sanitize};
+use crate::{DisplayUnits, MAX_DURATION, Smp, Units, utils::sanitize};
 
 /// Lowest and highest level an automation output may target.
 pub const DB_MIN: Smp = -90.0;
 pub const DB_MAX: Smp = 48.0;
 /// Octave outputs stay inside this many octaves of zero. The panel shows semitones.
 pub const OCTAVE_LIMIT: Smp = 8.0;
-/// Time outputs stay between zero and this many seconds.
-pub const TIME_LIMIT: Smp = 8.0;
 /// Same skew the time sliders use, so values bunch toward 0 seconds.
-pub const TIME_SKEW: Smp = 2.0;
+pub const TIME_SKEW: Smp = 3.0;
 /// Rate outputs run from `1/max` to `max`. `max` stays in this range.
 pub const RATE_UPPER_MIN: Smp = 2.0;
 pub const RATE_UPPER_MAX: Smp = 50.0;
@@ -107,7 +105,7 @@ impl OutputMap {
                 Self::Octaves { min, max }
             }
             Self::Time { min, max } => {
-                let (min, max) = ordered(min, max, 0.0, TIME_LIMIT);
+                let (min, max) = ordered(min, max, 0.0, MAX_DURATION);
                 Self::Time { min, max }
             }
             Self::Rate { max } => Self::Rate {

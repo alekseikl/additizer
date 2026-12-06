@@ -233,7 +233,7 @@ fn format_input_trims_default_units_and_trailing_zeros() {
     );
     assert_eq!(
         Units::Time.format_input(1.4, DisplayUnits::default()),
-        "1.400"
+        "1.4"
     );
 }
 
@@ -280,15 +280,15 @@ fn format_fixed_scale_stays_in_seconds_semitones_and_hertz() {
     );
     assert_eq!(
         Units::Octaves.format_fixed_scale(50.0 / 1_200.0, DisplayUnits::Semitones),
-        "0.5"
+        "0.50"
     );
     assert_eq!(
         Units::Octaves.format_fixed_scale(12.5 / 12.0, DisplayUnits::Semitones),
-        "12.5"
+        "12.50"
     );
     assert_eq!(
         Units::Octaves.format_fixed_scale(0.0, DisplayUnits::Semitones),
-        "0"
+        "0.00"
     );
     assert_eq!(
         Units::Frequency.format_fixed_scale(440.0, DisplayUnits::default()),
@@ -304,15 +304,15 @@ fn format_fixed_scale_stays_in_seconds_semitones_and_hertz() {
     );
     assert_eq!(
         Units::Normalized.format_fixed_scale(0.5, DisplayUnits::default()),
-        "50"
+        "50.0"
     );
     assert_eq!(
         Units::Db.format_fixed_scale(-6.0, DisplayUnits::default()),
-        "-6"
+        "-6.0"
     );
     assert_eq!(
         Units::Rolloff.format_fixed_scale(24.0, DisplayUnits::default()),
-        "24"
+        "24.0"
     );
     assert_eq!(
         Units::Rate.format_fixed_scale(0.02, DisplayUnits::default()),

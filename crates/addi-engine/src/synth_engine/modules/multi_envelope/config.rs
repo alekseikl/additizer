@@ -2,10 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use addi_dsp::segments::time_segments::{MAX_POINTS, TimeSegments};
 
-use crate::synth_engine::{ModuleId, Smp, StereoSample};
+use crate::synth_engine::{MAX_DURATION, ModuleId, Smp, StereoSample};
 
-/// Largest duration offset, in seconds. The slider and the stored value share this range.
-pub const MAX_DURATION_OFFSET: Smp = 8.0;
 /// Largest level offset. Breakpoints stay in `0..=1`; the offset is added, then the level is clamped back.
 pub const MAX_LEVEL_OFFSET: Smp = 1.0;
 
@@ -84,7 +82,7 @@ impl MultiEnvelopeConfig {
             return;
         };
 
-        offset.duration = value.clamp(-MAX_DURATION_OFFSET, MAX_DURATION_OFFSET);
+        offset.duration = value.clamp(-MAX_DURATION, MAX_DURATION);
     }
 
     pub fn set_level_offset(&mut self, index: usize, value: StereoSample) {
@@ -112,9 +110,7 @@ impl MultiEnvelopeConfig {
         self.offsets.truncate(MAX_POINTS);
 
         for offset in &mut self.offsets {
-            offset.duration = offset
-                .duration
-                .clamp(-MAX_DURATION_OFFSET, MAX_DURATION_OFFSET);
+            offset.duration = offset.duration.clamp(-MAX_DURATION, MAX_DURATION);
             offset.level = offset.level.clamp(-MAX_LEVEL_OFFSET, MAX_LEVEL_OFFSET);
         }
 

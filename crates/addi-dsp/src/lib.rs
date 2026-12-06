@@ -18,7 +18,7 @@ pub mod types;
 pub mod units;
 pub mod utils;
 
-pub use consts::{C4_NOTE, C4_PITCH, MAX_CUTOFF, MIN_CUTOFF};
+pub use consts::{C4_NOTE, C4_PITCH, MAX_CUTOFF, MAX_DURATION, MIN_CUTOFF};
 pub use fast_math::{
     catmull_rom, catmull_rom_from_powers, db_to_gain_fast_wide, fast_exp2_wide, pitch_to_freq_wide,
 };

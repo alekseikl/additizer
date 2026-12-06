@@ -58,30 +58,39 @@ impl DisplayValue {
     }
 
     fn format_input(&self) -> String {
-        let (number, unit) = match self {
-            Self::Db(value) => (format!("{:.1}", value), None),
-            Self::Percents(value) => (format!("{:.1}", value), None),
-            Self::Semitones(value) => (format!("{:.2}", value), None),
-            Self::Semicents(value) => (format!("{:.0}", value), Some("cents")),
-            Self::Khz(value) => (format!("{:.2}", value), Some("kHz")),
-            Self::Hz(value) | Self::Rate(value) => {
-                let precision = Self::hz_precision(*value);
-                (format!("{0:.1$}", value, precision), None)
-            }
-            Self::Ms(value) => {
-                let value = Self::without_signed_zero(*value);
-                let precision = if value.abs() < 10.0 { 1 } else { 0 };
-                (format!("{value:.precision$}"), Some("ms"))
-            }
-            Self::Secs(value) => (format!("{:.2}", Self::without_signed_zero(*value)), None),
-            Self::Rolloff(value) => (format!("{:.1}", value), None),
+        let number = Self::trim_trailing_zeros(self.format_fixed());
+        let unit = match self {
+            Self::Semicents(_) => Some("cents"),
+            Self::Khz(_) => Some("kHz"),
+            Self::Ms(_) => Some("ms"),
+            _ => None,
         };
-
-        let number = Self::trim_trailing_zeros(number);
 
         match unit {
             Some(unit) => format!("{number} {unit}"),
             None => number,
+        }
+    }
+
+    /// Same digits as `format_input`, with the unit omitted and trailing zeros kept.
+    fn format_fixed(&self) -> String {
+        match self {
+            Self::Db(value) => format!("{:.1}", value),
+            Self::Percents(value) => format!("{:.1}", value),
+            Self::Semitones(value) => format!("{:.2}", value),
+            Self::Semicents(value) => format!("{:.0}", value),
+            Self::Khz(value) => format!("{:.2}", value),
+            Self::Hz(value) | Self::Rate(value) => {
+                let precision = Self::hz_precision(*value);
+                format!("{0:.1$}", value, precision)
+            }
+            Self::Ms(value) => {
+                let value = Self::without_signed_zero(*value);
+                let precision = if value.abs() < 10.0 { 1 } else { 0 };
+                format!("{value:.precision$}")
+            }
+            Self::Secs(value) => format!("{:.3}", Self::without_signed_zero(*value)),
+            Self::Rolloff(value) => format!("{:.1}", value),
         }
     }
 
@@ -201,20 +210,20 @@ impl Units {
 
     /// Bare number in this unit's fixed scale: seconds, semitones, or hertz.
     pub fn format_fixed_scale(&self, value: Smp, display: DisplayUnits) -> String {
-        match self {
-            Self::Normalized => DisplayValue::Percents(value * 100.0).format_input(),
-            Self::Db => DisplayValue::Db(value).format_input(),
-            Self::Rolloff => DisplayValue::Rolloff(value).format_input(),
+        let display_value = match self {
+            Self::Normalized => DisplayValue::Percents(value * 100.0),
+            Self::Db => DisplayValue::Db(value),
+            Self::Rolloff => DisplayValue::Rolloff(value),
             Self::Octaves => match display {
-                DisplayUnits::Frequency => {
-                    DisplayValue::Hz(pitch_to_freq(C4_PITCH + value)).format_input()
-                }
-                DisplayUnits::Semitones => DisplayValue::Semitones(value * 12.0).format_input(),
+                DisplayUnits::Frequency => DisplayValue::Hz(pitch_to_freq(C4_PITCH + value)),
+                DisplayUnits::Semitones => DisplayValue::Semitones(value * 12.0),
             },
-            Self::Frequency => DisplayValue::Hz(value).format_input(),
-            Self::Rate => DisplayValue::Rate(value).format_input(),
-            Self::Time => DisplayValue::Secs(value).format_input(),
-        }
+            Self::Frequency => DisplayValue::Hz(value),
+            Self::Rate => DisplayValue::Rate(value),
+            Self::Time => DisplayValue::Secs(value),
+        };
+
+        display_value.format_fixed()
     }
 
     pub fn parse_mono(&self, text: &str, display: DisplayUnits) -> Option<Smp> {

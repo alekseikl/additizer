@@ -10,5 +10,7 @@ pub const C4_PITCH: Smp = note_to_pitch(C4_NOTE as Smp);
 pub const MIN_CUTOFF: Smp = -4.0;
 /// Highest cutoff, in octave units (same space as pitch).
 pub const MAX_CUTOFF: Smp = 7.0;
+/// Longest duration a time parameter may reach, in seconds.
+pub const MAX_DURATION: Smp = 32.0;
 
 pub(crate) const A4_FREQ: Smp = 440.0;

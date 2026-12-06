@@ -1,4 +1,5 @@
 use super::*;
+use crate::MAX_DURATION;
 
 #[test]
 fn bipolar_folds_around_zero() {
@@ -43,17 +44,14 @@ fn octaves_are_shown_in_semitones_and_default_at_zero() {
 
 #[test]
 fn time_skews_toward_zero_seconds() {
-    let output = OutputMap::Time {
-        min: 0.0,
-        max: 8.0,
-    };
+    let output = OutputMap::Time { min: 0.0, max: 8.0 };
 
     assert_eq!(output.map_signal(0.0), 0.0);
     assert_eq!(output.map_signal(1.0), 8.0);
-    // Halfway from 0 seconds to 8 seconds lands at 2 seconds, matching skew 2.
-    assert!((output.map_signal(0.5) - 2.0).abs() < 1.0e-5);
+    // Halfway from 0 seconds to 8 seconds lands at 1 second, matching skew 3.
+    assert!((output.map_signal(0.5) - 1.0).abs() < 1.0e-5);
     assert_eq!(output.default_normalized(), 0.0);
-    assert_eq!(output.format_normalized(0.0, false), "0");
+    assert_eq!(output.format_normalized(0.0, false), "0.000");
 }
 
 #[test]
@@ -86,14 +84,7 @@ fn param_unit_uses_the_fixed_scale_label() {
         .param_unit(),
         "st"
     );
-    assert_eq!(
-        OutputMap::Time {
-            min: 0.0,
-            max: 1.0
-        }
-        .param_unit(),
-        "s"
-    );
+    assert_eq!(OutputMap::Time { min: 0.0, max: 1.0 }.param_unit(), "s");
     assert_eq!(OutputMap::Rate { max: 8.0 }.param_unit(), "");
 }
 
@@ -121,12 +112,12 @@ fn sanitize_clamps_ranges_and_keeps_min_below_max() {
     assert_eq!(
         OutputMap::Time {
             min: -4.0,
-            max: 20.0,
+            max: 40.0,
         }
         .sanitized(),
         OutputMap::Time {
             min: 0.0,
-            max: TIME_LIMIT,
+            max: MAX_DURATION,
         }
     );
 }

@@ -1,4 +1,5 @@
-use super::{MAX_TIME, TimePoint, TimeSegments};
+use super::{TimePoint, TimeSegments};
+use crate::MAX_DURATION;
 use crate::Smp;
 use crate::segments::render_segment;
 
@@ -112,9 +113,9 @@ fn moving_a_point_changes_only_the_previous_duration() {
     assert!((segments.point(1).y - 0.2).abs() < 1e-6);
 
     segments.set_time(2, 80.0);
-    assert!((segments.total_time() - MAX_TIME).abs() < 1e-4);
+    assert!((segments.total_time() - MAX_DURATION).abs() < 1e-4);
     assert!((segments.duration(0) - 5.0).abs() < 1e-4);
-    assert!((segments.time(2) - MAX_TIME).abs() < 1e-4);
+    assert!((segments.time(2) - MAX_DURATION).abs() < 1e-4);
 
     let start = segments.point(0);
     let duration = segments.duration(0);

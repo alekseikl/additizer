@@ -1,7 +1,9 @@
 use addi_dsp::segments::time_segments::{TimePoint, TimeSegments};
 
 use super::*;
-use crate::synth_engine::{StereoSample, synth_module::SynthModule, voices_handler::DecayingVoice};
+use crate::synth_engine::{
+    MAX_DURATION, StereoSample, synth_module::SynthModule, voices_handler::DecayingVoice,
+};
 
 /// Curve from `(seconds, level)` pairs. The first time is 0.
 fn curve(points: &[(Smp, Smp)]) -> TimeSegments {
@@ -399,6 +401,6 @@ fn duration_offset_is_clamped_to_the_slider_range() {
 
     assert_eq!(
         env.get_config().offsets[0].duration,
-        StereoSample::splat(-MAX_DURATION_OFFSET)
+        StereoSample::splat(-MAX_DURATION)
     );
 }

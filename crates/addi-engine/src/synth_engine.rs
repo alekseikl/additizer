@@ -58,7 +58,7 @@ pub use voices::{AVAILABLE_VOICES, MAX_VOICES, NUM_CHANNELS};
 pub use voices_handler::{Note, PlayingVoice};
 
 pub use addi_dsp::{
-    C4_PITCH, MAX_CUTOFF, MIN_CUTOFF, SIMD_LANES, db_to_gain, db_to_gain_fast,
+    C4_PITCH, MAX_CUTOFF, MAX_DURATION, MIN_CUTOFF, SIMD_LANES, db_to_gain, db_to_gain_fast,
     db_to_gain_fast_wide, fill, freq_to_c4_pitch, from_ms, from_st, gain_to_db, gain_to_db_fast,
     map, map_in_place, note_to_pitch, pan_gain, pitch_to_freq, pitch_to_freq_wide, power_scale,
     zip_map, zip_map_in_place,

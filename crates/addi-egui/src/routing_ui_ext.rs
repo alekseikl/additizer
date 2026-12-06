@@ -2,13 +2,12 @@ use egui::{Color32, ecolor::Hsva};
 
 use crate::slider::Slider;
 use addi_dsp::{
-    DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units,
+    DisplayUnits, MAX_CUTOFF, MAX_DURATION, MIN_CUTOFF, Units,
     filters::control::{MAX_DRIVE, MIN_DRIVE},
     from_st,
 };
 use addi_engine::{
     DataType, Input, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleType, OUTPUT_LEVEL, StereoSample,
-    multi_envelope::MAX_DURATION_OFFSET, pitch::MAX_GLIDE_TIME,
 };
 
 const IO_COLOR_S: f32 = 0.8;
@@ -163,7 +162,7 @@ impl InputUi for Input {
                 .default(1.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Semitones),
-            Self::Glide(_) => Slider::stereo(amount, 0.0..=MAX_GLIDE_TIME, Some(-MAX_GLIDE_TIME))
+            Self::Glide(_) => Slider::stereo(amount, 0.0..=MAX_DURATION, Some(-MAX_DURATION))
                 .default(0.0)
                 .skew(2.4)
                 .units(Units::Time),
@@ -184,18 +183,14 @@ impl InputUi for Input {
             | Self::Attack(_)
             | Self::Hold(_)
             | Self::Decay(_)
-            | Self::Release(_) => Slider::stereo(amount, 0.0..=8.0, Some(-8.0))
+            | Self::Release(_) => Slider::stereo(amount, 0.0..=MAX_DURATION, Some(-MAX_DURATION))
                 .default(0.0)
-                .skew(2.0)
+                .skew(4.0)
                 .units(Units::Time),
-            Self::Duration(_) => Slider::stereo(
-                amount,
-                0.0..=MAX_DURATION_OFFSET,
-                Some(-MAX_DURATION_OFFSET),
-            )
-            .default(0.0)
-            .skew(2.0)
-            .units(Units::Time),
+            Self::Duration(_) => Slider::stereo(amount, 0.0..=MAX_DURATION, Some(-MAX_DURATION))
+                .default(0.0)
+                .skew(4.0)
+                .units(Units::Time),
             Self::Audio(_) | Self::Control(_) | Self::Spectrum(_) | Self::SpectrumTo(_) => {
                 bipolar(amount)
             }
@@ -240,7 +235,7 @@ impl InputUi for Input {
                 .default(0.0)
                 .units(Units::Octaves)
                 .display_units(DisplayUnits::Frequency),
-            Self::Glide(_) => Slider::stereo(value, 0.0..=MAX_GLIDE_TIME, None)
+            Self::Glide(_) => Slider::stereo(value, 0.0..=MAX_DURATION, None)
                 .default(0.0)
                 .skew(2.4)
                 .units(Units::Time),
@@ -264,16 +259,14 @@ impl InputUi for Input {
             | Self::Attack(_)
             | Self::Hold(_)
             | Self::Decay(_)
-            | Self::Release(_) => Slider::stereo(value, 0.0..=8.0, None)
+            | Self::Release(_) => Slider::stereo(value, 0.0..=MAX_DURATION, None)
                 .default(0.0)
-                .skew(2.0)
+                .skew(4.0)
                 .units(Units::Time),
-            Self::Duration(_) => {
-                Slider::stereo(value, 0.0..=MAX_DURATION_OFFSET, Some(-MAX_DURATION_OFFSET))
-                    .default(0.0)
-                    .skew(2.0)
-                    .units(Units::Time)
-            }
+            Self::Duration(_) => Slider::stereo(value, 0.0..=MAX_DURATION, Some(-MAX_DURATION))
+                .default(0.0)
+                .skew(4.0)
+                .units(Units::Time),
             Self::Audio(_) | Self::Control(_) | Self::Spectrum(_) | Self::SpectrumTo(_) => {
                 Slider::stereo(value, 0.0..=1.0, None)
             }

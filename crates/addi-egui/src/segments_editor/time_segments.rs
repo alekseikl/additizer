@@ -4,8 +4,8 @@ use egui::{
 };
 
 use addi_dsp::{
-    power_scale,
-    segments::time_segments::{MAX_TIME, TimePoint, TimeSegments},
+    MAX_DURATION, power_scale,
+    segments::time_segments::{TimePoint, TimeSegments},
 };
 use addi_engine::Smp;
 
@@ -66,7 +66,7 @@ impl TimeSegmentsEditor {
     /// Row divisions and the seconds visible across the plot. Drag state stays as it is.
     pub fn load_view(&mut self, rows: i32, span: f32) {
         self.grid_y = rows.clamp(1, 24);
-        self.time_span = span.clamp(C::MIN_WINDOW, MAX_TIME);
+        self.time_span = span.clamp(C::MIN_WINDOW, MAX_DURATION);
     }
 
     pub fn rows(&self) -> i32 {

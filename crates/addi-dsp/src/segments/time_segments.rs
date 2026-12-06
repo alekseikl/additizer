@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Smp,
+    MAX_DURATION, Smp,
     utils::{SmpUtils, sanitize},
 };
 
@@ -12,8 +12,6 @@ use super::rel_segments::MAX_POWER;
 
 pub const MAX_POINTS: usize = 100;
 pub const MAX_SEGMENTS: usize = MAX_POINTS - 1;
-/// Longest curve, in seconds from the first point.
-pub const MAX_TIME: Smp = 60.0;
 
 const MIN_POINTS: usize = 2;
 
@@ -245,13 +243,13 @@ impl TimeSegments {
             .filter(|other| *other != index)
             .map(|other| self.points[other].duration.max(0.0))
             .sum();
-        let max = (MAX_TIME - others).max(0.0);
+        let max = (MAX_DURATION - others).max(0.0);
 
         sanitize(duration, 0.0, max)
     }
 
     /// Clamp every breakpoint into range. Fewer than two points becomes the default curve.
-    /// Durations stay non-negative, the last duration is 0, and the total is at most [`MAX_TIME`].
+    /// Durations stay non-negative, the last duration is 0, and the total is at most [`MAX_DURATION`].
     pub fn sanitize(&mut self) {
         self.points.truncate(MAX_POINTS);
 
@@ -269,7 +267,7 @@ impl TimeSegments {
             if index + 1 == n {
                 point.duration = 0.0;
             } else {
-                let room = (MAX_TIME - used).max(0.0);
+                let room = (MAX_DURATION - used).max(0.0);
 
                 point.duration = sanitize(point.duration, 0.0, room);
                 used += point.duration;
@@ -379,11 +377,11 @@ impl TimeSegments {
 
         let previous = self.time(index - 1);
         let next = if index == n {
-            MAX_TIME
+            MAX_DURATION
         } else {
             self.time(index)
         };
-        let time = sanitize(time, 0.0, MAX_TIME).clamp(previous, next.max(previous));
+        let time = sanitize(time, 0.0, MAX_DURATION).clamp(previous, next.max(previous));
 
         self.points[index - 1].duration = time - previous;
         point.duration = if index == n {
@@ -414,7 +412,7 @@ impl TimeSegments {
         let removed = self.points[index].duration.max(0.0);
 
         self.points[index - 1].duration =
-            (self.points[index - 1].duration.max(0.0) + removed).min(MAX_TIME);
+            (self.points[index - 1].duration.max(0.0) + removed).min(MAX_DURATION);
         self.points.remove(index);
         self.shift_removed(index);
         self.bump();

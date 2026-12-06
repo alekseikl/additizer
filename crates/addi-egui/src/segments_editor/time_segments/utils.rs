@@ -1,6 +1,7 @@
+use addi_dsp::MAX_DURATION;
 use addi_dsp::segments::{
     CurveParam,
-    time_segments::{MAX_TIME, TimePoint, TimeSegments},
+    time_segments::{TimePoint, TimeSegments},
 };
 use addi_dsp::utils::sanitize;
 use addi_engine::Smp;
@@ -83,7 +84,7 @@ impl Ctx<'_> {
     }
 
     /// Absolute time a point may occupy. The start stays at 0. Moving any later point
-    /// lengthens or shortens only the previous segment, until the curve reaches `MAX_TIME`.
+    /// lengthens or shortens only the previous segment, until the curve reaches `MAX_DURATION`.
     pub fn time_limits(&self, index: usize) -> (Smp, Smp) {
         let n = self.segs.num_points();
 
@@ -94,7 +95,7 @@ impl Ctx<'_> {
         let previous = self.segs.time(index - 1);
         let at = previous + self.segs.duration(index - 1);
         let tail = (self.segs.total_time() - at).max(0.0);
-        let max = (MAX_TIME - tail).max(previous);
+        let max = (MAX_DURATION - tail).max(previous);
 
         (previous, max)
     }
@@ -129,7 +130,7 @@ impl Ctx<'_> {
     pub fn curve_pos_at(&self, pos: Pos2, span: Smp) -> Pos2 {
         let width = self.plot.width().max(1.0);
         let height = self.plot.height().max(1.0);
-        let time = sanitize((pos.x - self.plot.left()) / width * span, 0.0, MAX_TIME);
+        let time = sanitize((pos.x - self.plot.left()) / width * span, 0.0, MAX_DURATION);
         let level = (self.plot.bottom() - pos.y) / height;
         let level = if level.is_finite() { level } else { 0.0 };
 
@@ -137,7 +138,7 @@ impl Ctx<'_> {
     }
 
     pub fn playhead_pos(&self, time: Smp, level: Smp) -> Pos2 {
-        self.screen_pos(sanitize(time, 0.0, MAX_TIME), sanitize(level, 0.0, 1.0))
+        self.screen_pos(sanitize(time, 0.0, MAX_DURATION), sanitize(level, 0.0, 1.0))
     }
 
     pub fn is_inner(&self, index: usize) -> bool {
@@ -148,12 +149,12 @@ impl Ctx<'_> {
 /// Window while a point is dragged. It stays on `base` until the point's time passes the
 /// right edge, then the edge follows that time. Releasing the point does not refit.
 pub fn drag_span(base: Smp, time: Smp) -> Smp {
-    base.max(time).clamp(C::MIN_WINDOW, MAX_TIME)
+    base.max(time).clamp(C::MIN_WINDOW, MAX_DURATION)
 }
 
 /// Positive `amount` shows fewer seconds. The window stays inside the ruler limits.
 pub fn zoom_span(span: Smp, amount: f32) -> Smp {
-    (span * 2f32.powf(-amount / C::ZOOM_POINTS)).clamp(C::MIN_WINDOW, MAX_TIME)
+    (span * 2f32.powf(-amount / C::ZOOM_POINTS)).clamp(C::MIN_WINDOW, MAX_DURATION)
 }
 
 /// Window after a vertical grab of the zoom handle.

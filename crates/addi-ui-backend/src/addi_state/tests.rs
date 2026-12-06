@@ -104,7 +104,7 @@ fn host_param_text_follows_the_automation_output() {
     assert_eq!(state.param_default_normalized(0), 0.5);
     assert_eq!(state.param_unit(0), "dB");
     assert_eq!(state.param_value_to_text(0, 0.5, true), "0.0 dB");
-    assert_eq!(state.param_value_to_text(0, 0.0, false), "-12");
+    assert_eq!(state.param_value_to_text(0, 0.0, false), "-12.0");
     assert_eq!(state.param_normalized_to_plain(0, 1.0), 12.0);
     assert_eq!(state.param_text_to_normalized(0, "0 dB"), Some(0.5));
 

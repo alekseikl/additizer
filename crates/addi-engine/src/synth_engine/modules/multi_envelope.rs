@@ -7,7 +7,7 @@ pub mod stub;
 #[cfg(test)]
 mod tests;
 
-pub use config::{MAX_DURATION_OFFSET, MAX_LEVEL_OFFSET, MultiEnvelopeConfig};
+pub use config::{MAX_LEVEL_OFFSET, MultiEnvelopeConfig};
 pub use link::{
     MultiEnvelopeAudioEnd, MultiEnvelopeLinks, MultiEnvelopeUiEnd, MultiEnvelopeUiLink, UiEvent,
     UiUpdate,
@@ -19,7 +19,7 @@ use addi_dsp::segments::{
 };
 
 use crate::synth_engine::{
-    Input, ModuleId, Smp, StereoSample,
+    Input, MAX_DURATION, ModuleId, Smp, StereoSample,
     buffer::{VoicesLayout, new_voices_layout},
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
@@ -295,7 +295,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
             return;
         }
 
-        let value = value.clamp(-MAX_DURATION_OFFSET, MAX_DURATION_OFFSET);
+        let value = value.clamp(-MAX_DURATION, MAX_DURATION);
 
         for (channel, value) in self.channel_params.iter_mut().zip(value.iter()) {
             channel.points[index].duration = *value;
