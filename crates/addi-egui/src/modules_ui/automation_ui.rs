@@ -144,9 +144,9 @@ impl AutomationUI {
                     min,
                     max,
                     BoundDrag {
-                        range: -TIME_LIMIT as i32..=TIME_LIMIT as i32,
+                        range: 0..=TIME_LIMIT as i32,
                         units: Units::Time,
-                        hover: "Skewed around 0 seconds. The parameter default is 0",
+                        hover: "Skewed toward 0 seconds. The parameter default is 0",
                     },
                     |min, max| OutputMap::Time { min, max },
                     param_bridge,

@@ -9,9 +9,9 @@ pub const DB_MIN: Smp = -90.0;
 pub const DB_MAX: Smp = 48.0;
 /// Octave outputs stay inside this many octaves of zero. The panel shows semitones.
 pub const OCTAVE_LIMIT: Smp = 8.0;
-/// Time outputs stay inside this many seconds of zero.
+/// Time outputs stay between zero and this many seconds.
 pub const TIME_LIMIT: Smp = 8.0;
-/// Same skew the time sliders use, so values bunch around 0 seconds.
+/// Same skew the time sliders use, so values bunch toward 0 seconds.
 pub const TIME_SKEW: Smp = 2.0;
 /// Rate outputs run from `1/max` to `max`. `max` stays in this range.
 pub const RATE_UPPER_MIN: Smp = 2.0;
@@ -66,7 +66,7 @@ impl OutputMap {
                 max: DEFAULT_OCTAVE_SPAN,
             },
             Units::Time => Self::Time {
-                min: -DEFAULT_TIME_SPAN,
+                min: 0.0,
                 max: DEFAULT_TIME_SPAN,
             },
             Units::Rate => Self::Rate {
@@ -107,7 +107,7 @@ impl OutputMap {
                 Self::Octaves { min, max }
             }
             Self::Time { min, max } => {
-                let (min, max) = ordered(min, max, -TIME_LIMIT, TIME_LIMIT);
+                let (min, max) = ordered(min, max, 0.0, TIME_LIMIT);
                 Self::Time { min, max }
             }
             Self::Rate { max } => Self::Rate {
