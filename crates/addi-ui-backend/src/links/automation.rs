@@ -1,11 +1,15 @@
 use triple_buffer::triple_buffer;
 
-use addi_engine::{Smp, UI_TO_AUDIO_RING_CAPACITY};
-
-use addi_engine::automation::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UiEvent};
+use addi_engine::{
+    AUDIO_TO_UI_RING_CAPACITY, Smp, UI_TO_AUDIO_RING_CAPACITY,
+    automation::{
+        AutomationAudioEnd, AutomationLinks, AutomationUiEnd, OutputMap, UiEvent, UiUpdate,
+    },
+};
 
 pub struct UiEnd {
     tx: rtrb::Producer<UiEvent>,
+    rx: rtrb::Consumer<UiUpdate>,
     value: triple_buffer::Output<Smp>,
     automation: triple_buffer::Output<Smp>,
 }
@@ -13,11 +17,13 @@ pub struct UiEnd {
 impl UiEnd {
     pub fn new(
         tx: rtrb::Producer<UiEvent>,
+        rx: rtrb::Consumer<UiUpdate>,
         value: triple_buffer::Output<Smp>,
         automation: triple_buffer::Output<Smp>,
     ) -> Self {
         Self {
             tx,
+            rx,
             value,
             automation,
         }
@@ -42,10 +48,19 @@ impl UiEnd {
     pub fn set_smooth(&mut self, value: Smp) -> bool {
         self.tx.push(UiEvent::Smooth(value)).is_ok()
     }
+
+    pub fn set_output(&mut self, output: OutputMap) -> bool {
+        self.tx.push(UiEvent::Output(output)).is_ok()
+    }
+
+    pub fn pop_update(&mut self) -> Option<UiUpdate> {
+        self.rx.pop().ok()
+    }
 }
 
 pub struct AudioEnd {
     rx: rtrb::Consumer<UiEvent>,
+    tx: rtrb::Producer<UiUpdate>,
     value: triple_buffer::Input<Smp>,
     automation: triple_buffer::Input<Smp>,
 }
@@ -53,11 +68,13 @@ pub struct AudioEnd {
 impl AudioEnd {
     pub fn new(
         rx: rtrb::Consumer<UiEvent>,
+        tx: rtrb::Producer<UiUpdate>,
         value: triple_buffer::Input<Smp>,
         automation: triple_buffer::Input<Smp>,
     ) -> Self {
         Self {
             rx,
+            tx,
             value,
             automation,
         }
@@ -74,16 +91,21 @@ impl AudioEnd {
     pub fn update_automation(&mut self, value: Smp) {
         self.automation.write(value);
     }
+
+    pub fn refresh_routing(&mut self) -> bool {
+        self.tx.push(UiUpdate::RefreshRouting).is_ok()
+    }
 }
 
 pub fn make_link_pair() -> (AudioEnd, UiEnd) {
     let (to_audio_tx, from_ui_rx) = rtrb::RingBuffer::<UiEvent>::new(UI_TO_AUDIO_RING_CAPACITY);
+    let (to_ui_tx, from_audio_rx) = rtrb::RingBuffer::<UiUpdate>::new(AUDIO_TO_UI_RING_CAPACITY);
     let (value_input, value_output) = triple_buffer(&0.0);
     let (automation_input, automation_output) = triple_buffer(&0.0);
 
     (
-        AudioEnd::new(from_ui_rx, value_input, automation_input),
-        UiEnd::new(to_audio_tx, value_output, automation_output),
+        AudioEnd::new(from_ui_rx, to_ui_tx, value_input, automation_input),
+        UiEnd::new(to_audio_tx, from_audio_rx, value_output, automation_output),
     )
 }
 
@@ -96,6 +118,9 @@ impl AutomationAudioEnd for AudioEnd {
     }
     fn update_automation(&mut self, value: Smp) {
         AudioEnd::update_automation(self, value)
+    }
+    fn refresh_routing(&mut self) -> bool {
+        AudioEnd::refresh_routing(self)
     }
 }
 
@@ -114,6 +139,12 @@ impl AutomationUiEnd for UiEnd {
     }
     fn set_smooth(&mut self, value: Smp) -> bool {
         UiEnd::set_smooth(self, value)
+    }
+    fn set_output(&mut self, output: OutputMap) -> bool {
+        UiEnd::set_output(self, output)
+    }
+    fn pop_update(&mut self) -> Option<UiUpdate> {
+        UiEnd::pop_update(self)
     }
 }
 

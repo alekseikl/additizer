@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use addi_engine::automation::AutomationConfig;
+use addi_engine::automation::{AutomationConfig, OutputMap};
 use nice_plug_core::params::ParamFlags;
 use rustc_hash::FxHashMap;
 
@@ -35,8 +35,7 @@ fn preset_with_params(modules: Vec<(i32, usize, &str, f32)>) -> Preset {
                 id,
                 param_index: Some(index),
                 automation_value,
-                sample_on_trigger: false,
-                smooth: 0.0,
+                ..AutomationConfig::default()
             }))
         })
         .collect();
@@ -86,6 +85,39 @@ fn value_text_uses_three_fractional_digits() {
     assert_eq!(state.param_value_to_text(0, 0.5, false), "0.500");
     assert_eq!(state.param_value_to_text(0, 0.1234, false), "0.123");
     assert_eq!(state.param_value_to_text(0, 0.1236, false), "0.124");
+}
+
+#[test]
+fn host_param_text_follows_the_automation_output() {
+    let state = AddiState::new();
+    let mut preset = preset_with_params(vec![(1, 0, "Level", 0.0)]);
+
+    if let ModuleConfig::Automation(config) = &mut preset.engine.modules[0] {
+        config.output = OutputMap::Db {
+            min: -12.0,
+            max: 12.0,
+        };
+    }
+
+    store_preset(&state, &preset);
+
+    assert_eq!(state.param_default_normalized(0), 0.5);
+    assert_eq!(state.param_unit(0), "dB");
+    assert_eq!(state.param_value_to_text(0, 0.5, true), "0.0 dB");
+    assert_eq!(state.param_value_to_text(0, 0.0, false), "-12");
+    assert_eq!(state.param_normalized_to_plain(0, 1.0), 12.0);
+    assert_eq!(state.param_text_to_normalized(0, "0 dB"), Some(0.5));
+
+    let rate = OutputMap::Rate { max: 8.0 };
+    if let ModuleConfig::Automation(config) = &mut preset.engine.modules[0] {
+        config.output = rate;
+    }
+    store_preset(&state, &preset);
+
+    assert_eq!(state.param_default_normalized(0), 0.5);
+    assert_eq!(state.param_normalized_to_plain(0, 0.5), 1.0);
+    assert!((state.param_normalized_to_plain(0, 0.0) - 0.125).abs() < 1.0e-5);
+    assert_eq!(state.param_value_to_text(0, 1.0, true), "8.0");
 }
 
 #[test]

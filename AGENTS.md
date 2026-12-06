@@ -35,7 +35,7 @@ cargo test
 The workspace is virtual: the root `Cargo.toml` has no package. It has five crates under
 `crates/`. `additizer` (`crates/additizer`) is the plugin. `addi-dsp` holds the shared DSP
 (sample types, unit conversions, smoothing, phase, stereo helpers, ballistics, the
-time-domain SVF, and the spectral filter). `addi-engine` holds `SynthEngine`, modules,
+time-domain SVF, the spectral filter, and the automation output map). `addi-engine` holds `SynthEngine`, modules,
 routing, and voices. The plugin imports it directly as `addi_engine`.
 `SynthEngine` re-exports the sample types, smoothing, and stereo helpers. Filter types are
 imported from `addi_dsp::filters`. `addi-ui-backend` holds the concrete UI/audio links,
@@ -193,13 +193,17 @@ stereo/smoothed parameter plumbing.
 
 ## Testing
 
-- Tests live next to the code they cover in a `tests.rs` sibling directory, included via
-  `#[cfg(test)] mod tests;` (e.g. `crates/addi-engine/src/synth_engine/tests.rs`,
+- All unit tests live in a separate module next to the code they cover, included via
+  `#[cfg(test)] mod tests;`. Put them in `tests.rs` inside the module directory
+  (`modules/<name>/tests.rs`) or in a sibling directory of a single-file module
+  (`units.rs` → `units/tests.rs`). Do not leave `#[test]` functions inline in the
+  implementation file. Examples: `crates/addi-engine/src/synth_engine/tests.rs`,
   `crates/addi-engine/src/synth_engine/voices_handler/tests.rs`,
   `crates/addi-engine/src/synth_engine/modules/spectral_eq/tests.rs`,
   `crates/addi-dsp/src/filters/spectral_filter/tests.rs`,
-  `crates/addi-dsp/src/filters/svf/tests.rs`, `crates/addi-dsp/src/units/tests.rs`). Run them
-  with `cargo test`. When changing a module that has a `tests.rs`, update or extend it.
+  `crates/addi-dsp/src/filters/svf/tests.rs`, `crates/addi-dsp/src/units/tests.rs`,
+  `crates/addi-dsp/src/output_map/tests.rs`. Run them with `cargo test`. When changing a
+  module that has a `tests.rs`, update or extend it.
 - Performance benchmarks use [Criterion](https://github.com/bheisler/criterion.rs) in
   `crates/addi-engine/benches/synth_engine.rs`, `crates/addi-dsp/benches/svf.rs`, and `crates/addi-dsp/benches/spectral_filter.rs`. Coverage reports use
   [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov). See `TOOLS.md` for

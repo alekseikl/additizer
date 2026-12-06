@@ -1,17 +1,23 @@
 use super::ModuleUiBridge;
 use addi_engine::automation::{
-    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS,
+    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS, OutputMap,
+    UiUpdate,
 };
 use addi_engine::{ModuleId, Smp};
 
 pub struct AutomationUiBridge<L: AutomationLinks = crate::links::automation::Links> {
     ui_end: L::UiEnd,
     config: AutomationConfig,
+    param_display_dirty: bool,
 }
 
 impl<L: AutomationLinks> AutomationUiBridge<L> {
     pub fn new(ui_end: L::UiEnd, config: AutomationConfig) -> Self {
-        Self { ui_end, config }
+        Self {
+            ui_end,
+            config,
+            param_display_dirty: false,
+        }
     }
 
     pub fn try_new(param: &mut Automation<L>) -> Option<Self> {
@@ -65,6 +71,23 @@ impl<L: AutomationLinks> AutomationUiBridge<L> {
             self.config.smooth = value;
         }
     }
+
+    pub fn set_output(&mut self, output: OutputMap) {
+        let output = output.sanitized();
+
+        if output == self.config.output {
+            return;
+        }
+
+        if self.ui_end.set_output(output) {
+            self.config.output = output;
+            self.param_display_dirty = true;
+        }
+    }
+
+    pub fn take_param_display_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.param_display_dirty)
+    }
 }
 
 impl<L: AutomationLinks> ModuleUiBridge for AutomationUiBridge<L> {
@@ -73,6 +96,14 @@ impl<L: AutomationLinks> ModuleUiBridge for AutomationUiBridge<L> {
     }
 
     fn update(&mut self) -> bool {
-        false
+        let mut routing_refresh = false;
+
+        while let Some(update) = self.ui_end.pop_update() {
+            match update {
+                UiUpdate::RefreshRouting => routing_refresh = true,
+            }
+        }
+
+        routing_refresh
     }
 }

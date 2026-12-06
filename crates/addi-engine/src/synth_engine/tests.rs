@@ -2134,8 +2134,7 @@ fn assigned_automation_receives_only_its_slot() {
                 id: 1,
                 param_index: Some(2),
                 automation_value: 0.1,
-                sample_on_trigger: false,
-                smooth: 0.0,
+                ..AutomationConfig::default()
             }))],
             ..EngineConfig::default()
         },
@@ -2149,6 +2148,41 @@ fn assigned_automation_receives_only_its_slot() {
 
     engine.handle_mono_automation(2, 0, 0.6);
     assert_eq!(automation_config(&engine, 1).automation_value, 0.6);
+}
+
+#[test]
+fn refreshing_routing_drops_automation_links_the_new_unit_cannot_feed() {
+    let mut engine: SynthEngine =
+        SynthEngine::try_new(&EngineConfig::default(), SAMPLE_RATE, false).expect("valid engine");
+    let auto_id = engine.add_module(ModuleType::Automation);
+    let svf_id = engine.add_module(ModuleType::Svf);
+    let cutoff = InputId::new(Input::Cutoff(0), svf_id);
+    let drive = InputId::new(Input::Drive(0), svf_id);
+    let amount = StereoSample::splat(0.25);
+
+    engine
+        .add_mixed_link(auto_id, cutoff, Some(amount))
+        .expect("normalized automation can drive cutoff");
+    engine
+        .add_mixed_link(auto_id, drive, Some(amount))
+        .expect("normalized automation can drive drive");
+
+    if let Some(ModuleHandle::Automation(module)) = engine.get_module_mut(auto_id) {
+        assert!(module.set_output(automation::OutputMap::Octaves {
+            min: -2.0,
+            max: 2.0,
+        }));
+    }
+
+    engine.refresh_routing().expect("routing refreshes");
+
+    let stored = engine
+        .get_links()
+        .into_iter()
+        .find(|link| link.dst() == cutoff)
+        .expect("octave cutoff link stays");
+    assert_eq!(link_amount(&stored.config()), Some(amount));
+    assert!(engine.get_links().iter().all(|link| link.dst() != drive));
 }
 
 // ---- SVF ----

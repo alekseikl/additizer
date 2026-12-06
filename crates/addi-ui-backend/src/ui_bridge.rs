@@ -5,7 +5,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use addi_engine::{
     EngineConfig, InputId, LinkConfig, MIN_MODULE_ID, ModuleId, ModuleType, OUTPUT_MODULE_ID,
     PITCH_MODULE_ID, Smp, StereoSample, SynthEngine,
-    automation::NUM_EXT_PARAMS,
+    automation::{NUM_EXT_PARAMS, OutputMap},
     config::EngineParams,
     engine_io::{EngineLinks, ModuleUiLink},
     routing::{DataType, Input, InputMeta, InputSource, data_types_compatible, link_amount_fixed},
@@ -33,6 +33,7 @@ pub struct ModuleItem {
 pub struct HostParamBinding {
     pub name: String,
     pub value: Smp,
+    pub output: OutputMap,
 }
 
 #[derive(Clone, Copy)]
@@ -290,7 +291,14 @@ impl<E: EngineLinks> UiBridge<E> {
             _ => return None,
         };
 
-        Some(HostParamBinding { name, value })
+        Some(HostParamBinding {
+            name,
+            value,
+            output: match self.module_bridges.get(&module_id).and_then(Option::as_ref) {
+                Some(ModuleBridge::Automation(module)) => module.config().output,
+                _ => OutputMap::default(),
+            },
+        })
     }
 
     /// Hash of which host parameters are bound and their names.
@@ -299,11 +307,26 @@ impl<E: EngineLinks> UiBridge<E> {
     }
 
     fn refresh_host_param_signature(&mut self) {
-        let names = self
-            .ext_param_slots
-            .map(|slot| slot.map(|module_id| self.display_module_label(module_id)));
-        self.host_param_signature =
-            host_param_signature_from_names(names.iter().map(|name| name.as_deref()));
+        let slots = self.ext_param_slots.map(|slot| {
+            slot.map(|module_id| {
+                (
+                    self.display_module_label(module_id),
+                    self.automation_output(module_id),
+                )
+            })
+        });
+        self.host_param_signature = host_param_signature(
+            slots
+                .iter()
+                .map(|slot| slot.as_ref().map(|(name, output)| (name.as_str(), *output))),
+        );
+    }
+
+    fn automation_output(&self, module_id: ModuleId) -> OutputMap {
+        match self.module_bridges.get(&module_id).and_then(Option::as_ref) {
+            Some(ModuleBridge::Automation(module)) => module.config().output,
+            _ => OutputMap::default(),
+        }
     }
 
     pub fn display_module_label(&self, module_id: ModuleId) -> String {
@@ -662,9 +685,18 @@ impl<E: EngineLinks> UiBridge<E> {
         }
 
         let mut routing_refresh = false;
+        let mut param_display = false;
 
         for module in self.module_bridges.values_mut().filter_map(|m| m.as_mut()) {
             routing_refresh |= module.update();
+
+            if let ModuleBridge::Automation(module) = module {
+                param_display |= module.take_param_display_dirty();
+            }
+        }
+
+        if param_display {
+            self.refresh_host_param_signature();
         }
 
         if routing_refresh {
@@ -898,15 +930,16 @@ impl<E: EngineLinks> UiBridge<E> {
     }
 }
 
-/// Hash of one optional name per host-parameter slot. `Some` is bound.
-fn host_param_signature_from_names<'a>(names: impl IntoIterator<Item = Option<&'a str>>) -> u64 {
+/// Hash of one optional name and output map per host-parameter slot. `Some` is bound.
+fn host_param_signature<'a>(slots: impl IntoIterator<Item = Option<(&'a str, OutputMap)>>) -> u64 {
     let mut hasher = std::hash::DefaultHasher::new();
     NUM_EXT_PARAMS.hash(&mut hasher);
-    for name in names {
-        match name {
-            Some(name) => {
+    for slot in slots {
+        match slot {
+            Some((name, output)) => {
                 true.hash(&mut hasher);
                 name.hash(&mut hasher);
+                output.hash(&mut hasher);
             }
             None => false.hash(&mut hasher),
         }

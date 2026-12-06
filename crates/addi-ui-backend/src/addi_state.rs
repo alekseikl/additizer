@@ -152,6 +152,7 @@ fn binding_from_preset(preset: &Preset, index: usize) -> Option<HostParamBinding
     Some(HostParamBinding {
         name,
         value: module.automation_value,
+        output: module.output,
     })
 }
 
@@ -174,6 +175,18 @@ impl PluginState for AddiState {
         }
     }
 
+    fn param_unit(&self, index: u32) -> &'static str {
+        self.binding(index)
+            .map(|binding| binding.output.param_unit())
+            .unwrap_or("")
+    }
+
+    fn param_default_normalized(&self, index: u32) -> f32 {
+        self.binding(index)
+            .map(|binding| binding.output.default_normalized())
+            .unwrap_or(0.0)
+    }
+
     fn param_normalized_value(&self, index: u32) -> f32 {
         self.binding(index)
             .map(|binding| binding.value)
@@ -181,13 +194,41 @@ impl PluginState for AddiState {
     }
 
     fn param_value_to_text(&self, index: u32, normalized: f32, include_unit: bool) -> String {
-        let value = self.param_normalized_to_plain(index, normalized);
+        if let Some(binding) = self.binding(index) {
+            return binding.output.format_normalized(normalized, include_unit);
+        }
+
+        let value = normalized.clamp(0.0, 1.0);
         let plain = format!("{value:.3}");
         if include_unit {
             format!("{plain}{}", self.param_unit(index))
         } else {
             plain
         }
+    }
+
+    fn param_text_to_normalized(&self, index: u32, text: &str) -> Option<f32> {
+        if let Some(binding) = self.binding(index) {
+            return binding.output.parse_text(text);
+        }
+
+        text.trim()
+            .parse()
+            .ok()
+            .map(|plain: f32| plain.clamp(0.0, 1.0))
+    }
+
+    fn param_normalized_to_plain(&self, index: u32, normalized: f32) -> f32 {
+        let normalized = normalized.clamp(0.0, 1.0);
+        self.binding(index)
+            .map(|binding| binding.output.plain(normalized))
+            .unwrap_or(normalized)
+    }
+
+    fn param_plain_to_normalized(&self, index: u32, plain: f32) -> f32 {
+        self.binding(index)
+            .map(|binding| binding.output.normalize_plain(plain))
+            .unwrap_or_else(|| plain.clamp(0.0, 1.0))
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {

@@ -12,8 +12,7 @@ fn module() -> Automation {
             id: 1,
             param_index: Some(0),
             automation_value: 0.5,
-            sample_on_trigger: false,
-            smooth: 0.0,
+            ..AutomationConfig::default()
         },
         SAMPLES,
     )
@@ -160,8 +159,8 @@ fn smooth_slews_toward_the_automation_value() {
             id: 1,
             param_index: Some(0),
             automation_value: 0.0,
-            sample_on_trigger: false,
             smooth: MAX_SMOOTH,
+            ..AutomationConfig::default()
         },
         SAMPLES,
     );
@@ -177,4 +176,45 @@ fn smooth_slews_toward_the_automation_value() {
 
     assert!(first > 0.0 && first < 1.0);
     assert!(last > first && last < 1.0);
+}
+
+#[test]
+fn output_map_is_applied_after_smoothing() {
+    let mut module = Automation::from_config(
+        &AutomationConfig {
+            id: 1,
+            param_index: Some(0),
+            automation_value: 0.5,
+            output: OutputMap::Db {
+                min: -12.0,
+                max: 12.0,
+            },
+            ..AutomationConfig::default()
+        },
+        SAMPLES,
+    );
+    let mut arena = OutputsArena::new(SAMPLES);
+    arena.allocate_slot(&mut module);
+    render(&mut module, &mut arena);
+
+    assert_eq!(
+        module.output_type(),
+        DataType::Control(crate::synth_engine::Units::Db)
+    );
+    assert_eq!(voice_sample(&arena, module.output_slot(), 0), 0.0);
+
+    module.set_output(OutputMap::Normalized { bipolar: true });
+    module.handle_mono_automation(0, 0, 0.0);
+    render(&mut module, &mut arena);
+    assert_eq!(voice_sample(&arena, module.output_slot(), 0), -1.0);
+}
+
+#[test]
+fn missing_output_field_stays_normalized() {
+    let config: AutomationConfig = serde_json::from_str(
+        r#"{"id":1,"param_index":null,"automation_value":0.0,"sample_on_trigger":false,"smooth":0.0}"#,
+    )
+    .unwrap();
+
+    assert_eq!(config.output, OutputMap::default());
 }

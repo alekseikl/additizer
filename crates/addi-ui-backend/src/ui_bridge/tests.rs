@@ -3,7 +3,7 @@ use std::ops::{Deref, DerefMut};
 use addi_engine::{
     EngineConfig, EngineParams, Input, InputId, LinkConfig, ModuleConfig, ModuleId, ModuleType,
     OUTPUT_MODULE_ID, Smp, StereoSample, SynthEngine,
-    automation::{AutomationConfig, NUM_EXT_PARAMS},
+    automation::{AutomationConfig, NUM_EXT_PARAMS, OutputMap},
     harmonic_editor::HarmonicEditorConfig,
     oscillator::{Oscillator, OscillatorConfig},
     spectral_eq::{EqFilter, SpectralEq, SpectralEqConfig},
@@ -14,7 +14,7 @@ use crate::{
     links::PluginLinks,
     ui_bridge::{
         UiBridge,
-        modules::{oscillator::OscillatorUiBridge, spectral_eq::SpectralEqUiBridge},
+        modules::{ModuleBridge, oscillator::OscillatorUiBridge, spectral_eq::SpectralEqUiBridge},
         ui_config::{GridVec, UiConfig, UiModuleConfig},
     },
 };
@@ -337,6 +337,24 @@ fn host_param_signature_tracks_bound_names_and_slots() {
     harness.remove_module(id);
     sync(&mut harness);
     assert_eq!(harness.host_param_signature(), initial);
+}
+
+#[test]
+fn host_param_signature_tracks_the_output_map() {
+    let mut harness = make_bridge(minimal_engine());
+    harness.add_module(ModuleType::Automation, GridVec::new(0, 0));
+    sync(&mut harness);
+    let id = harness.take_placed_module().expect("module placed");
+    let bound = harness.host_param_signature();
+
+    harness.with_module_bridge(id, |_bridge, module| {
+        if let ModuleBridge::Automation(module) = module {
+            module.set_output(OutputMap::from_units(addi_engine::Units::Rate));
+        }
+    });
+    harness.update();
+
+    assert_ne!(harness.host_param_signature(), bound);
 }
 
 #[test]

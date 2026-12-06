@@ -1,4 +1,4 @@
-use super::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UiEvent};
+use super::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, OutputMap, UiEvent, UiUpdate};
 
 use crate::synth_engine::Smp;
 
@@ -32,6 +32,10 @@ impl AutomationAudioEnd for AudioEnd {
     fn update_value(&mut self, _value: Smp) {}
 
     fn update_automation(&mut self, _value: Smp) {}
+
+    fn refresh_routing(&mut self) -> bool {
+        false
+    }
 }
 
 impl AutomationUiEnd for NoUi {
@@ -52,6 +56,14 @@ impl AutomationUiEnd for NoUi {
     }
 
     fn set_smooth(&mut self, _value: Smp) -> bool {
+        self.diverge()
+    }
+
+    fn set_output(&mut self, _output: OutputMap) -> bool {
+        self.diverge()
+    }
+
+    fn pop_update(&mut self) -> Option<UiUpdate> {
         self.diverge()
     }
 }

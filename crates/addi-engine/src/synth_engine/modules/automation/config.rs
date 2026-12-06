@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::{from_ms, utils::sanitize};
+use addi_dsp::{OutputMap, from_ms, utils::sanitize};
 
 use crate::synth_engine::{ModuleId, Smp};
 
@@ -22,6 +22,9 @@ pub struct AutomationConfig {
     /// Output slew time in seconds. `0` passes the value through.
     #[serde(default)]
     pub smooth: Smp,
+    /// Maps the smoothed `[0, 1]` value into the output units.
+    #[serde(default)]
+    pub output: OutputMap,
 }
 
 impl Default for AutomationConfig {
@@ -32,6 +35,7 @@ impl Default for AutomationConfig {
             automation_value: 0.0,
             sample_on_trigger: false,
             smooth: 0.0,
+            output: OutputMap::default(),
         }
     }
 }
@@ -42,5 +46,6 @@ impl AutomationConfig {
         self.param_index = self.param_index.filter(|index| *index < NUM_EXT_PARAMS);
         self.automation_value = sanitize(self.automation_value, 0.0, 1.0);
         self.smooth = sanitize(self.smooth, 0.0, MAX_SMOOTH);
+        self.output = self.output.sanitized();
     }
 }

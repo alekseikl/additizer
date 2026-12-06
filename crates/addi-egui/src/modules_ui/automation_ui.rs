@@ -1,11 +1,21 @@
 use addi_ui_backend::ui_bridge::modules::automation::AutomationUiBridge;
-use egui::{Checkbox, Ui};
+use egui::{Checkbox, ComboBox, DragValue, Ui};
 
 use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider};
-use addi_dsp::Units;
-use addi_engine::automation::MAX_SMOOTH;
-use addi_engine::{ModuleId, ModuleType};
+use addi_dsp::{DisplayUnits, Units};
+use addi_engine::automation::{
+    DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN, TIME_LIMIT,
+};
+use addi_engine::{ModuleId, ModuleType, Smp};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
+
+const OUTPUT_UNITS: [Units; 5] = [
+    Units::Normalized,
+    Units::Db,
+    Units::Octaves,
+    Units::Time,
+    Units::Rate,
+];
 
 pub struct AutomationUI {
     module_id: ModuleId,
@@ -67,7 +77,171 @@ impl AutomationUI {
                 param_bridge.set_smooth(smooth);
             }
         });
+
+        ui.add_space(8.0);
+        self.output_ui(param_bridge, ui);
     }
+
+    fn output_ui(&mut self, param_bridge: &mut AutomationUiBridge, ui: &mut Ui) {
+        let module_id = self.module_id;
+        let output = param_bridge.config().output;
+        let mut selected = output.units();
+
+        ui.horizontal(|ui| {
+            ui.label("Output");
+            ComboBox::from_id_salt(("automation-output", module_id))
+                .selected_text(unit_label(selected))
+                .show_ui(ui, |ui| {
+                    for units in OUTPUT_UNITS {
+                        if ui
+                            .selectable_value(&mut selected, units, unit_label(units))
+                            .clicked()
+                            && units != output.units()
+                        {
+                            param_bridge.set_output(OutputMap::from_units(units));
+                        }
+                    }
+                });
+
+            let output = param_bridge.config().output;
+
+            match output {
+                OutputMap::Normalized { mut bipolar } => {
+                    if ui
+                        .add(Checkbox::new(&mut bipolar, "Bipolar"))
+                        .on_hover_text("Maps [0, 1] to [-1, 1]")
+                        .changed()
+                    {
+                        param_bridge.set_output(OutputMap::Normalized { bipolar });
+                    }
+                }
+                OutputMap::Db { min, max } => edit_bounds(
+                    ui,
+                    min,
+                    max,
+                    BoundDrag {
+                        range: DB_MIN..=DB_MAX,
+                        speed: 0.1,
+                        units: Units::Db,
+                        display: DisplayUnits::default(),
+                        hover: "Maps [0, 1] across this range. The parameter default is 0 dB",
+                    },
+                    |min, max| OutputMap::Db { min, max },
+                    param_bridge,
+                ),
+                OutputMap::Octaves { min, max } => edit_bounds(
+                    ui,
+                    min,
+                    max,
+                    BoundDrag {
+                        range: -OCTAVE_LIMIT..=OCTAVE_LIMIT,
+                        speed: 1.0 / 120.0,
+                        units: Units::Octaves,
+                        display: DisplayUnits::Semitones,
+                        hover: "Shown in semitones. The parameter default is 0 st",
+                    },
+                    |min, max| OutputMap::Octaves { min, max },
+                    param_bridge,
+                ),
+                OutputMap::Time { min, max } => edit_bounds(
+                    ui,
+                    min,
+                    max,
+                    BoundDrag {
+                        range: -TIME_LIMIT..=TIME_LIMIT,
+                        speed: 0.01,
+                        units: Units::Time,
+                        display: DisplayUnits::default(),
+                        hover: "Skewed around 0 seconds. The parameter default is 0",
+                    },
+                    |min, max| OutputMap::Time { min, max },
+                    param_bridge,
+                ),
+                OutputMap::Rate { max } => {
+                    let lower = max.recip();
+                    ui.label(Units::Rate.format(lower, DisplayUnits::default()))
+                        .on_hover_text("Lower bound is 1 divided by the upper bound");
+                    ui.label("to");
+                    let mut max = max;
+                    let drag = BoundDrag {
+                        range: RATE_UPPER_MIN..=RATE_UPPER_MAX,
+                        speed: 0.1,
+                        units: Units::Rate,
+                        display: DisplayUnits::default(),
+                        hover: "Logarithmic from 1/upper to upper. The middle value is 1",
+                    };
+                    if ui
+                        .add(unit_drag(&mut max, &drag))
+                        .on_hover_text(drag.hover)
+                        .changed()
+                    {
+                        param_bridge.set_output(OutputMap::Rate { max });
+                    }
+                }
+            }
+        });
+    }
+}
+
+fn unit_label(units: Units) -> &'static str {
+    match units {
+        Units::Normalized => "Normalized",
+        Units::Db => "dB",
+        Units::Octaves => "Octaves",
+        Units::Time => "Time",
+        Units::Rate => "Rate",
+        Units::Rolloff | Units::Frequency => "Normalized",
+    }
+}
+
+fn edit_bounds(
+    ui: &mut Ui,
+    min: Smp,
+    max: Smp,
+    drag: BoundDrag,
+    map: impl Fn(Smp, Smp) -> OutputMap,
+    param_bridge: &mut AutomationUiBridge,
+) {
+    let mut min = min;
+    let mut max = max;
+    let min_changed = ui
+        .add(unit_drag(&mut min, &drag))
+        .on_hover_text(drag.hover)
+        .changed();
+    ui.label("to");
+    let max_changed = ui
+        .add(unit_drag(&mut max, &drag))
+        .on_hover_text(drag.hover)
+        .changed();
+
+    if min_changed {
+        param_bridge.set_output(map(min, max).with_min(min));
+    } else if max_changed {
+        param_bridge.set_output(map(min, max).with_max(max));
+    }
+}
+
+struct BoundDrag {
+    range: std::ops::RangeInclusive<Smp>,
+    speed: f32,
+    units: Units,
+    display: DisplayUnits,
+    hover: &'static str,
+}
+
+fn unit_drag<'a>(value: &'a mut Smp, drag: &BoundDrag) -> DragValue<'a> {
+    let units = drag.units;
+    let display = drag.display;
+
+    DragValue::new(value)
+        .range(drag.range.clone())
+        .speed(drag.speed)
+        .custom_formatter(move |value, _| units.format(value as Smp, display))
+        .custom_parser(move |text| {
+            units
+                .parse(text, false, display)
+                .map(|value| value.left() as f64)
+        })
 }
 
 impl ModuleUi for AutomationUI {

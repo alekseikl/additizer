@@ -2,12 +2,17 @@ mod config;
 mod link;
 pub mod stub;
 
-pub use config::{AutomationConfig, MAX_SMOOTH};
-pub use link::{AutomationAudioEnd, AutomationLinks, AutomationUiEnd, AutomationUiLink, UiEvent};
-
 use addi_dsp::{
     filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
     utils::sanitize,
+};
+
+pub use addi_dsp::output_map::{
+    DB_MAX, DB_MIN, OCTAVE_LIMIT, OutputMap, RATE_UPPER_MAX, RATE_UPPER_MIN, TIME_LIMIT,
+};
+pub use config::{AutomationConfig, MAX_SMOOTH};
+pub use link::{
+    AutomationAudioEnd, AutomationLinks, AutomationUiEnd, AutomationUiLink, UiEvent, UiUpdate,
 };
 
 use crate::{
@@ -18,7 +23,7 @@ use crate::{
         },
         routing::{
             ControlRouterType, DataType, InputMeta, ProcessContext, RouterFactory, SamplesOutput,
-            Units, VoiceEvent, VoiceTarget,
+            VoiceEvent, VoiceTarget,
         },
         synth_module::SynthModule,
     },
@@ -32,6 +37,7 @@ struct Params {
     automation_value: Smp,
     sample_on_trigger: bool,
     smooth: Smp,
+    output: OutputMap,
 }
 
 impl Params {
@@ -41,6 +47,7 @@ impl Params {
             automation_value: c.automation_value.clamp(0.0, 1.0),
             sample_on_trigger: c.sample_on_trigger,
             smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
+            output: c.output.sanitized(),
         }
     }
 }
@@ -127,7 +134,16 @@ impl<L: AutomationLinks> Automation<L> {
             automation_value: self.params.automation_value,
             sample_on_trigger: self.params.sample_on_trigger,
             smooth: self.params.smooth,
+            output: self.params.output,
         }
+    }
+
+    /// Returns whether the cable unit changed. The caller refreshes routing then.
+    pub(crate) fn set_output(&mut self, output: OutputMap) -> bool {
+        let output = output.sanitized();
+        let units_changed = output.units() != self.params.output.units();
+        self.params.output = output;
+        units_changed
     }
 
     set_mono_param!(set_sample_on_trigger, sample_on_trigger, bool);
@@ -260,7 +276,9 @@ impl<L: AutomationLinks> Automation<L> {
             }
         }
 
+        let output = self.params.output;
         voice_output.fill_with_ext_control(&self.voices[target.voice_idx].buffer[..block_samples]);
+        output.apply(voice_output.output());
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
@@ -287,7 +305,7 @@ impl<L: AutomationLinks> SynthModule for Automation<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control(Units::Normalized)
+        DataType::Control(self.params.output.units())
     }
 
     fn output_slot(&self) -> usize {
@@ -314,6 +332,11 @@ impl<L: AutomationLinks> SynthModule for Automation<L> {
                 }
                 UiEvent::SampleOnTrigger(value) => self.set_sample_on_trigger(value),
                 UiEvent::Smooth(value) => self.set_smooth(value),
+                UiEvent::Output(output) => {
+                    if self.set_output(output) {
+                        self.audio_end.refresh_routing();
+                    }
+                }
             }
         }
     }
