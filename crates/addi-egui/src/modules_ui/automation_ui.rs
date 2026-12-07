@@ -20,6 +20,7 @@ const OUTPUT_UNITS: [Units; 5] = [
 ];
 
 const UNITS_DEBOUNCE: Duration = Duration::from_secs(1);
+const SEMITONES_PER_OCTAVE: i32 = 12;
 
 pub struct AutomationUI {
     module_id: ModuleId,
@@ -162,6 +163,7 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
                 range: DB_MIN as i32..=DB_MAX as i32,
                 units: Units::Db,
                 hover: "Maps [0, 1] across this range. The parameter default is 0 dB",
+                steps_per_unit: 1,
             },
             |min, max| UnitsMap::Db { min, max },
         ),
@@ -171,9 +173,11 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
             min,
             max,
             BoundDrag {
-                range: -OCTAVE_LIMIT as i32..=OCTAVE_LIMIT as i32,
+                range: -(OCTAVE_LIMIT as i32 * SEMITONES_PER_OCTAVE)
+                    ..=OCTAVE_LIMIT as i32 * SEMITONES_PER_OCTAVE,
                 units: Units::Octaves,
                 hover: "Shown in semitones. The parameter default is 0 st",
+                steps_per_unit: SEMITONES_PER_OCTAVE,
             },
             |min, max| UnitsMap::Octaves { min, max },
         ),
@@ -183,6 +187,7 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
                 range: 0..=MAX_DURATION as i32,
                 units: Units::Time,
                 hover: "Skewed toward 0 seconds. The parameter default is 0",
+                steps_per_unit: 1,
             };
             let changed = ui
                 .add(unit_drag(&mut max, &drag))
@@ -203,6 +208,7 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
                 range: RATE_UPPER_MIN as i32..=RATE_UPPER_MAX as i32,
                 units: Units::Rate,
                 hover: "Logarithmic from 1/upper to upper. The middle value is 1",
+                steps_per_unit: 1,
             };
             let changed = ui
                 .add(unit_drag(&mut max, &drag))
@@ -224,8 +230,8 @@ fn edit_bounds(
     drag: BoundDrag,
     map: impl Fn(Smp, Smp) -> UnitsMap,
 ) -> bool {
-    let mut min = min.round() as i32;
-    let mut max = max.round() as i32;
+    let mut min = to_steps(min, &drag);
+    let mut max = to_steps(max, &drag);
     let min_changed = ui
         .add(unit_drag(&mut min, &drag))
         .on_hover_text(drag.hover)
@@ -237,13 +243,13 @@ fn edit_bounds(
         .changed();
 
     if min_changed {
-        let min = min as Smp;
-        let max = max as Smp;
+        let min = from_steps(min, &drag);
+        let max = from_steps(max, &drag);
         *units_map = map(min, max).with_min(min);
         true
     } else if max_changed {
-        let min = min as Smp;
-        let max = max as Smp;
+        let min = from_steps(min, &drag);
+        let max = from_steps(max, &drag);
         *units_map = map(min, max).with_max(max);
         true
     } else {
@@ -255,10 +261,21 @@ struct BoundDrag {
     range: std::ops::RangeInclusive<i32>,
     units: Units,
     hover: &'static str,
+    /// Drag steps in one stored unit. Octaves use 12 so each step is a semitone.
+    steps_per_unit: i32,
+}
+
+fn to_steps(value: Smp, drag: &BoundDrag) -> i32 {
+    (value * drag.steps_per_unit as Smp).round() as i32
+}
+
+fn from_steps(steps: i32, drag: &BoundDrag) -> Smp {
+    steps as Smp / drag.steps_per_unit as Smp
 }
 
 fn unit_drag<'a>(value: &'a mut i32, drag: &BoundDrag) -> DragValue<'a> {
     let units = drag.units;
+    let steps_per_unit = drag.steps_per_unit as Smp;
 
     DragValue::new(value)
         .range(drag.range.clone())
@@ -266,15 +283,12 @@ fn unit_drag<'a>(value: &'a mut i32, drag: &BoundDrag) -> DragValue<'a> {
         .custom_parser(move |text| {
             units
                 .parse(text, false, DisplayUnits::Semitones)
-                .map(|parsed| parsed.left().round() as f64)
+                .map(|parsed| (parsed.left() * steps_per_unit).round() as f64)
         })
 }
 
 fn format_bound(units: Units, value: Smp) -> String {
-    let shown = match units {
-        Units::Octaves => (value * 12.0).round() as i32,
-        _ => value.round() as i32,
-    };
+    let shown = value.round() as i32;
     let number = if units == Units::Db && shown != 0 {
         format!("{shown:+}")
     } else {
