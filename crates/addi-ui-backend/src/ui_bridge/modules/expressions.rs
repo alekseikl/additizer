@@ -1,6 +1,6 @@
 use super::ModuleUiBridge;
 use addi_engine::expressions::{
-    Expressions, ExpressionsConfig, ExpressionsLinks, ExpressionsUiEnd,
+    Expressions, ExpressionsConfig, ExpressionsLinks, ExpressionsUiEnd, UiUpdate,
 };
 use addi_engine::{Expression, ModuleId, Smp};
 
@@ -37,6 +37,12 @@ impl<L: ExpressionsLinks> ExpressionsUiBridge<L> {
             self.config.use_release_velocity = value;
         }
     }
+
+    pub fn set_smooth(&mut self, value: Smp) {
+        if self.ui_end.set_smooth(value) {
+            self.config.smooth = value;
+        }
+    }
 }
 
 impl<L: ExpressionsLinks> ModuleUiBridge for ExpressionsUiBridge<L> {
@@ -45,6 +51,14 @@ impl<L: ExpressionsLinks> ModuleUiBridge for ExpressionsUiBridge<L> {
     }
 
     fn update(&mut self) -> bool {
-        false
+        let mut routing_refresh = false;
+
+        while let Some(update) = self.ui_end.pop_update() {
+            match update {
+                UiUpdate::RefreshRouting => routing_refresh = true,
+            }
+        }
+
+        routing_refresh
     }
 }

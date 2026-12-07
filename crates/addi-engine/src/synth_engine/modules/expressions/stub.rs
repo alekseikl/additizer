@@ -1,4 +1,4 @@
-use super::{ExpressionsAudioEnd, ExpressionsLinks, ExpressionsUiEnd, UiEvent};
+use super::{ExpressionsAudioEnd, ExpressionsLinks, ExpressionsUiEnd, UiEvent, UiUpdate};
 
 use crate::synth_engine::{Expression, Smp};
 
@@ -30,6 +30,10 @@ impl ExpressionsAudioEnd for AudioEnd {
     }
 
     fn update_value(&mut self, _value: Smp) {}
+
+    fn refresh_routing(&mut self) -> bool {
+        false
+    }
 }
 
 impl ExpressionsUiEnd for NoUi {
@@ -42,6 +46,14 @@ impl ExpressionsUiEnd for NoUi {
     }
 
     fn set_use_release_velocity(&mut self, _value: bool) -> bool {
+        self.diverge()
+    }
+
+    fn set_smooth(&mut self, _value: Smp) -> bool {
+        self.diverge()
+    }
+
+    fn pop_update(&mut self) -> Option<UiUpdate> {
         self.diverge()
     }
 }

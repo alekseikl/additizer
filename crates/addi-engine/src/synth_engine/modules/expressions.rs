@@ -2,9 +2,14 @@ mod config;
 mod link;
 pub mod stub;
 
-pub use config::ExpressionsConfig;
+use addi_dsp::{
+    filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
+    utils::sanitize,
+};
+
+pub use config::{ExpressionsConfig, MAX_SMOOTH};
 pub use link::{
-    ExpressionsAudioEnd, ExpressionsLinks, ExpressionsUiEnd, ExpressionsUiLink, UiEvent,
+    ExpressionsAudioEnd, ExpressionsLinks, ExpressionsUiEnd, ExpressionsUiLink, UiEvent, UiUpdate,
 };
 
 use crate::{
@@ -19,12 +24,14 @@ use crate::{
             SamplesOutput, Units, VoiceEvent, VoiceTarget,
         },
         synth_module::SynthModule,
+        voices::RIGHT_CHANNEL,
     },
 };
 
 struct Params {
     expression: Expression,
     use_release_velocity: bool,
+    smooth: Smp,
 }
 
 impl Params {
@@ -32,20 +39,21 @@ impl Params {
         Self {
             expression: c.expression,
             use_release_velocity: c.use_release_velocity,
+            smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
         }
     }
 }
 
 struct Voice {
     values: ValueBuffer,
-    buffer: Buffer,
+    smoother: CtrlFilter,
 }
 
 impl Voice {
     fn new(buffer_size: usize) -> Self {
         Self {
             values: ValueBuffer::new(buffer_size),
-            buffer: zero_buffer(buffer_size),
+            smoother: CtrlFilter::default(),
         }
     }
 }
@@ -57,6 +65,10 @@ pub struct Expressions<L: ExpressionsLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     output_slot: usize,
     mono_voices: MonoVoicesLayout<Voice>,
+    /// Block-aligned value. Voices are rendered one at a time.
+    scratch_buff: Buffer,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
 }
 
 impl<L: ExpressionsLinks> Expressions<L> {
@@ -84,6 +96,8 @@ impl<L: ExpressionsLinks> Expressions<L> {
             ui_end,
             output_slot: usize::MAX,
             mono_voices: new_mono_voices_layout_with(|| Voice::new(buffer_size)),
+            scratch_buff: zero_buffer(buffer_size),
+            coeffs: None,
         }
     }
 
@@ -92,11 +106,39 @@ impl<L: ExpressionsLinks> Expressions<L> {
             id: self.id,
             expression: self.params.expression,
             use_release_velocity: self.params.use_release_velocity,
+            smooth: self.params.smooth,
         }
     }
 
-    set_mono_param!(set_expression, expression, Expression);
     set_mono_param!(set_use_release_velocity, use_release_velocity, bool);
+    set_mono_param!(set_smooth, smooth, Smp, sanitize(smooth, 0.0, MAX_SMOOTH));
+
+    pub fn set_expression(&mut self, expression: Expression) {
+        if expression == self.params.expression {
+            return;
+        }
+
+        let units_changed =
+            Self::output_units(expression) != Self::output_units(self.params.expression);
+        self.params.expression = expression;
+
+        let reset = Self::default_value(expression);
+        for voice in self.mono_voices.iter_mut() {
+            voice.values.set(reset, 0);
+            voice.smoother.reset(reset);
+        }
+
+        if units_changed {
+            self.audio_end.refresh_routing();
+        }
+    }
+
+    fn output_units(expression: Expression) -> Units {
+        match expression {
+            Expression::Pitch => Units::Octaves,
+            _ => Units::Normalized,
+        }
+    }
 
     fn transform_value(expression: Expression, value: Smp) -> Smp {
         match expression {
@@ -164,30 +206,44 @@ impl<L: ExpressionsLinks> Expressions<L> {
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
         let block_samples = rf.params().samples;
-        let voice = &mut self.mono_voices[target.voice_idx];
         let (router, mut voice_output) = rf.for_voice(target, outputs);
 
-        // Mono voice state is shared across channels; prepare it once.
-        if target.channel_idx == 0 {
-            let buff = &mut voice.buffer[..block_samples];
-
-            voice.values.read_and_reset(buff);
-
-            if router.need_update_ui() {
-                let shown = target
-                    .triggered
-                    .map(|offset| buff[offset])
-                    .unwrap_or(buff[0]);
-
-                self.audio_end
-                    .update_value(Self::normalize_display_value(self.params.expression, shown));
-            }
+        if target.channel_idx == RIGHT_CHANNEL {
+            voice_output.copy_from_left();
+            return;
         }
 
-        voice_output.fill_with_ext_control(&voice.buffer[..block_samples]);
+        let expression = self.params.expression;
+        let voice = &mut self.mono_voices[target.voice_idx];
+        let buff = &mut self.scratch_buff[..block_samples];
+
+        voice.values.read_and_reset(buff);
+        voice_output.fill_with_ext_control(buff);
+
+        let out = voice_output.output();
+
+        if router.need_update_ui() {
+            self.audio_end
+                .update_value(Self::normalize_display_value(expression, out[0]));
+        }
+
+        if let Some(coeffs) = self.coeffs {
+            let smoother = &mut self.mono_voices[target.voice_idx].smoother;
+
+            if router.triggered() {
+                smoother.reset(out[0]);
+            }
+
+            for sample in out {
+                *sample = smoother.tick(coeffs.g, *sample);
+            }
+        }
     }
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
+            .for_module(|rf| {
+                self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
+            })
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             });
@@ -204,7 +260,7 @@ impl<L: ExpressionsLinks> SynthModule for Expressions<L> {
     }
 
     fn output_type(&self) -> DataType {
-        DataType::Control(Units::Normalized)
+        DataType::Control(Self::output_units(self.params.expression))
     }
 
     fn output_slot(&self) -> usize {
@@ -265,7 +321,11 @@ impl<L: ExpressionsLinks> SynthModule for Expressions<L> {
             match event {
                 UiEvent::Expression(expression) => self.set_expression(expression),
                 UiEvent::UseReleaseVelocity(value) => self.set_use_release_velocity(value),
+                UiEvent::Smooth(value) => self.set_smooth(value),
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
