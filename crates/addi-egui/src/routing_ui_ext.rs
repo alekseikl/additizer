@@ -54,7 +54,7 @@ impl InputUi for Input {
             Self::Blend(_) => "Blend",
             Self::PhasesBlend(_) => "Phases Blend",
             Self::LevelsBlend(_) => "Levels Blend",
-            Self::Rate(_) => "Frequency",
+            Self::Rate(_) => "Rate",
             Self::Cutoff(_) => "Cutoff",
             Self::Resonance(_) => "Resonance",
             Self::Drive(_) => "Drive",

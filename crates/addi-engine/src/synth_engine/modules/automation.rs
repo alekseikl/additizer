@@ -249,6 +249,10 @@ impl<L: AutomationLinks> Automation<L> {
                     voice.value_at_trigger = mono[offset];
                 }
 
+                if router.need_update_ui_mono() {
+                    self.audio_end.update_value(voice.value_at_trigger);
+                }
+
                 let held = self.params.units_map.map(voice.value_at_trigger);
                 voice_output.output().fill(held);
             } else {

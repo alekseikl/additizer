@@ -403,7 +403,7 @@ fn mono_meter_reads_the_target_before_smoothing() {
 }
 
 #[test]
-fn mono_meter_follows_the_shared_buffer() {
+fn mono_hold_meter_replays_zero_before_the_first_trigger() {
     let mut module = Automation::<MeterLinks>::from_config(
         &AutomationConfig {
             id: 1,
@@ -424,7 +424,8 @@ fn mono_meter_follows_the_shared_buffer() {
     render_meter(&mut module, &mut arena);
 
     let slot = module.output_slot();
-    assert_eq!(module.audio_end.values, vec![0.5]);
+    // The shared block still publishes its normalized sample, then the last voice replays the hold.
+    assert_eq!(module.audio_end.values, vec![0.5, 0.0]);
     // No note has triggered, so the hold is normalized 0, which is -12 dB on this map.
     assert_eq!(voice_sample(&arena, slot, 1), -12.0);
     assert_eq!(arena.sample_buffer(slot, 1, 1)[0], -12.0);
@@ -524,7 +525,8 @@ fn mono_hold_keeps_the_mapped_trigger_sample() {
     let last = handler.get_playing_voices(&mut playing);
     render_voices(&mut module, &mut arena, &playing, last, false);
 
-    assert_eq!(module.audio_end.values, vec![1.0]);
+    // The shared block still publishes its normalized sample, then the voice replays the hold.
+    assert_eq!(module.audio_end.values, vec![1.0, 0.5]);
     assert_eq!(voice_sample(&arena, slot, 0), 0.0);
 }
 
