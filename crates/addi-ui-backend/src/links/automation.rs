@@ -3,7 +3,7 @@ use triple_buffer::triple_buffer;
 use addi_engine::{
     AUDIO_TO_UI_RING_CAPACITY, Smp, UI_TO_AUDIO_RING_CAPACITY,
     automation::{
-        AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UnitsMap, UiEvent, UiUpdate,
+        AutomationAudioEnd, AutomationLinks, AutomationUiEnd, UiEvent, UiUpdate, UnitsMap,
     },
 };
 

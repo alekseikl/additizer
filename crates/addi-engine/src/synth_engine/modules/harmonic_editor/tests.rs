@@ -1,8 +1,11 @@
+use realfft::RealFftPlanner;
+
 use super::*;
 use crate::synth_engine::{
-    ComplexSample, DataType, DefaultTransport, EngineConfig, EngineParams, Input, LinkConfig,
-    ModuleConfig, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID, Smp, SynthEngine,
-    oscillator::OscillatorConfig, synth_module::SynthModule, voices::LEFT_CHANNEL,
+    ComplexSample, DC_OFFSET, DataType, DefaultTransport, EngineConfig, EngineParams, Input,
+    LinkConfig, ModuleConfig, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID, SPECTRAL_BUFFER_SIZE,
+    Smp, SynthEngine, modules::oscillator::WAVEFORM_SIZE, oscillator::OscillatorConfig,
+    synth_module::SynthModule, voices::LEFT_CHANNEL,
 };
 
 const SAMPLE_RATE: Smp = 48_000.0;
@@ -10,37 +13,42 @@ const SRC_ID: ModuleId = 1;
 const DST_ID: ModuleId = 2;
 
 #[test]
-fn zero_phases_clears_phases_and_keeps_amplitudes() {
+fn harmonic_series_sets_unit_gains_and_baseline_phases() {
     let mut editor = <HarmonicEditor>::new(SRC_ID);
-    let before = editor.get_config();
 
-    editor.zero_phases();
+    editor.harmonic_series();
 
     let after = editor.get_config();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.amplitudes[channel], before.amplitudes[channel]);
-        assert!(after.phases[channel].iter().all(|&phase| phase == 0.0));
+        assert_eq!(after.amplitudes[channel][0], 0.0);
+        assert_eq!(after.phases[channel][0], 0.0);
+
+        for (idx, (&amplitude, &phase)) in after.amplitudes[channel]
+            .iter()
+            .zip(&after.phases[channel])
+            .enumerate()
+            .skip(1)
+        {
+            assert_eq!(amplitude, 1.0);
+            assert_eq!(phase, baseline_phase(idx));
+        }
     }
 }
 
 #[test]
-fn sawtooth_phases_sets_sawtooth_pattern_and_keeps_amplitudes() {
+fn sawtooth_restores_default_partials() {
     let mut editor = <HarmonicEditor>::new(SRC_ID);
-    let before = editor.get_config();
 
-    editor.zero_phases();
-    editor.sawtooth_phases();
+    editor.clear();
+    editor.sawtooth();
 
     let after = editor.get_config();
+    let expected = HarmonicEditorConfig::default();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.amplitudes[channel], before.amplitudes[channel]);
-        assert_eq!(after.phases[channel][0], 0.0);
-
-        for (idx, &phase) in after.phases[channel].iter().enumerate().skip(1) {
-            assert_eq!(phase, sawtooth_phase(idx));
-        }
+        assert_eq!(after.amplitudes[channel], expected.amplitudes[channel]);
+        assert_eq!(after.phases[channel], expected.phases[channel]);
     }
 }
 
@@ -247,8 +255,8 @@ fn capture_input_off_keeps_stored_harmonics() {
 
     let stored = editor_config(&engine, DST_ID);
 
-    assert!((stored.amplitudes[LEFT_CHANNEL][1] - 1.0).abs() < 1e-6);
-    assert!((stored.amplitudes[LEFT_CHANNEL][20] - 1.0).abs() < 1e-6);
+    assert!((stored.amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
+    assert!((stored.amplitudes[LEFT_CHANNEL][20] - sawtooth_amplitude(20)).abs() < 1e-6);
     assert!(!stored.capture_input);
 }
 
@@ -269,8 +277,53 @@ fn capture_input_without_note_keeps_stored_harmonics() {
 
     let stored = editor_config(&engine, DST_ID);
 
-    assert!((stored.amplitudes[LEFT_CHANNEL][1] - 1.0).abs() < 1e-6);
+    assert!((stored.amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
     assert!(stored.capture_input);
+}
+
+#[test]
+fn default_sawtooth_matches_inverted_vital_line() {
+    let config = HarmonicEditorConfig::default();
+    let mut planner = RealFftPlanner::<Smp>::new();
+    let ifft = planner.plan_fft_inverse(WAVEFORM_SIZE);
+    let mut spectrum = ifft.make_input_vec();
+
+    for (idx, bin) in spectrum
+        .iter_mut()
+        .enumerate()
+        .take(SPECTRAL_BUFFER_SIZE)
+        .skip(DC_OFFSET)
+    {
+        let amplitude = config.amplitudes[LEFT_CHANNEL][idx];
+        let phase = config.phases[LEFT_CHANNEL][idx];
+
+        assert_eq!(config.amplitudes[RIGHT_CHANNEL][idx], amplitude);
+        assert_eq!(config.phases[RIGHT_CHANNEL][idx], phase);
+        assert!((amplitude - sawtooth_amplitude(idx)).abs() < 1e-6);
+        assert!((phase - sawtooth_phase(idx)).abs() < 1e-6);
+
+        *bin = <HarmonicEditor>::frequency_bin(idx, amplitude, phase);
+    }
+
+    let mut wave = ifft.make_output_vec();
+    let mut scratch = ifft.make_scratch_vec();
+    ifft.process_with_scratch(&mut spectrum, &mut wave, &mut scratch)
+        .expect("ifft");
+
+    let mut worst = 0.0_f32;
+    for i in 0..WAVEFORM_SIZE {
+        let t = i as Smp / (WAVEFORM_SIZE - 1) as Smp;
+        let sample = (i + WAVEFORM_SIZE / 2) % WAVEFORM_SIZE;
+        // Even partials at a quarter turn flip Vital's ramp.
+        let vital = 2.0 * t - 1.0;
+
+        worst = worst.max((wave[sample] - vital).abs());
+    }
+
+    assert!(
+        worst < 1.5e-3,
+        "default saw leaves the inverted Vital line by {worst}"
+    );
 }
 
 #[test]

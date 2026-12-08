@@ -1,4 +1,5 @@
 use std::array;
+use std::f32::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +9,7 @@ use crate::synth_engine::{
     MAX_BANDWIDTH, MAX_LEVEL_DB, ModuleId, Smp,
     buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE},
     db_to_gain,
+    modules::oscillator::WAVEFORM_SIZE,
     voices::NUM_CHANNELS,
 };
 
@@ -39,7 +41,7 @@ impl Default for HarmonicEditorConfig {
             array::from_fn(|_| vec![0.0; SPECTRAL_BUFFER_SIZE]);
 
         for (amplitudes, phases) in amplitudes.iter_mut().zip(phases.iter_mut()) {
-            fill_default_harmonics(amplitudes.iter_mut(), phases.iter_mut());
+            fill_sawtooth(amplitudes.iter_mut(), phases.iter_mut());
         }
 
         Self {
@@ -85,11 +87,43 @@ fn fit_bins(values: &mut Vec<Smp>, clamp: impl Fn(Smp) -> Smp) {
     }
 }
 
-pub fn sawtooth_phase(harmonic: usize) -> Smp {
+pub fn sawtooth_amplitude(harmonic: usize) -> Smp {
+    debug_assert!(harmonic > 0);
+
+    let theta = PI * harmonic as Smp / WAVEFORM_SIZE as Smp;
+
+    theta / theta.sin()
+}
+
+pub fn baseline_phase(harmonic: usize) -> Smp {
     if harmonic & 1 == 0 { 0.25 } else { 0.75 }
 }
 
-pub(super) fn fill_default_harmonics<'a>(
+pub fn sawtooth_phase(harmonic: usize) -> Smp {
+    let half_sample = harmonic as Smp / (2.0 * WAVEFORM_SIZE as Smp);
+
+    (baseline_phase(harmonic) + half_sample).rem_euclid(1.0)
+}
+
+pub(super) fn fill_sawtooth<'a>(
+    mut amplitudes: impl Iterator<Item = &'a mut Smp>,
+    mut phases: impl Iterator<Item = &'a mut Smp>,
+) {
+    if let (Some(dc_amp), Some(dc_phase)) = (amplitudes.next(), phases.next()) {
+        *dc_amp = 0.0;
+        *dc_phase = 0.0;
+    }
+
+    for (idx, (amp, phase)) in amplitudes.zip(phases).enumerate() {
+        let idx = idx + DC_OFFSET;
+
+        *amp = sawtooth_amplitude(idx);
+        *phase = sawtooth_phase(idx);
+    }
+}
+
+/// Unit gain on every harmonic, with [`baseline_phase`]. DC stays at 0.
+pub(super) fn fill_harmonic_series<'a>(
     mut amplitudes: impl Iterator<Item = &'a mut Smp>,
     mut phases: impl Iterator<Item = &'a mut Smp>,
 ) {
@@ -102,6 +136,6 @@ pub(super) fn fill_default_harmonics<'a>(
         let idx = idx + DC_OFFSET;
 
         *amp = 1.0;
-        *phase = sawtooth_phase(idx);
+        *phase = baseline_phase(idx);
     }
 }

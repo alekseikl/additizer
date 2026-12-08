@@ -7,7 +7,7 @@ use crate::{
     synth_engine::{
         ComplexSample, MAX_BANDWIDTH, Smp, StereoSample,
         buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE, SpectralBuffer, VoicesLayout},
-        harmonic_editor::config::fill_default_harmonics,
+        harmonic_editor::config::{fill_sawtooth, fill_harmonic_series},
         routing::{
             DataType, Input, InputMeta, InputSlots, ModuleId, ProcessContext, RouterFactory,
             SpectralOutput, SpectralRouterType, VoiceTarget,
@@ -26,7 +26,7 @@ pub mod stub;
 #[cfg(test)]
 mod tests;
 
-pub use config::{HarmonicEditorConfig, sawtooth_phase};
+pub use config::{HarmonicEditorConfig, baseline_phase, sawtooth_amplitude, sawtooth_phase};
 pub use link::Harmonics;
 
 use itertools::izip;
@@ -490,9 +490,9 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
             .publish_harmonics(&self.amplitudes, &self.phases);
     }
 
-    pub fn reset_saw(&mut self) {
+    pub fn harmonic_series(&mut self) {
         for (amplitudes, phases) in izip!(self.amplitudes.iter_mut(), self.phases.iter_mut()) {
-            fill_default_harmonics(amplitudes.iter_mut(), phases.iter_mut());
+            fill_harmonic_series(amplitudes.iter_mut(), phases.iter_mut());
         }
 
         self.rebuild_harmonics();
@@ -500,25 +500,9 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
             .publish_harmonics(&self.amplitudes, &self.phases);
     }
 
-    pub fn zero_phases(&mut self) {
-        for phases in self.phases.iter_mut() {
-            phases.fill(0.0);
-        }
-
-        self.rebuild_harmonics();
-        self.audio_end
-            .publish_harmonics(&self.amplitudes, &self.phases);
-    }
-
-    pub fn sawtooth_phases(&mut self) {
-        for phases in self.phases.iter_mut() {
-            if let Some(dc_phase) = phases.first_mut() {
-                *dc_phase = 0.0;
-            }
-
-            for (idx, phase) in phases.iter_mut().enumerate().skip(DC_OFFSET) {
-                *phase = config::sawtooth_phase(idx);
-            }
+    pub fn sawtooth(&mut self) {
+        for (amplitudes, phases) in izip!(self.amplitudes.iter_mut(), self.phases.iter_mut()) {
+            fill_sawtooth(amplitudes.iter_mut(), phases.iter_mut());
         }
 
         self.rebuild_harmonics();
@@ -651,14 +635,11 @@ impl<L: HarmonicEditorLinks> SynthModule for HarmonicEditor<L> {
                 UiEvent::Clear => {
                     self.clear();
                 }
-                UiEvent::ResetSawtooth => {
-                    self.reset_saw();
+                UiEvent::HarmonicSeries => {
+                    self.harmonic_series();
                 }
-                UiEvent::ZeroPhases => {
-                    self.zero_phases();
-                }
-                UiEvent::SawtoothPhases => {
-                    self.sawtooth_phases();
+                UiEvent::Sawtooth => {
+                    self.sawtooth();
                 }
                 UiEvent::RandomPhases => {
                     self.random_phases();

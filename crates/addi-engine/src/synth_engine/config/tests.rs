@@ -1,4 +1,5 @@
 use super::*;
+use crate::MAX_DURATION;
 
 #[test]
 fn sanitize_clamps_engine_and_module_params() {
@@ -37,7 +38,7 @@ fn sanitize_clamps_engine_and_module_params() {
     let ModuleConfig::Envelope(envelope) = &config.modules[0] else {
         panic!("expected an envelope");
     };
-    assert_eq!(envelope.delay, StereoSample::new(8.0, 0.0));
+    assert_eq!(envelope.delay, StereoSample::new(MAX_DURATION, 0.0));
     assert_eq!(envelope.attack_slope, 1.0);
     assert_eq!(envelope.sustain, StereoSample::new(1.0, 0.0));
     assert_eq!(envelope.release_slope, -1.0);

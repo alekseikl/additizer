@@ -1,7 +1,7 @@
 use super::ModuleUiBridge;
 use addi_engine::automation::{
-    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS, UnitsMap,
-    UiUpdate,
+    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS, UiUpdate,
+    UnitsMap,
 };
 use addi_engine::{ModuleId, Smp};
 

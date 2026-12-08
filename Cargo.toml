@@ -36,7 +36,6 @@ smallvec = "1.16.1"
 wide = "1.7.1"
 
 [profile.release]
-codegen-units = 1
 lto = "thin"
 strip = "symbols"
 

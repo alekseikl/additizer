@@ -62,9 +62,8 @@ pub enum UiEvent {
     SetAmplitude { index: u32, gain: StereoSample },
     SetPhase { index: u32, phase: StereoSample },
     Clear,
-    ResetSawtooth,
-    ZeroPhases,
-    SawtoothPhases,
+    HarmonicSeries,
+    Sawtooth,
     RandomPhases,
     RandomPhasesStereo,
     EditRequest(EditRequest),
@@ -91,9 +90,8 @@ pub trait HarmonicEditorUiEnd: Send {
     fn set_amplitude(&mut self, index: usize, gain: StereoSample) -> bool;
     fn set_phase(&mut self, index: usize, phase: StereoSample) -> bool;
     fn clear(&mut self) -> bool;
-    fn reset_sawtooth(&mut self) -> bool;
-    fn zero_phases(&mut self) -> bool;
-    fn sawtooth_phases(&mut self) -> bool;
+    fn harmonic_series(&mut self) -> bool;
+    fn sawtooth(&mut self) -> bool;
     fn random_phases(&mut self) -> bool;
     fn random_phases_stereo(&mut self) -> bool;
     fn edit_request(&mut self, request: EditRequest) -> bool;

@@ -65,15 +65,11 @@ impl HarmonicEditorUiEnd for NoUi {
         self.diverge()
     }
 
-    fn reset_sawtooth(&mut self) -> bool {
+    fn harmonic_series(&mut self) -> bool {
         self.diverge()
     }
 
-    fn zero_phases(&mut self) -> bool {
-        self.diverge()
-    }
-
-    fn sawtooth_phases(&mut self) -> bool {
+    fn sawtooth(&mut self) -> bool {
         self.diverge()
     }
 

@@ -113,9 +113,9 @@ fn shared_column_keeps_the_louder_bin() {
 }
 
 #[test]
-fn sawtooth_phase_uses_the_zero_colors() {
+fn baseline_phase_uses_the_zero_colors() {
     let harmonic = 3;
-    let phase = sawtooth_phase(harmonic);
+    let phase = baseline_phase(harmonic);
     let bin = ComplexSample::from_polar(1.0, phase * TAU);
 
     let attenuated = attenuated_color(phase_turns(harmonic, bin));
@@ -133,7 +133,7 @@ fn phase_color_hits_green_red_and_yellow() {
     ];
 
     for (turn, expected) in cases {
-        let phase = sawtooth_phase(harmonic) + turn;
+        let phase = baseline_phase(harmonic) + turn;
         let bin = ComplexSample::from_polar(1.0, phase * TAU);
         let attenuated = attenuated_color(phase_turns(harmonic, bin));
 

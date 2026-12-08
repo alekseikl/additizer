@@ -49,16 +49,12 @@ impl UiEnd {
         self.tx.push(UiEvent::Clear).is_ok()
     }
 
-    pub fn reset_sawtooth(&mut self) -> bool {
-        self.tx.push(UiEvent::ResetSawtooth).is_ok()
+    pub fn harmonic_series(&mut self) -> bool {
+        self.tx.push(UiEvent::HarmonicSeries).is_ok()
     }
 
-    pub fn zero_phases(&mut self) -> bool {
-        self.tx.push(UiEvent::ZeroPhases).is_ok()
-    }
-
-    pub fn sawtooth_phases(&mut self) -> bool {
-        self.tx.push(UiEvent::SawtoothPhases).is_ok()
+    pub fn sawtooth(&mut self) -> bool {
+        self.tx.push(UiEvent::Sawtooth).is_ok()
     }
 
     pub fn random_phases(&mut self) -> bool {
@@ -173,14 +169,11 @@ impl HarmonicEditorUiEnd for UiEnd {
     fn clear(&mut self) -> bool {
         UiEnd::clear(self)
     }
-    fn reset_sawtooth(&mut self) -> bool {
-        UiEnd::reset_sawtooth(self)
+    fn harmonic_series(&mut self) -> bool {
+        UiEnd::harmonic_series(self)
     }
-    fn zero_phases(&mut self) -> bool {
-        UiEnd::zero_phases(self)
-    }
-    fn sawtooth_phases(&mut self) -> bool {
-        UiEnd::sawtooth_phases(self)
+    fn sawtooth(&mut self) -> bool {
+        UiEnd::sawtooth(self)
     }
     fn random_phases(&mut self) -> bool {
         UiEnd::random_phases(self)

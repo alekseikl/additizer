@@ -136,16 +136,12 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
         self.ui_end.clear();
     }
 
-    pub fn reset_sawtooth(&mut self) {
-        self.ui_end.reset_sawtooth();
+    pub fn harmonic_series(&mut self) {
+        self.ui_end.harmonic_series();
     }
 
-    pub fn zero_phases(&mut self) {
-        self.ui_end.zero_phases();
-    }
-
-    pub fn sawtooth_phases(&mut self) {
-        self.ui_end.sawtooth_phases();
+    pub fn sawtooth(&mut self) {
+        self.ui_end.sawtooth();
     }
 
     pub fn random_phases(&mut self) {

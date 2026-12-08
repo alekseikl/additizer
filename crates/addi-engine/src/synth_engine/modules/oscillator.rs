@@ -22,6 +22,7 @@ use crate::{
         synth_module::SynthModule,
         types::{ComplexSample, Smp, WideSmp},
         voices::{LEFT_CHANNEL, MAX_VOICES, NUM_CHANNELS, RIGHT_CHANNEL},
+        voices_handler::BAND_LIMIT_FREQUENCY,
         zip_map,
     },
 };
@@ -51,7 +52,7 @@ pub use link::{
 
 const WAVEFORM_BITS: usize = SPECTRUM_BITS + 1;
 const HALF_WAVEFORM_BITS: usize = WAVEFORM_BITS - 1;
-const WAVEFORM_SIZE: usize = 1 << WAVEFORM_BITS;
+pub(crate) const WAVEFORM_SIZE: usize = 1 << WAVEFORM_BITS;
 const WAVEFORM_PAD_LEFT: usize = 1;
 const WAVEFORM_PAD_RIGHT: usize = 2;
 const WAVEFORM_BUFFER_SIZE: usize = WAVEFORM_SIZE + WAVEFORM_PAD_LEFT + WAVEFORM_PAD_RIGHT;
@@ -414,8 +415,9 @@ impl<L: OscillatorLinks> Oscillator<L> {
         // Exclusive end, so a harmonic exactly at Nyquist is excluded.
         let harmonic_cutoff = {
             let frequency = frequency.abs();
+            let max_frequency = (0.5 * sample_rate).min(BAND_LIMIT_FREQUENCY);
 
-            ((0.5 * sample_rate / frequency).ceil() as usize).min(spectral_buff.len())
+            ((max_frequency / frequency).ceil() as usize).min(spectral_buff.len())
         };
         let full = full.unwrap_or(self.params.full_fft_size || harmonic_cutoff > WAVEFORM_SIZE / 8);
         let ifft = if full {

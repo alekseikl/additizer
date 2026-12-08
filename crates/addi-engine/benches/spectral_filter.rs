@@ -16,6 +16,7 @@ use addi_dsp::filters::{
 use addi_engine::{
     ComplexSample, HostTimeline, NUM_CHANNELS, PlayingVoice, SPECTRAL_BUFFER_SIZE,
     SmoothedSampleParams, Smp, SpectralBuffer, SpectralFilter, StereoSample,
+    harmonic_editor::{sawtooth_amplitude, sawtooth_phase},
     routing::{Input, InputSlots, OutputsArena, ProcessContext, ProcessParams},
     spectral_filter::{MIN_Q_ROLLOFF, SpectralFilterConfig},
     stub::AudioEnd,
@@ -46,15 +47,15 @@ fn resonance_for_q(q: Smp) -> Smp {
     ((q - ZERO_RESONANCE_Q) / (MAX_RESONANCE_Q - ZERO_RESONANCE_Q)).cbrt()
 }
 
-/// Amplitude `1 / (n π)`, alternating quadrature phase. Same bins the harmonic
-/// editor writes for its default sawtooth, across the whole spectrum.
+/// Bins the harmonic editor writes for its default sawtooth.
 fn sawtooth() -> SpectralBuffer {
     let mut spectrum = [ComplexSample::ZERO; SPECTRAL_BUFFER_SIZE];
 
     for (harmonic, bin) in spectrum.iter_mut().enumerate().skip(1) {
-        let phase = if harmonic & 1 == 0 { 0.25 } else { 0.75 };
-
-        *bin = ComplexSample::from_polar(1.0 / (harmonic as Smp * PI), phase * TAU);
+        *bin = ComplexSample::from_polar(
+            sawtooth_amplitude(harmonic) / (harmonic as Smp * PI),
+            sawtooth_phase(harmonic) * TAU,
+        );
     }
 
     spectrum

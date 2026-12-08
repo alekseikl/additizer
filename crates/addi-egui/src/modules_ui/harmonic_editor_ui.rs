@@ -3,7 +3,7 @@ use addi_dsp::{Units, db_to_gain};
 use addi_engine::{
     MAX_BANDWIDTH, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, ModuleType, SPECTRAL_BUFFER_SIZE, Smp,
     StereoSample,
-    harmonic_editor::{EditRequest, HarmonicsRange, sawtooth_phase},
+    harmonic_editor::{EditRequest, HarmonicsRange, baseline_phase},
 };
 use addi_ui_backend::ui_bridge::modules::harmonic_editor::{
     HarmonicBinMode, HarmonicEditorUiBridge,
@@ -221,7 +221,7 @@ impl HarmonicEditorUI {
                                                     StereoSample::splat(1.0)
                                                 }
                                                 HarmonicBinMode::Phase => {
-                                                    StereoSample::splat(sawtooth_phase(idx))
+                                                    StereoSample::splat(baseline_phase(idx))
                                                 }
                                             })
                                             .label(&format!("{}", idx))
@@ -263,16 +263,12 @@ impl HarmonicEditorUI {
                 editor_bridge.clear();
             }
 
-            if ui.button("Reset sawtooth").clicked() {
-                editor_bridge.reset_sawtooth();
+            if ui.button("Harmonic series").clicked() {
+                editor_bridge.harmonic_series();
             }
 
-            if ui.button("Zero phases").clicked() {
-                editor_bridge.zero_phases();
-            }
-
-            if ui.button("Sawtooth phases").clicked() {
-                editor_bridge.sawtooth_phases();
+            if ui.button("Sawtooth").clicked() {
+                editor_bridge.sawtooth();
             }
 
             if ui.button("Random phases").clicked() {

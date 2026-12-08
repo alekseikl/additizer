@@ -8,7 +8,7 @@ use egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, ecolor::Hsva};
 use crate::utils::hsva;
 use addi_dsp::gain_to_db;
 use addi_engine::{
-    ComplexSample, DC_OFFSET, MAX_LEVEL_DB, MIN_LEVEL_DB, harmonic_editor::sawtooth_phase,
+    ComplexSample, DC_OFFSET, MAX_LEVEL_DB, MIN_LEVEL_DB, harmonic_editor::baseline_phase,
 };
 
 #[cfg(test)]
@@ -180,10 +180,10 @@ fn level_from_bin(harmonic: usize, bin: ComplexSample) -> f32 {
     ((gain_to_db(amplitude) - MIN_LEVEL_DB) / DB_SPAN).clamp(0.0, 1.0)
 }
 
-/// Turns from sawtooth phase, in `0..1`. Sawtooth is angle zero.
+/// Turns from baseline phase, in `0..1`. Baseline is angle zero.
 fn phase_turns(harmonic: usize, bin: ComplexSample) -> f32 {
     let phase = (bin.arg() / TAU).rem_euclid(1.0);
-    (phase - sawtooth_phase(harmonic)).rem_euclid(1.0)
+    (phase - baseline_phase(harmonic)).rem_euclid(1.0)
 }
 
 /// Color at and below 0 dB for a phase offset in turns.
