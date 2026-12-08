@@ -9,8 +9,10 @@
 //! difference is a three-point average, so the centered sample is returned
 //! instead and a sub-threshold signal stays flat. Past the threshold the
 //! divided difference is kept, and the output stays on the clip. Soft clip
-//! uses the first-order divided difference of `ln(cosh)`. Both are `h(g * x)`:
-//! the antiderivatives are taken in `u = g * x`.
+//! uses the first-order divided difference of `ln(cosh)`. Near zero that
+//! difference is a two-point average, so the current sample's `tanh` replaces
+//! it and the blend is finished by the time the window reaches unit amplitude.
+//! Both are `h(g * x)`: the antiderivatives are taken in `u = g * x`.
 
 use crate::{
     SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide, load_lanes,
@@ -29,6 +31,10 @@ const SAT: WideSmp = WideSmp::splat(8.0);
 const NEG_SAT: WideSmp = WideSmp::splat(-8.0);
 /// `ln(cosh)` switches to its polynomial here, where subtracting `ln 2` would eat the value.
 const SMALL_U: WideSmp = WideSmp::splat(0.5);
+/// Below this peak the two-point average is replaced by `tanh` of the current sample.
+const FLAT_KNEE: WideSmp = WideSmp::splat(0.5);
+/// The blend back to the quotient is done by here.
+const FLAT_END: WideSmp = WideSmp::splat(1.0);
 /// `exp(-2a)` is flushed to zero in `f32` past this, and `fast_exp2_wide` stays in range.
 const EXP_LIMIT: WideSmp = WideSmp::splat(16.0);
 
@@ -36,6 +42,7 @@ const ONE: WideSmp = WideSmp::ONE;
 const ZERO: WideSmp = WideSmp::ZERO;
 const HALF: WideSmp = WideSmp::splat(0.5);
 const TWO: WideSmp = WideSmp::splat(2.0);
+const THREE: WideSmp = WideSmp::splat(3.0);
 const THIRD: WideSmp = WideSmp::splat(1.0 / 3.0);
 const SIXTH: WideSmp = WideSmp::splat(1.0 / 6.0);
 const NEG_ONE: WideSmp = WideSmp::splat(-1.0);
@@ -306,7 +313,9 @@ fn hard_second_order(x0: WideSmp, x1: WideSmp, x2: WideSmp) -> WideSmp {
 ///
 /// Occupied lanes past the saturation knee are ±1. Otherwise the quotient is
 /// the antiderivative difference, and `tanh` replaces it only when some
-/// occupied lane's two samples have collapsed.
+/// occupied lane's two samples have collapsed. While the window is near zero
+/// the quotient is a two-point average, so [`apply_soft_flat`] fades in
+/// `tanh` of the current sample and the droop is gone.
 #[inline(always)]
 fn soft_adaa1(x0: WideSmp, x1: WideSmp, active: WideSmp) -> WideSmp {
     // A full voice block has no idle lane to mask off. Skipping that test keeps
@@ -327,10 +336,17 @@ fn soft_adaa1_full(x0: WideSmp, x1: WideSmp) -> WideSmp {
         return negative.select(NEG_ONE, ONE);
     }
 
+    let peak = x0.abs().fast_max(x1.abs());
+
+    if peak.simd_le(FLAT_KNEE).all() {
+        return fast_tanh_wide(x0);
+    }
+
     let mut y = soft_quotient(x0, x1, |cond| cond.all(), |cond| cond.any());
 
     y = positive.select(ONE, y);
-    negative.select(NEG_ONE, y)
+    y = negative.select(NEG_ONE, y);
+    apply_soft_flat(x0, y, peak)
 }
 
 #[inline(always)]
@@ -350,7 +366,39 @@ fn soft_adaa1_partial(x0: WideSmp, x1: WideSmp, active: WideSmp) -> WideSmp {
     );
 
     y = positive.select(ONE, y);
-    negative.select(NEG_ONE, y)
+    y = negative.select(NEG_ONE, y);
+
+    let peak = x0.abs().fast_max(x1.abs());
+    let flat = apply_soft_flat(x0, y, peak);
+
+    // Idle lanes keep the quotient. Their samples are often zero, and a zero
+    // window would otherwise take the flat path and change this lane.
+    active.select(flat, y)
+}
+
+/// Smoothstep from 1 at [`FLAT_KNEE`] to 0 at [`FLAT_END`].
+#[inline(always)]
+fn soft_flat_weight(peak: WideSmp) -> WideSmp {
+    let t = ((peak - FLAT_KNEE) / (FLAT_END - FLAT_KNEE))
+        .fast_max(ZERO)
+        .fast_min(ONE);
+    let fade = t * t * (THREE - TWO * t);
+
+    ONE - fade
+}
+
+/// `tanh(x0)` while `peak` is below the knee, the quotient past [`FLAT_END`].
+#[inline(always)]
+fn apply_soft_flat(x0: WideSmp, quotient: WideSmp, peak: WideSmp) -> WideSmp {
+    let weight = soft_flat_weight(peak);
+
+    if !weight.simd_gt(ZERO).any() {
+        return quotient;
+    }
+
+    let point = fast_tanh_wide(x0);
+
+    weight.mul_add(point - quotient, quotient)
 }
 
 #[inline(always)]

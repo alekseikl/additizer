@@ -162,6 +162,40 @@ fn hard_second_order_matches_divided_differences() {
 }
 
 #[test]
+fn soft_small_signal_is_pointwise_tanh() {
+    // Both samples stay under the knee, including the zero history, so each
+    // output is tanh of the current sample rather than the two-point average.
+    let audio = [0.2, -0.4, 0.3, -0.1];
+    let dist = [0.0; 4];
+    let out = run_soft(
+        &mut AdaaState::default(),
+        lanes_of(&audio).each_ref().map(Vec::as_slice),
+        lanes_of(&dist).each_ref().map(Vec::as_slice),
+    );
+
+    for (i, &sample) in audio.iter().enumerate() {
+        for lane in &out {
+            assert_close(lane[i], f64::from(sample).tanh(), 1e-5);
+        }
+    }
+}
+
+#[test]
+fn soft_driven_signal_stays_inside_the_clip() {
+    let audio = [0.2, 1.5, 4.0, -3.0, 0.7, 12.0, -12.0];
+    let dist = [24.0; 7];
+    let out = run_soft(
+        &mut AdaaState::default(),
+        lanes_of(&audio).each_ref().map(Vec::as_slice),
+        lanes_of(&dist).each_ref().map(Vec::as_slice),
+    );
+
+    for lane in &out {
+        assert!(lane.iter().all(|sample| sample.abs() <= 1.0 + 1e-4));
+    }
+}
+
+#[test]
 fn soft_first_order_matches_log_cosh_difference() {
     let audio = [0.0, 0.4, -1.2, 3.0, 0.25, 9.0, -9.0, 0.5];
     let dist = [0.0; 8];
@@ -182,7 +216,7 @@ fn soft_first_order_matches_log_cosh_difference() {
 
 #[test]
 fn soft_shared_lanes_match_log_cosh_difference() {
-    // Identical lanes: a small run uses the series, a large run shares one
+    // Identical lanes: a small run is the pointwise tanh, a large run shares one
     // logarithm, and a saturated run returns the clip level.
     let audio = [
         -0.2, 0.15, 0.4, 1.5, 3.0, 10.0, 12.0, 9.5, -10.0, -12.0, 0.05,
@@ -421,8 +455,7 @@ fn ref_hard_adaa2(x0: f64, x1: f64, x2: f64) -> f64 {
 fn ref_soft_adaa1(x0: f64, x1: f64) -> f64 {
     const SAT: f64 = 8.0;
     let limit = 1e-5 * (1.0 + x0.abs().max(x1.abs()));
-
-    if x0 > SAT && x1 > SAT {
+    let quotient = if x0 > SAT && x1 > SAT {
         1.0
     } else if x0 < -SAT && x1 < -SAT {
         -1.0
@@ -430,5 +463,16 @@ fn ref_soft_adaa1(x0: f64, x1: f64) -> f64 {
         (0.5 * (x0 + x1)).tanh()
     } else {
         (x0.cosh().ln() - x1.cosh().ln()) / (x0 - x1)
-    }
+    };
+    let weight = soft_flat_weight_ref(x0.abs().max(x1.abs()));
+
+    weight * x0.tanh() + (1.0 - weight) * quotient
+}
+
+// Knee 0.5 and end 1.0, matching `FLAT_KNEE` and `FLAT_END`.
+fn soft_flat_weight_ref(peak: f64) -> f64 {
+    let t = ((peak - 0.5) * 2.0).clamp(0.0, 1.0);
+    let fade = t * t * (3.0 - 2.0 * t);
+
+    1.0 - fade
 }
