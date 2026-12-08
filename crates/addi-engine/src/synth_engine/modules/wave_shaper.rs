@@ -32,7 +32,7 @@ impl ShaperType {
     pub fn apply(self, input: Smp, gain: Smp, clipping_gain: Smp) -> Smp {
         match self {
             Self::HardClip => (input * gain).clamp(-clipping_gain, clipping_gain),
-            Self::Sigmoid => clipping_gain * (input * gain / clipping_gain).tanh(),
+            Self::SoftClip => clipping_gain * (input * gain / clipping_gain).tanh(),
         }
     }
 }

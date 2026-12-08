@@ -5,7 +5,7 @@ use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
 use addi_engine::{Input, ModuleId, ModuleType, ShaperType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
-const SHAPER_TYPES: [ShaperType; 2] = [ShaperType::HardClip, ShaperType::Sigmoid];
+const SHAPER_TYPES: [ShaperType; 2] = [ShaperType::HardClip, ShaperType::SoftClip];
 
 trait ShaperTypeLabel {
     fn label(&self) -> &'static str;
@@ -15,7 +15,7 @@ impl ShaperTypeLabel for ShaperType {
     fn label(&self) -> &'static str {
         match self {
             Self::HardClip => "Hard Clip",
-            Self::Sigmoid => "Sigmoid",
+            Self::SoftClip => "Soft Clip",
         }
     }
 }

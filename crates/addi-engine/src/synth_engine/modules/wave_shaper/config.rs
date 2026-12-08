@@ -10,7 +10,7 @@ const MAX_CLIPPING_LEVEL: Smp = 24.0;
 pub enum ShaperType {
     #[default]
     HardClip,
-    Sigmoid,
+    SoftClip,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

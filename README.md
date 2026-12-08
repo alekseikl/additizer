@@ -22,7 +22,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 - `Spectral Mixer`: Mixes up to six spectral inputs.
 - `Automation`: Host parameter as a modulation source.
 - `Expressions`: Velocity, gain, pan, pitch, timbre, or pressure as a modulation source.
-- `Waveshaper`: Hard-clip or sigmoid distortion.
+- `Waveshaper`: Hard-clip or soft-clip distortion.
 - `SVF`: Time-domain state-variable filter with cutoff, resonance, drive, and keytrack.
 - `Amplifier`: Gain, level, and pan.
 - `Mixer`: Mixes up to six audio inputs.
