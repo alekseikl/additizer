@@ -149,6 +149,28 @@ pub fn map_in_place(samples: &mut [Smp], mut map: impl FnMut(WideSmp) -> WideSmp
     }
 }
 
+/// Write one sample of `values` into each lane at `index`.
+///
+/// Every lane must have the same length, and that length must be greater than
+/// `index`. `N` follows the lane array, so it is not tied to four lanes.
+#[inline(always)]
+pub fn store_lanes<const N: usize>(lanes: &mut [&mut [Smp]; N], index: usize, values: [Smp; N]) {
+    if N == 0 {
+        return;
+    }
+
+    // These hold after the caller slices every lane to the same length, so
+    // they compile away. They are the fact that drops the per-sample bounds
+    // check on the store below; without them that check comes back in the loop.
+    let len = lanes[0].len();
+    assert!(index < len);
+
+    for lane in 0..N {
+        assert_eq!(lanes[lane].len(), len);
+        lanes[lane][index] = values[lane];
+    }
+}
+
 /// [`zip_map`] writing each group back into `a`.
 ///
 /// `a` and `b` must have the same length. A trailing partial group is

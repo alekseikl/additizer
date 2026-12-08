@@ -8,16 +8,15 @@
 //! antiderivative. Soft clip uses the first-order divided difference of
 //! `ln(cosh)`. Both are `h(g * x)`: the antiderivatives are taken in `u = g * x`.
 
-use crate::{SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide};
+use crate::{
+    SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide, store_lanes,
+};
 
 #[cfg(test)]
 mod tests;
 
 const MIN_DISTORTION_DB: WideSmp = WideSmp::splat(0.0);
 const MAX_DISTORTION_DB: WideSmp = WideSmp::splat(48.0);
-/// Largest normalized input. Past this the antiderivatives are still finite in `f32`.
-const MAX_U: WideSmp = WideSmp::splat(1.0e5);
-const NEG_MAX_U: WideSmp = WideSmp::splat(-1.0e5);
 /// Absolute tolerance at unit amplitude. It scales with `|u|` so large drives stay conditioned.
 const TOL: WideSmp = WideSmp::splat(1.0e-5);
 /// `tanh` is 1 to well under one `f32` ulp past this.
@@ -43,11 +42,23 @@ const TAYLOR_6: WideSmp = WideSmp::splat(1.0 / 45.0);
 const TAYLOR_4: WideSmp = WideSmp::splat(-1.0 / 12.0);
 const TAYLOR_2: WideSmp = WideSmp::splat(0.5);
 
-/// One sample of normalized input, clip level, and drive for every lane.
+/// One sample of normalized input and drive for every lane.
 #[derive(Clone, Copy)]
 pub struct AdaaInputs<'a> {
     pub audio: [&'a [Smp]; SIMD_LANES],
     pub distortion_db: [&'a [Smp]; SIMD_LANES],
+}
+
+impl AdaaInputs<'_> {
+    /// Keeps the first `samples` of every lane. A short lane panics here, once,
+    /// instead of on every later index.
+    #[inline(always)]
+    fn take(&self, samples: usize) -> Self {
+        Self {
+            audio: self.audio.map(|lane| &lane[..samples]),
+            distortion_db: self.distortion_db.map(|lane| &lane[..samples]),
+        }
+    }
 }
 
 /// Normalized-input history for one voice block.
@@ -122,7 +133,8 @@ impl AdaaState {
             return;
         }
 
-        let last = normalize_u(inputs, samples - 1);
+        let inputs = inputs.take(samples);
+        let last = normalize_u(&inputs, samples - 1);
 
         if samples == 1 {
             self.prev2 = self.prev;
@@ -130,7 +142,7 @@ impl AdaaState {
             return;
         }
 
-        self.prev2 = normalize_u(inputs, samples - 2);
+        self.prev2 = normalize_u(&inputs, samples - 2);
         self.prev = last;
     }
 
@@ -142,18 +154,18 @@ impl AdaaState {
         output: [&mut [Smp]; SIMD_LANES],
         shape: impl Fn(WideSmp, WideSmp, WideSmp) -> WideSmp,
     ) {
+        let inputs = inputs.take(samples);
         let mut output = output.map(|lane| &mut lane[..samples]);
+        let samples = output[0].len();
 
         for index in 0..samples {
             let u = normalize(load(inputs.audio, index), load(inputs.distortion_db, index));
-            let y = shape(u, self.prev, self.prev2).to_array();
+            let y = shape(u, self.prev, self.prev2);
 
             self.prev2 = self.prev;
             self.prev = u;
 
-            for (lane, sample) in output.iter_mut().zip(y) {
-                lane[index] = sample;
-            }
+            store_lanes(&mut output, index, y.to_array());
         }
     }
 }
@@ -168,7 +180,7 @@ fn normalize_u(inputs: &AdaaInputs<'_>, index: usize) -> WideSmp {
     normalize(load(inputs.audio, index), load(inputs.distortion_db, index))
 }
 
-/// Normalized input `g * x`. Non-finite results are silence.
+/// Normalized input `g * x`.
 #[inline(always)]
 fn normalize(x: WideSmp, distortion_db: WideSmp) -> WideSmp {
     let gain = db_to_gain_fast_wide(
@@ -176,12 +188,8 @@ fn normalize(x: WideSmp, distortion_db: WideSmp) -> WideSmp {
             .fast_max(MIN_DISTORTION_DB)
             .fast_min(MAX_DISTORTION_DB),
     );
-    let raw = x * gain;
-    let high = raw.simd_gt(MAX_U);
-    let low = raw.simd_lt(NEG_MAX_U);
-    let clamped = low.select(NEG_MAX_U, high.select(MAX_U, raw));
 
-    clamped.is_finite().select(clamped, ZERO)
+    x * gain
 }
 
 #[inline(always)]

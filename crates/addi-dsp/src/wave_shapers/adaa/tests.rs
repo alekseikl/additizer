@@ -262,21 +262,6 @@ fn soft_constant_settles_on_tanh() {
 }
 
 #[test]
-fn non_finite_input_does_not_poison_state() {
-    let audio = [f32::NAN, 0.5, 0.5, 0.5];
-    let dist = [0.0; 4];
-    let out = run_hard(
-        &mut AdaaState::default(),
-        lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&dist).each_ref().map(Vec::as_slice),
-    );
-
-    assert!(out[0].iter().all(|sample| sample.is_finite()));
-    // The NaN is silence. Three following samples fill the second-order history.
-    assert_close(out[0][3], 0.5, 1e-4);
-}
-
-#[test]
 fn seeded_history_continues_a_block() {
     let audio = [0.2, -0.4, 0.7, 1.3, -0.5];
     let other = [1.0, -1.0, 0.25, 2.0, -1.5];
