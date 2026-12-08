@@ -1,4 +1,4 @@
-use super::{AdaaInputs, AdaaState};
+use super::{AdaaInputs, AdaaState, active_lane_mask};
 use crate::{SIMD_LANES, Smp};
 
 fn assert_close(got: Smp, expected: f64, tol: f64) {
@@ -43,7 +43,7 @@ fn run(
     if hard {
         state.process_hard(n, &inputs, output);
     } else {
-        state.process_soft(n, &inputs, output);
+        state.process_soft(n, &inputs, output, active_lane_mask([true; SIMD_LANES]));
     }
 
     out
@@ -74,6 +74,34 @@ fn hard_linear_region_is_three_point_average() {
         assert_close(lane[1], 0.1, 1e-5);
         assert_close(lane[2], 0.3, 1e-5);
         assert_close(lane[3], 0.6, 1e-5);
+    }
+}
+
+#[test]
+fn hard_shared_lanes_match_divided_differences() {
+    // Identical lanes: saturated and linear runs take the piecewise shortcut,
+    // and the steps between them take the divided difference.
+    let audio = [-2.0, -2.0, -2.0, 0.0, 2.0, 2.0, 2.0, 0.2, 0.2, 0.2];
+    let clip = [0.0; 10];
+    let dist = [0.0; 10];
+    let out = run_hard(
+        &mut AdaaState::default(),
+        lanes_of(&audio).each_ref().map(Vec::as_slice),
+        lanes_of(&clip).each_ref().map(Vec::as_slice),
+        lanes_of(&dist).each_ref().map(Vec::as_slice),
+    );
+    let mut x1 = 0.0;
+    let mut x2 = 0.0;
+
+    for (i, &x0) in audio.iter().enumerate() {
+        let expected = ref_hard_adaa2(f64::from(x0), x1, x2);
+
+        for lane in &out {
+            assert_close(lane[i], expected, 1e-4);
+        }
+
+        x2 = x1;
+        x1 = f64::from(x0);
     }
 }
 
@@ -142,6 +170,99 @@ fn soft_first_order_matches_log_cosh_difference() {
 
         assert_close(out[0][i], expected, 2e-5);
         prev = f64::from(x);
+    }
+}
+
+#[test]
+fn soft_shared_lanes_match_log_cosh_difference() {
+    // Identical lanes: a small run uses the series, a large run shares one
+    // logarithm, and a saturated run returns the clip level.
+    let audio = [
+        -0.2, 0.15, 0.4, 1.5, 3.0, 10.0, 12.0, 9.5, -10.0, -12.0, 0.05,
+    ];
+    let clip = [0.0; 11];
+    let dist = [0.0; 11];
+    let out = run_soft(
+        &mut AdaaState::default(),
+        lanes_of(&audio).each_ref().map(Vec::as_slice),
+        lanes_of(&clip).each_ref().map(Vec::as_slice),
+        lanes_of(&dist).each_ref().map(Vec::as_slice),
+    );
+    let mut prev = 0.0;
+
+    for (i, &x0) in audio.iter().enumerate() {
+        let expected = ref_soft_adaa1(f64::from(x0), prev);
+
+        for lane in &out {
+            assert_close(lane[i], expected, 2e-5);
+        }
+
+        prev = f64::from(x0);
+    }
+}
+
+#[test]
+fn soft_idle_lanes_leave_the_occupied_lane_unchanged() {
+    // The other three lanes stay at zero, which is a collapsed small input.
+    // The occupied lane still has to follow the reference.
+    let audio = [-0.2, 0.4, 1.5, 3.0, 10.0, 12.0, 9.5, 0.2];
+    let silent = vec![0.0; audio.len()];
+    let clip = vec![0.0; audio.len()];
+    let dist = vec![0.0; audio.len()];
+    let audios = [
+        audio.to_vec(),
+        silent.clone(),
+        silent.clone(),
+        silent.clone(),
+    ];
+    let mut out: [Vec<Smp>; SIMD_LANES] = std::array::from_fn(|_| vec![0.0; audio.len()]);
+    let inputs = AdaaInputs {
+        audio: audios.each_ref().map(Vec::as_slice),
+        clipping_db: std::array::from_fn(|_| clip.as_slice()),
+        distortion_db: std::array::from_fn(|_| dist.as_slice()),
+    };
+    let mut active = [false; SIMD_LANES];
+
+    active[0] = true;
+    AdaaState::default().process_soft(
+        audio.len(),
+        &inputs,
+        out.each_mut().map(Vec::as_mut_slice),
+        active_lane_mask(active),
+    );
+
+    let mut prev = 0.0;
+
+    for (i, &x0) in audio.iter().enumerate() {
+        assert_close(out[0][i], ref_soft_adaa1(f64::from(x0), prev), 2e-5);
+        prev = f64::from(x0);
+    }
+}
+
+#[test]
+fn soft_lanes_match_log_cosh_difference() {
+    let signals = [
+        [-0.2, 0.1, 0.4, 2.0, 10.0, 11.0, -3.0, 0.2],
+        [0.3, -0.4, 1.2, -9.0, -10.0, 0.5, 4.0, -0.1],
+        [0.0, 0.2, -0.3, 0.1, 8.5, 9.0, 0.4, -1.5],
+        [1.0, -1.0, 2.5, -2.5, 0.05, 0.1, 12.0, -12.0],
+    ];
+    let clip = constant(0.0, signals[0].len());
+    let dist = constant(0.0, signals[0].len());
+    let out = run_soft(
+        &mut AdaaState::default(),
+        signals.each_ref().map(|signal| signal.as_slice()),
+        std::array::from_fn(|_| clip.as_slice()),
+        std::array::from_fn(|_| dist.as_slice()),
+    );
+
+    for (lane, signal) in out.iter().zip(&signals) {
+        let mut prev = 0.0;
+
+        for (i, &x0) in signal.iter().enumerate() {
+            assert_close(lane[i], ref_soft_adaa1(f64::from(x0), prev), 2e-5);
+            prev = f64::from(x0);
+        }
     }
 }
 

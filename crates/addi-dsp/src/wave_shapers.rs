@@ -4,7 +4,7 @@ mod adaa;
 
 use crate::{Smp, WideSmp, db_to_gain_fast_wide, fast_tanh_wide, zip3_map};
 
-pub use adaa::{AdaaInputs, AdaaState};
+pub use adaa::{AdaaInputs, AdaaState, active_lane_mask};
 
 #[cfg(test)]
 mod tests;

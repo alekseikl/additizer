@@ -1,9 +1,12 @@
-//! `WaveShaper::process` for both shaper types.
+//! `WaveShaper::process` for both clippers, with anti-aliasing on and off.
 //!
-//! One 256-sample block at 16 voices. Distortion is +12 dB and the clip level
-//! is 0 dB, held constant, so both drives are filled once per voice and then
-//! shaped. An auxiliary audio module writes an 8-cycle sine once; only
-//! `WaveShaper::process` is timed.
+//! One 256-sample block at 1 voice and at 2 voices. Two voices fill one SIMD
+//! block; one voice still runs that block, with only its own lanes prepared.
+//! Distortion is +12 dB and the clip level is 0 dB, held constant, so both
+//! drives are filled once per voice and then shaped. An auxiliary audio
+//! module writes an 8-cycle sine once; only `WaveShaper::process` is timed.
+//!
+//! Throughput is the active voices' stereo samples (`samples × channels × voices`).
 
 use std::hint::black_box;
 
@@ -27,7 +30,8 @@ const BUFFER_SIZE: usize = BLOCK;
 
 const SAMPLE_RATE: Smp = 48_000.0;
 
-const VOICES: usize = 16;
+/// One voice, then a full SIMD voice block.
+const VOICE_COUNTS: [usize; 2] = [1, 2];
 
 /// Cycles of the source sine inside one block.
 const SINE_CYCLES: Smp = 8.0;
@@ -42,13 +46,20 @@ fn shaper_name(shaper: ShaperType) -> &'static str {
     }
 }
 
+fn aa_name(anti_alias: AntiAlias) -> &'static str {
+    match anti_alias {
+        AntiAlias::Off => "off",
+        AntiAlias::On => "on",
+    }
+}
+
 fn sine_block() -> [Smp; BLOCK] {
     let step = std::f32::consts::TAU * SINE_CYCLES / BLOCK as Smp;
 
     std::array::from_fn(|i| (step * i as Smp).sin())
 }
 
-fn voices() -> [PlayingVoice; VOICES] {
+fn voices() -> [PlayingVoice; 2] {
     std::array::from_fn(|i| PlayingVoice::new(i as u8, 60))
 }
 
@@ -84,12 +95,17 @@ fn ctx<'a>(
     }
 }
 
-fn wave_shaper(shaper_type: ShaperType, audio_slot: usize, arena: &mut OutputsArena) -> WaveShaper {
+fn wave_shaper(
+    shaper_type: ShaperType,
+    anti_alias: AntiAlias,
+    audio_slot: usize,
+    arena: &mut OutputsArena,
+) -> WaveShaper {
     let mut shaper = WaveShaper::from_config(
         &WaveShaperConfig {
             id: 2,
             shaper_type,
-            anti_alias: AntiAlias::Off,
+            anti_alias,
             distortion: StereoSample::splat(DISTORTION_DB),
             clipping_level: StereoSample::splat(CLIPPING_DB),
         },
@@ -109,7 +125,6 @@ fn bench_wave_shaper(c: &mut Criterion) {
     let mut group = c.benchmark_group("synth_engine/wave_shaper");
     group.warm_up_time(std::time::Duration::from_secs(1));
     group.measurement_time(std::time::Duration::from_secs(3));
-    group.throughput(Throughput::Elements((BLOCK * NUM_CHANNELS * VOICES) as u64));
 
     let voices = voices();
     let timeline = HostTimeline::default();
@@ -131,16 +146,27 @@ fn bench_wave_shaper(c: &mut Criterion) {
     let audio_slot = audio.output_slot();
 
     for shaper_type in [ShaperType::HardClip, ShaperType::SoftClip] {
-        let mut shaper = wave_shaper(shaper_type, audio_slot, &mut arena);
+        for anti_alias in [AntiAlias::Off, AntiAlias::On] {
+            let mut shaper = wave_shaper(shaper_type, anti_alias, audio_slot, &mut arena);
+            let name = format!("{}/{}", shaper_name(shaper_type), aa_name(anti_alias));
 
-        group.bench_function(BenchmarkId::from_parameter(shaper_name(shaper_type)), |b| {
-            b.iter(|| {
-                let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
+            for &voice_count in &VOICE_COUNTS {
+                let active = &voices[..voice_count];
 
-                shaper.process(black_box(&mut ctx));
-                black_box(&ctx);
-            });
-        });
+                group.throughput(Throughput::Elements(
+                    (BLOCK * NUM_CHANNELS * voice_count) as u64,
+                ));
+                group.bench_function(BenchmarkId::new(&name, voice_count), |b| {
+                    b.iter(|| {
+                        let mut ctx =
+                            ctx(&mut arena, &mut audio_end, active, timeline, smooth_params);
+
+                        shaper.process(black_box(&mut ctx));
+                        black_box(&ctx);
+                    });
+                });
+            }
+        }
     }
 
     group.finish();

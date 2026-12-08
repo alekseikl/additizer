@@ -76,12 +76,13 @@ cargo bench -p addi-engine --bench synth_engine -- oscillator_render
 |-----------|------------------|
 | `addi-dsp` `svf/<type>` | One channel, 128-sample block, cutoff +2 octaves from C4, Q = 1 |
 | `addi-engine` `synth_engine/svf/<type>` | `Svf::process`, 16 voices, stereo, same cutoff and Q |
-| `addi-engine` `synth_engine/wave_shaper/<type>` | `WaveShaper::process`, 16 voices, stereo, 256-sample block, +12 dB distortion, 0 dB clip |
+| `addi-engine` `synth_engine/wave_shaper/<type>/<aa>/<voices>` | `WaveShaper::process`, hard and soft clip, anti-aliasing on and off, 1 and 2 voices, stereo, 256-sample block, +12 dB distortion, 0 dB clip |
 | `spectral_filter/linear_phase/<type>` | 1024-bin spectrum, `apply_response`, magnitude-only |
 
 DSP SVF throughput is samples per second for that channel. Engine SVF throughput is
 stereo samples per second across the 16 voices (`samples × channels × 16`).
-Spectral throughput is bins per second.
+Wave shaper throughput is the active voices' stereo samples
+(`samples × channels × voices`). Spectral throughput is bins per second.
 
 ## Test coverage
 

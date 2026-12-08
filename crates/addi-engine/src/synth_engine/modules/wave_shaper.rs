@@ -1,6 +1,7 @@
 use std::array;
 
-use addi_dsp::wave_shapers::{AdaaInputs, AdaaState, hard_clip, soft_clip};
+use addi_dsp::WideSmp;
+use addi_dsp::wave_shapers::{AdaaInputs, AdaaState, active_lane_mask, hard_clip, soft_clip};
 
 use crate::synth_engine::{
     SIMD_LANES, SmoothedSampleParams, Smp, StereoSample,
@@ -245,7 +246,9 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
                 state.seed(samples, &inputs);
             }
             (ShaperType::HardClip, AntiAlias::On) => state.process_hard(samples, &inputs, output),
-            (ShaperType::SoftClip, AntiAlias::On) => state.process_soft(samples, &inputs, output),
+            (ShaperType::SoftClip, AntiAlias::On) => {
+                state.process_soft(samples, &inputs, output, occupied_lanes(block))
+            }
         }
     }
 
@@ -262,6 +265,12 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
 
 fn block_refs(buffers: &[Buffer; SIMD_LANES]) -> [&[Smp]; SIMD_LANES] {
     buffers.each_ref().map(|buffer| &buffer[..])
+}
+
+fn occupied_lanes(block: &VoicesBlock) -> WideSmp {
+    active_lane_mask(std::array::from_fn(|lane| {
+        block.voices[lane / NUM_CHANNELS].is_some()
+    }))
 }
 
 fn shape_lanes(
