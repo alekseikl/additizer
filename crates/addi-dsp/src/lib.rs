@@ -17,10 +17,12 @@ pub mod stereo_sample;
 pub mod types;
 pub mod units;
 pub mod utils;
+pub mod wave_shapers;
 
 pub use consts::{C4_NOTE, C4_PITCH, MAX_CUTOFF, MAX_DURATION, MIN_CUTOFF};
 pub use fast_math::{
-    catmull_rom, catmull_rom_from_powers, db_to_gain_fast_wide, fast_exp2_wide, pitch_to_freq_wide,
+    catmull_rom, catmull_rom_from_powers, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide,
+    pitch_to_freq_wide,
 };
 pub use iir_decimator::IirDecimator;
 pub use level_ballistics::{LevelBallistics, StereoLevelBallistics};
@@ -32,7 +34,7 @@ pub use output_map::UnitsMap;
 pub use phase::{Phase, PhaseX4};
 pub use segments::rel_segments::{RelSegments, SegPoint};
 pub use segments::time_segments::{TimePoint, TimeSegments};
-pub use simd_utils::{fill, map, map_in_place, zip_map, zip_map_in_place};
+pub use simd_utils::{fill, map, map_in_place, zip_map, zip_map_in_place, zip3_map};
 pub use smooth::{SmoothedSample, SmoothedSampleParams, Smoother};
 pub use stereo_sample::StereoSample;
 pub use types::{ComplexSample, SIMD_LANES, Smp, WideI32, WideSmp, WideU32};

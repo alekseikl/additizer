@@ -1,20 +1,17 @@
 use std::array;
 
-use itertools::izip;
+use addi_dsp::wave_shapers::{hard_clip, soft_clip};
 
-use crate::{
-    synth_engine::db_to_gain_fast,
-    synth_engine::{
-        SmoothedSampleParams, Smp, StereoSample,
-        buffer::{Buffer, VoicesLayout, zero_buffer},
-        routing::{
-            AudioRouterType, DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId,
-            ProcessContext, RouterFactory, SamplesOutput, VoiceTarget,
-        },
-        smooth::SmoothedSample,
-        synth_module::SynthModule,
-        voices::NUM_CHANNELS,
+use crate::synth_engine::{
+    SmoothedSampleParams, StereoSample,
+    buffer::{Buffer, VoicesLayout, zero_buffer},
+    routing::{
+        AudioRouterType, DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId,
+        ProcessContext, RouterFactory, SamplesOutput, VoiceTarget,
     },
+    smooth::SmoothedSample,
+    synth_module::SynthModule,
+    voices::NUM_CHANNELS,
 };
 
 mod config;
@@ -26,15 +23,6 @@ pub use link::{UiEvent, WaveShaperAudioEnd, WaveShaperLinks, WaveShaperUiEnd, Wa
 
 struct Params {
     shaper_type: ShaperType,
-}
-
-impl ShaperType {
-    pub fn apply(self, input: Smp, gain: Smp, clipping_gain: Smp) -> Smp {
-        match self {
-            Self::HardClip => (input * gain).clamp(-clipping_gain, clipping_gain),
-            Self::SoftClip => clipping_gain * (input * gain / clipping_gain).tanh(),
-        }
-    }
 }
 
 impl Params {
@@ -204,19 +192,19 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
             &mut self.buffers.distortion_mod_input,
         );
 
-        for (out, input, clipping_level_mod, distortion_mod) in izip!(
-            voice_output.output().iter_mut(),
-            router.direct(inputs.audio),
-            &self.buffers.clipping_level_mod_input,
-            &self.buffers.distortion_mod_input
-        ) {
-            let clipping_gain = db_to_gain_fast(clipping_level_mod.min(24.0));
-            let gain = db_to_gain_fast(distortion_mod.clamp(0.0, 48.0));
+        let shaper = self.params.shaper_type;
+        let n = router.samples();
+        let audio = router.direct(inputs.audio);
+        let clipping = &self.buffers.clipping_level_mod_input[..n];
+        let distortion = &self.buffers.distortion_mod_input[..n];
+        let out = voice_output.output();
 
-            *out = self.params.shaper_type.apply(*input, gain, clipping_gain);
+        match shaper {
+            ShaperType::HardClip => hard_clip(audio, clipping, distortion, out),
+            ShaperType::SoftClip => soft_clip(audio, clipping, distortion, out),
         }
     }
-    pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
+    pub fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.audio(self.id, self.output_slot)
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);

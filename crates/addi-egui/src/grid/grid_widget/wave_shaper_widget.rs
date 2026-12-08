@@ -2,7 +2,7 @@ use addi_ui_backend::ui_bridge::modules::wave_shaper::WaveShaperUiBridge;
 use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, Vec2, emath::GuiRounding, epaint::PathStroke};
 
 use crate::grid::WidgetCtx;
-use addi_dsp::db_to_gain_fast;
+use addi_dsp::wave_shapers::{hard_clip, soft_clip};
 use addi_engine::{Input, ModuleId, ShaperType, Smp};
 use addi_ui_backend::ui_bridge::{GridVec, ModuleBridge, UiBridge};
 
@@ -47,9 +47,12 @@ impl WaveShaperWidget {
             &mut config.clipping_level,
         );
 
-        let gain = db_to_gain_fast(config.distortion[0]);
-        let clipping_gain = db_to_gain_fast(config.clipping_level[0]);
-        let points = Self::curve_points(square, config.shaper_type, gain, clipping_gain);
+        let points = Self::curve_points(
+            square,
+            config.shaper_type,
+            config.distortion[0],
+            config.clipping_level[0],
+        );
         let painter = ui.painter();
 
         Self::paint_grid(painter, square);
@@ -69,20 +72,37 @@ impl WaveShaperWidget {
         painter.line_segment([rect.center_top(), rect.center_bottom()], stroke);
     }
 
-    fn curve_points(rect: Rect, shaper: ShaperType, gain: Smp, clipping_gain: Smp) -> Vec<Pos2> {
+    fn curve_points(
+        rect: Rect,
+        shaper: ShaperType,
+        distortion_db: Smp,
+        clipping_db: Smp,
+    ) -> Vec<Pos2> {
         let t_mult = (SAMPLES - 1) as Smp;
+        let mut audio = [0.0; SAMPLES];
+
+        for (i, sample) in audio.iter_mut().enumerate() {
+            let t = i as Smp / t_mult;
+            *sample = t.mul_add(2.0, -1.0);
+        }
+
+        let clipping = [clipping_db; SAMPLES];
+        let distortion = [distortion_db; SAMPLES];
+        let mut shaped = [0.0; SAMPLES];
+
+        match shaper {
+            ShaperType::HardClip => hard_clip(&audio, &clipping, &distortion, &mut shaped),
+            ShaperType::SoftClip => soft_clip(&audio, &clipping, &distortion, &mut shaped),
+        }
+
         let half_w = rect.width() * 0.5;
         let half_h = rect.height() * 0.5;
         let center = rect.center();
 
-        (0..SAMPLES)
-            .map(|i| {
-                let t = i as Smp / t_mult;
-                let x = t.mul_add(2.0, -1.0);
-                let y = shaper.apply(x, gain, clipping_gain);
-
-                Pos2::new(center.x + x * half_w, center.y - y * half_h)
-            })
+        audio
+            .iter()
+            .zip(shaped)
+            .map(|(&x, y)| Pos2::new(center.x + x * half_w, center.y - y * half_h))
             .collect()
     }
 

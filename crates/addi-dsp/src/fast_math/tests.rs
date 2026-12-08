@@ -11,7 +11,8 @@ fn wide(values: &[f32]) -> WideSmp {
 }
 
 use super::{
-    db_to_gain_fast_wide, fast_exp2_wide, fast_sin_pi_wide, fast_tan_pi_wide, pitch_to_freq_wide,
+    db_to_gain_fast_wide, fast_exp2_wide, fast_sin_pi_wide, fast_tan_pi_wide, fast_tanh_wide,
+    pitch_to_freq_wide,
 };
 
 fn fast_exp2(x: f32) -> f32 {
@@ -146,6 +147,36 @@ fn db_to_gain_fast_wide_matches_scalar_over_drive_range() {
             ((gain - exact) / exact).abs() < 5e-7,
             "{dbs} dB: {gain} vs {exact}"
         );
+    }
+}
+
+fn fast_tanh(x: f32) -> f32 {
+    fast_tanh_wide(WideSmp::splat(x)).to_array()[0]
+}
+
+#[test]
+fn fast_tanh_matches_libm_tanh() {
+    let mut worst = 0.0f32;
+
+    for i in -40_000..=40_000 {
+        let x = i as f32 / 2_000.0; // [-20, 20]
+        let err = (fast_tanh(x) - x.tanh()).abs();
+        worst = worst.max(err);
+    }
+
+    assert!(worst < 1.5e-7, "max absolute error {worst}");
+    assert_eq!(fast_tanh(0.0), 0.0);
+    assert_eq!(fast_tanh(20.0), 1.0);
+    assert_eq!(fast_tanh(-20.0), -1.0);
+}
+
+#[test]
+fn fast_tanh_lanes_are_independent() {
+    let xs = [-8.0f32, -0.5, 0.25, 4.0];
+    let out = fast_tanh_wide(wide(&xs)).to_array();
+
+    for (x, y) in xs.into_iter().zip(out) {
+        assert_eq!(y, fast_tanh(x), "tanh({x})");
     }
 }
 

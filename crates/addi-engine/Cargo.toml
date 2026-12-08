@@ -43,3 +43,7 @@ harness = false
 [[bench]]
 name = "spectral_filter"
 harness = false
+
+[[bench]]
+name = "wave_shaper"
+harness = false

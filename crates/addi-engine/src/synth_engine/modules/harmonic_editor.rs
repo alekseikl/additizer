@@ -7,7 +7,7 @@ use crate::{
     synth_engine::{
         ComplexSample, MAX_BANDWIDTH, Smp, StereoSample,
         buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE, SpectralBuffer, VoicesLayout},
-        harmonic_editor::config::{fill_sawtooth, fill_harmonic_series},
+        harmonic_editor::config::{fill_harmonic_series, fill_sawtooth},
         routing::{
             DataType, Input, InputMeta, InputSlots, ModuleId, ProcessContext, RouterFactory,
             SpectralOutput, SpectralRouterType, VoiceTarget,

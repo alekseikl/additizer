@@ -70,6 +70,20 @@ pub fn pitch_to_freq_wide(pitch: WideSmp) -> WideSmp {
     fast_exp2_wide(pitch) * A4_FREQ_WIDE
 }
 
+/// `tanh(x)` for each lane, built on [`fast_exp2_wide`].
+///
+/// `tanh(x) = (e^{2x} - 1) / (e^{2x} + 1)` and `e^{2x} = 2^{2x \log_2 e}`.
+/// Absolute error against `x.tanh()` is below 1.5e-7. Past the f32 saturation
+/// knee the result is ±1.
+#[inline(always)]
+pub fn fast_tanh_wide(x: WideSmp) -> WideSmp {
+    const TWO_LOG2_E: WideSmp = WideSmp::splat(2.0 * std::f32::consts::LOG2_E);
+
+    let exp = fast_exp2_wide(x * TWO_LOG2_E);
+
+    (exp - WideSmp::ONE) / (exp + WideSmp::ONE)
+}
+
 /// `tan(π x)` for each lane, with `x` in `[0, 0.499]`.
 ///
 /// This is the SVF prewarp `g = tan(π f / sample_rate)`. A degree-6 polynomial

@@ -1,0 +1,149 @@
+//! `WaveShaper::process` for both shaper types.
+//!
+//! One 256-sample block at 16 voices. Distortion is +12 dB and the clip level
+//! is 0 dB, held constant, so both drives are filled once per voice and then
+//! shaped. An auxiliary audio module writes an 8-cycle sine once; only
+//! `WaveShaper::process` is timed.
+
+use std::hint::black_box;
+
+use addi_engine::{
+    HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp, StereoSample,
+    WaveShaper,
+    routing::{Input, InputSlots, OutputsArena, ProcessContext, ProcessParams},
+    stub::AudioEnd,
+    synth_module::SynthModule,
+    wave_shaper::WaveShaperConfig,
+};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
+
+#[path = "aux/mod.rs"]
+mod aux;
+
+use aux::Audio;
+
+const BLOCK: usize = 256;
+const BUFFER_SIZE: usize = BLOCK;
+
+const SAMPLE_RATE: Smp = 48_000.0;
+
+const VOICES: usize = 16;
+
+/// Cycles of the source sine inside one block.
+const SINE_CYCLES: Smp = 8.0;
+
+const DISTORTION_DB: Smp = 12.0;
+const CLIPPING_DB: Smp = 0.0;
+
+fn shaper_name(shaper: ShaperType) -> &'static str {
+    match shaper {
+        ShaperType::HardClip => "HardClip",
+        ShaperType::SoftClip => "SoftClip",
+    }
+}
+
+fn sine_block() -> [Smp; BLOCK] {
+    let step = std::f32::consts::TAU * SINE_CYCLES / BLOCK as Smp;
+
+    std::array::from_fn(|i| (step * i as Smp).sin())
+}
+
+fn voices() -> [PlayingVoice; VOICES] {
+    std::array::from_fn(|i| PlayingVoice::new(i as u8, 60))
+}
+
+fn process_params<'a>(
+    voices: &'a [PlayingVoice],
+    timeline: HostTimeline,
+    smooth_params: SmoothedSampleParams,
+) -> ProcessParams<'a> {
+    ProcessParams {
+        trigger_stage: false,
+        has_triggered_voices: false,
+        samples: BLOCK,
+        sample_rate: SAMPLE_RATE,
+        timeline,
+        needs_update_ui: false,
+        smooth: smooth_params,
+        active_voices: voices,
+        last_voice_idx: Some(0),
+    }
+}
+
+fn ctx<'a>(
+    arena: &'a mut OutputsArena,
+    audio_end: &'a mut AudioEnd,
+    voices: &'a [PlayingVoice],
+    timeline: HostTimeline,
+    smooth_params: SmoothedSampleParams,
+) -> ProcessContext<'a, AudioEnd> {
+    ProcessContext {
+        outputs_arena: arena,
+        audio_end,
+        params: process_params(voices, timeline, smooth_params),
+    }
+}
+
+fn wave_shaper(shaper_type: ShaperType, audio_slot: usize, arena: &mut OutputsArena) -> WaveShaper {
+    let mut shaper = WaveShaper::from_config(
+        &WaveShaperConfig {
+            id: 2,
+            shaper_type,
+            distortion: StereoSample::splat(DISTORTION_DB),
+            clipping_level: StereoSample::splat(CLIPPING_DB),
+        },
+        BUFFER_SIZE,
+    );
+
+    shaper.set_input_slots(&[InputSlots::Direct {
+        input_type: Input::Audio(0),
+        slot: audio_slot,
+    }]);
+    arena.allocate_slot(&mut shaper);
+
+    shaper
+}
+
+fn bench_wave_shaper(c: &mut Criterion) {
+    let mut group = c.benchmark_group("synth_engine/wave_shaper");
+    group.warm_up_time(std::time::Duration::from_secs(1));
+    group.measurement_time(std::time::Duration::from_secs(3));
+    group.throughput(Throughput::Elements((BLOCK * NUM_CHANNELS * VOICES) as u64));
+
+    let voices = voices();
+    let timeline = HostTimeline::default();
+    let smooth_params = SmoothedSampleParams::new(SAMPLE_RATE);
+    let mut arena = OutputsArena::new(BUFFER_SIZE);
+    let mut audio = Audio::constant(1, 0.0);
+    let mut audio_end = AudioEnd;
+
+    audio.set_samples(&sine_block());
+    arena.allocate_slot(&mut audio);
+    audio.process(&mut ctx(
+        &mut arena,
+        &mut audio_end,
+        &voices,
+        timeline,
+        smooth_params,
+    ));
+
+    let audio_slot = audio.output_slot();
+
+    for shaper_type in [ShaperType::HardClip, ShaperType::SoftClip] {
+        let mut shaper = wave_shaper(shaper_type, audio_slot, &mut arena);
+
+        group.bench_function(BenchmarkId::from_parameter(shaper_name(shaper_type)), |b| {
+            b.iter(|| {
+                let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
+
+                shaper.process(black_box(&mut ctx));
+                black_box(&ctx);
+            });
+        });
+    }
+
+    group.finish();
+}
+
+criterion_group!(benches, bench_wave_shaper);
+criterion_main!(benches);

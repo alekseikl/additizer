@@ -24,6 +24,7 @@ cargo bench --workspace
 cargo bench -p addi-engine --bench synth_engine
 cargo bench -p addi-engine --bench svf
 cargo bench -p addi-engine --bench spectral_filter
+cargo bench -p addi-engine --bench wave_shaper
 cargo bench -p addi-dsp --bench svf
 cargo bench -p addi-dsp --bench spectral_filter
 
@@ -75,6 +76,7 @@ cargo bench -p addi-engine --bench synth_engine -- oscillator_render
 |-----------|------------------|
 | `addi-dsp` `svf/<type>` | One channel, 128-sample block, cutoff +2 octaves from C4, Q = 1 |
 | `addi-engine` `synth_engine/svf/<type>` | `Svf::process`, 16 voices, stereo, same cutoff and Q |
+| `addi-engine` `synth_engine/wave_shaper/<type>` | `WaveShaper::process`, 16 voices, stereo, 256-sample block, +12 dB distortion, 0 dB clip |
 | `spectral_filter/linear_phase/<type>` | 1024-bin spectrum, `apply_response`, magnitude-only |
 
 DSP SVF throughput is samples per second for that channel. Engine SVF throughput is

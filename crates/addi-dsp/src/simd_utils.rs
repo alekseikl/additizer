@@ -63,6 +63,53 @@ pub fn zip_map(
     }
 }
 
+/// [`map`] over three buffers, passing each group to `map` as a triple of lanes.
+///
+/// `a`, `b`, `c`, and `out` must have the same length. A trailing partial group
+/// is zero-padded. Only the lanes that correspond to real samples are stored.
+#[inline(always)]
+pub fn zip3_map(
+    a: &[Smp],
+    b: &[Smp],
+    c: &[Smp],
+    out: &mut [Smp],
+    mut map: impl FnMut(WideSmp, WideSmp, WideSmp) -> WideSmp,
+) {
+    assert!(a.len() == b.len() && a.len() == c.len() && a.len() == out.len());
+
+    let (a_chunks, a_rem) = a.as_chunks::<SIMD_LANES>();
+    let (b_chunks, b_rem) = b.as_chunks::<SIMD_LANES>();
+    let (c_chunks, c_rem) = c.as_chunks::<SIMD_LANES>();
+    let (out_chunks, out_rem) = out.as_chunks_mut::<SIMD_LANES>();
+
+    for (((out, a), b), c) in out_chunks
+        .iter_mut()
+        .zip(a_chunks)
+        .zip(b_chunks)
+        .zip(c_chunks)
+    {
+        *out = map(WideSmp::new(*a), WideSmp::new(*b), WideSmp::new(*c)).to_array();
+    }
+
+    let n = a_rem.len();
+
+    if n > 0 {
+        let mut a_lanes = [0.0; SIMD_LANES];
+        let mut b_lanes = [0.0; SIMD_LANES];
+        let mut c_lanes = [0.0; SIMD_LANES];
+        a_lanes[..n].copy_from_slice(a_rem);
+        b_lanes[..n].copy_from_slice(b_rem);
+        c_lanes[..n].copy_from_slice(c_rem);
+        let mapped = map(
+            WideSmp::new(a_lanes),
+            WideSmp::new(b_lanes),
+            WideSmp::new(c_lanes),
+        )
+        .to_array();
+        out_rem[..n].copy_from_slice(&mapped[..n]);
+    }
+}
+
 /// Fill `out` with successive groups of [`SIMD_LANES`] from `fill`.
 ///
 /// `fill` is called once per group. A trailing partial group is produced as
