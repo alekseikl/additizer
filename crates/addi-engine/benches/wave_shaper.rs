@@ -8,8 +8,8 @@
 use std::hint::black_box;
 
 use addi_engine::{
-    HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp, StereoSample,
-    WaveShaper,
+    AntiAlias, HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp,
+    StereoSample, WaveShaper,
     routing::{Input, InputSlots, OutputsArena, ProcessContext, ProcessParams},
     stub::AudioEnd,
     synth_module::SynthModule,
@@ -89,6 +89,7 @@ fn wave_shaper(shaper_type: ShaperType, audio_slot: usize, arena: &mut OutputsAr
         &WaveShaperConfig {
             id: 2,
             shaper_type,
+            anti_alias: AntiAlias::Off,
             distortion: StereoSample::splat(DISTORTION_DB),
             clipping_level: StereoSample::splat(CLIPPING_DB),
         },

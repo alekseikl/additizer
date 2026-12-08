@@ -93,6 +93,7 @@ dependencies = [
  "crossbeam-utils",
  "egui",
  "midir",
+ "nice-assert-no-alloc",
  "nice-plug",
  "nice-plug-egui",
  "parking_lot",

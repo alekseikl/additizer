@@ -38,4 +38,4 @@ pub use spectral_eq::SpectralEq;
 pub use spectral_filter::SpectralFilter;
 pub use spectral_mixer::SpectralMixer;
 pub use svf::Svf;
-pub use wave_shaper::{ShaperType, WaveShaper};
+pub use wave_shaper::{AntiAlias, ShaperType, WaveShaper};

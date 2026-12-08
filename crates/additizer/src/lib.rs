@@ -91,7 +91,9 @@ impl Plugin for Additizer {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(engine) = self.addi_state.try_take_engine() {
-            self.engine = Some(engine);
+            nice_assert_no_alloc::permit_alloc(|| {
+                self.engine = Some(engine);
+            });
         }
 
         let Some(synth) = self.engine.as_mut() else {

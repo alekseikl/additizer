@@ -1,6 +1,6 @@
 use addi_engine::{Input, StereoSample, UI_TO_AUDIO_RING_CAPACITY};
 
-use addi_engine::wave_shaper::ShaperType;
+use addi_engine::wave_shaper::{AntiAlias, ShaperType};
 
 use addi_engine::wave_shaper::{UiEvent, WaveShaperAudioEnd, WaveShaperLinks, WaveShaperUiEnd};
 
@@ -19,6 +19,10 @@ impl UiEnd {
 
     pub fn set_shaper_type(&mut self, shaper_type: ShaperType) -> bool {
         self.tx.push(UiEvent::ShaperType(shaper_type)).is_ok()
+    }
+
+    pub fn set_anti_alias(&mut self, anti_alias: AntiAlias) -> bool {
+        self.tx.push(UiEvent::AntiAlias(anti_alias)).is_ok()
     }
 }
 
@@ -54,6 +58,10 @@ impl WaveShaperUiEnd for UiEnd {
     }
     fn set_shaper_type(&mut self, shaper_type: ShaperType) -> bool {
         UiEnd::set_shaper_type(self, shaper_type)
+    }
+
+    fn set_anti_alias(&mut self, anti_alias: AntiAlias) -> bool {
+        UiEnd::set_anti_alias(self, anti_alias)
     }
 }
 

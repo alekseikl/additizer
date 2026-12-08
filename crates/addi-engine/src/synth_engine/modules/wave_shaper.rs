@@ -1,34 +1,39 @@
 use std::array;
 
-use addi_dsp::wave_shapers::{hard_clip, soft_clip};
+use addi_dsp::wave_shapers::{AdaaInputs, AdaaState, hard_clip, soft_clip};
 
 use crate::synth_engine::{
-    SmoothedSampleParams, StereoSample,
+    SIMD_LANES, SmoothedSampleParams, Smp, StereoSample,
     buffer::{Buffer, VoicesLayout, zero_buffer},
     routing::{
         AudioRouterType, DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId,
-        ProcessContext, RouterFactory, SamplesOutput, VoiceTarget,
+        ProcessContext, RouterFactory, SamplesOutput, VoiceEvent, VoiceTarget, VoicesBlock,
     },
     smooth::SmoothedSample,
     synth_module::SynthModule,
-    voices::NUM_CHANNELS,
+    voices::{NUM_CHANNELS, VOICE_BLOCK_LEN, VOICE_BLOCKS},
 };
 
 mod config;
 mod link;
 pub mod stub;
 
-pub use config::{ShaperType, WaveShaperConfig};
+#[cfg(test)]
+mod tests;
+
+pub use config::{AntiAlias, ShaperType, WaveShaperConfig};
 pub use link::{UiEvent, WaveShaperAudioEnd, WaveShaperLinks, WaveShaperUiEnd, WaveShaperUiLink};
 
 struct Params {
     shaper_type: ShaperType,
+    anti_alias: AntiAlias,
 }
 
 impl Params {
     fn from_config(c: &config::WaveShaperConfig) -> Self {
         Self {
             shaper_type: c.shaper_type,
+            anti_alias: c.anti_alias,
         }
     }
 }
@@ -101,15 +106,19 @@ impl Inputs {
 }
 
 struct Buffers {
-    distortion_mod_input: Buffer,
-    clipping_level_mod_input: Buffer,
+    audio: [Buffer; SIMD_LANES],
+    clipping_level: [Buffer; SIMD_LANES],
+    distortion: [Buffer; SIMD_LANES],
 }
 
 impl Buffers {
     fn new(buffer_size: usize) -> Self {
+        let lanes = || array::from_fn(|_| zero_buffer(buffer_size));
+
         Self {
-            distortion_mod_input: zero_buffer(buffer_size),
-            clipping_level_mod_input: zero_buffer(buffer_size),
+            audio: lanes(),
+            clipping_level: lanes(),
+            distortion: lanes(),
         }
     }
 }
@@ -123,6 +132,8 @@ pub struct WaveShaper<L: WaveShaperLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    /// Normalized-input history, one SIMD block of voices.
+    adaa: [AdaaState; VOICE_BLOCKS],
 }
 
 impl<L: WaveShaperLinks> WaveShaper<L> {
@@ -154,6 +165,7 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            adaa: array::from_fn(|_| AdaaState::default()),
         }
     }
 
@@ -161,59 +173,117 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
         WaveShaperConfig {
             id: self.id,
             shaper_type: self.params.shaper_type,
+            anti_alias: self.params.anti_alias,
             distortion: get_smoothed_param!(self, distortion),
             clipping_level: get_smoothed_param!(self, clipping_level),
         }
     }
 
     set_mono_param!(set_shaper_type, shaper_type, ShaperType);
+    set_mono_param!(set_anti_alias, anti_alias, AntiAlias);
 
     set_smoothed_param!(set_distortion, distortion);
     set_smoothed_param!(set_clipping_level, clipping_level);
 
-    fn process_voice(
+    fn reset_voice(&mut self, voice_idx: usize) {
+        let block_idx = voice_idx / VOICE_BLOCK_LEN;
+        let slot = voice_idx % VOICE_BLOCK_LEN;
+
+        self.adaa[block_idx].reset(slot);
+    }
+
+    fn prepare_voice(
         &mut self,
-        target: &VoiceTarget,
-        outputs: &mut VoicesLayout<SamplesOutput>,
         rf: &mut RouterFactory<AudioRouterType, L::EngineEnd>,
+        target: &VoiceTarget,
+        lane_idx: usize,
     ) {
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs);
-        let inputs = &self.inputs;
-        let channel = &mut self.channel_params[target.channel_idx];
+        let mut router = rf.router(target);
+        let lane = router.lane(lane_idx);
+        let channel = &self.channel_params[target.channel_idx];
 
+        let clipping = lane.buff(&mut self.buffers.clipping_level);
         router.param(
-            &inputs.clipping_level,
+            &self.inputs.clipping_level,
             &channel.clipping_level,
-            &mut self.buffers.clipping_level_mod_input,
-        );
-        router.param(
-            &inputs.distortion,
-            &channel.distortion,
-            &mut self.buffers.distortion_mod_input,
+            clipping,
         );
 
+        let distortion = lane.buff(&mut self.buffers.distortion);
+        router.param(&self.inputs.distortion, &channel.distortion, distortion);
+
+        let audio = lane.buff(&mut self.buffers.audio);
+        let audio_in = router.direct(self.inputs.audio);
+
+        audio.copy_from_slice(audio_in);
+    }
+
+    fn process_block(
+        &mut self,
+        rf: &mut RouterFactory<AudioRouterType, L::EngineEnd>,
+        block: &VoicesBlock,
+        outputs: &mut VoicesLayout<SamplesOutput>,
+    ) {
+        let samples = rf.params().samples;
         let shaper = self.params.shaper_type;
-        let n = router.samples();
-        let audio = router.direct(inputs.audio);
-        let clipping = &self.buffers.clipping_level_mod_input[..n];
-        let distortion = &self.buffers.distortion_mod_input[..n];
-        let out = voice_output.output();
+        let anti_alias = self.params.anti_alias;
+        let inputs = AdaaInputs {
+            audio: block_refs(&self.buffers.audio),
+            clipping_db: block_refs(&self.buffers.clipping_level),
+            distortion_db: block_refs(&self.buffers.distortion),
+        };
+        let output = outputs.buffers_block_mut(block.block_idx);
+        let state = &mut self.adaa[block.block_idx];
 
-        match shaper {
-            ShaperType::HardClip => hard_clip(audio, clipping, distortion, out),
-            ShaperType::SoftClip => soft_clip(audio, clipping, distortion, out),
+        match (shaper, anti_alias) {
+            (ShaperType::HardClip, AntiAlias::Off) => {
+                shape_lanes(hard_clip, samples, &inputs, output);
+                state.seed(samples, &inputs);
+            }
+            (ShaperType::SoftClip, AntiAlias::Off) => {
+                shape_lanes(soft_clip, samples, &inputs, output);
+                state.seed(samples, &inputs);
+            }
+            (ShaperType::HardClip, AntiAlias::On) => state.process_hard(samples, &inputs, output),
+            (ShaperType::SoftClip, AntiAlias::On) => state.process_soft(samples, &inputs, output),
         }
     }
+
     pub fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.audio(self.id, self.output_slot)
-            .for_voices(|rf, target, outputs| {
-                self.process_voice(target, outputs, rf);
-            })
+            .for_lanes(self, Self::prepare_voice, Self::process_block)
             .advance(|rf| {
                 for channel in &mut self.channel_params {
                     channel.advance_smoothers(&rf.params().smooth, rf.params().samples);
                 }
             });
+    }
+}
+
+fn block_refs(buffers: &[Buffer; SIMD_LANES]) -> [&[Smp]; SIMD_LANES] {
+    buffers.each_ref().map(|buffer| &buffer[..])
+}
+
+fn shape_lanes(
+    mut shape: impl FnMut(&[Smp], &[Smp], &[Smp], &mut [Smp]),
+    samples: usize,
+    inputs: &AdaaInputs<'_>,
+    output: [&mut [Smp]; SIMD_LANES],
+) {
+    let lanes = inputs
+        .audio
+        .into_iter()
+        .zip(inputs.clipping_db)
+        .zip(inputs.distortion_db)
+        .zip(output);
+
+    for (((audio, clipping), distortion), out) in lanes {
+        shape(
+            &audio[..samples],
+            &clipping[..samples],
+            &distortion[..samples],
+            &mut out[..samples],
+        );
     }
 }
 
@@ -252,6 +322,14 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
         self.inputs.update_amount(input_type, src_slot, amount);
     }
 
+    fn process_events(&mut self, events: &[VoiceEvent]) {
+        for event in events {
+            if let VoiceEvent::Reset { voice_idx, .. } = event {
+                self.reset_voice(*voice_idx);
+            }
+        }
+    }
+
     fn process_ui_events(&mut self) {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
@@ -261,6 +339,7 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
                     _ => (),
                 },
                 UiEvent::ShaperType(shaper_type) => self.set_shaper_type(shaper_type),
+                UiEvent::AntiAlias(anti_alias) => self.set_anti_alias(anti_alias),
             }
         }
     }
