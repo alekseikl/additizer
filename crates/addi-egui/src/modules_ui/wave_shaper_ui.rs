@@ -43,7 +43,7 @@ impl WaveShaperUI {
         ui.add_space(16.0);
 
         Grid::new("waveshaper_grid")
-            .num_columns(4)
+            .num_columns(2)
             .spacing([8.0, 8.0])
             .show(ui, |ui| {
                 ui.label("Type");
@@ -88,19 +88,6 @@ impl WaveShaperUI {
                     .changed()
                 {
                     shaper_bridge.set_param(Input::Distortion(0), config.distortion);
-                }
-
-                ui.label("Clipping level");
-                if ui
-                    .add(StereoInput::new(
-                        Input::ClippingLevel(0),
-                        module_id,
-                        &mut config.clipping_level,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    shaper_bridge.set_param(Input::ClippingLevel(0), config.clipping_level);
                 }
                 ui.end_row();
             });

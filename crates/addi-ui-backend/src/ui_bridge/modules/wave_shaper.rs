@@ -27,10 +27,8 @@ impl<L: WaveShaperLinks> WaveShaperUiBridge<L> {
             return;
         }
 
-        match input {
-            Input::Distortion(0) => self.config.distortion = value,
-            Input::ClippingLevel(0) => self.config.clipping_level = value,
-            _ => (),
+        if input == Input::Distortion(0) {
+            self.config.distortion = value;
         }
     }
 

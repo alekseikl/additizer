@@ -54,7 +54,8 @@ pub enum Input {
     Pan(u8),
     /// dB
     Distortion(u8),
-    /// dB
+    /// Former wave-shaper clip level, in dB. Kept so older presets deserialize.
+    /// No module exposes it, so those links are dropped while loading.
     ClippingLevel(u8),
     Pitch(u8),
     PitchShift(u8),

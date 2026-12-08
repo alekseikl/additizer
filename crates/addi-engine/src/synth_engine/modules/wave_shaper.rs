@@ -41,27 +41,23 @@ impl Params {
 
 struct ChannelParams {
     distortion: SmoothedSample,
-    clipping_level: SmoothedSample,
 }
 
 impl ChannelParams {
     fn from_config(c: &WaveShaperConfig, channel_idx: usize) -> Self {
         Self {
             distortion: c.distortion[channel_idx].into(),
-            clipping_level: c.clipping_level[channel_idx].into(),
         }
     }
 
     pub fn advance_smoothers(&mut self, smooth_params: &SmoothedSampleParams, samples: usize) {
         self.distortion.advance(smooth_params, samples);
-        self.clipping_level.advance(smooth_params, samples);
     }
 }
 
 pub struct Inputs {
     audio: Option<usize>,
     distortion: MixedSlots,
-    clipping_level: MixedSlots,
 }
 
 impl Default for Inputs {
@@ -69,7 +65,6 @@ impl Default for Inputs {
         Self {
             audio: None,
             distortion: MixedSlots::new(Input::Distortion(0)),
-            clipping_level: MixedSlots::new(Input::ClippingLevel(0)),
         }
     }
 }
@@ -85,11 +80,11 @@ impl Inputs {
                         result.audio = Some(*slot);
                     }
                 }
-                InputSlots::Mixed(input) => match input.input_type {
-                    Input::Distortion(0) => result.distortion = input.clone(),
-                    Input::ClippingLevel(0) => result.clipping_level = input.clone(),
-                    _ => (),
-                },
+                InputSlots::Mixed(input) => {
+                    if input.input_type == Input::Distortion(0) {
+                        result.distortion = input.clone();
+                    }
+                }
                 InputSlots::Spectral { .. } => (),
             }
         }
@@ -98,17 +93,14 @@ impl Inputs {
     }
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
-        match input_type {
-            Input::Distortion(0) => self.distortion.update_amount(src_slot, amount),
-            Input::ClippingLevel(0) => self.clipping_level.update_amount(src_slot, amount),
-            _ => (),
+        if input_type == Input::Distortion(0) {
+            self.distortion.update_amount(src_slot, amount);
         }
     }
 }
 
 struct Buffers {
     audio: [Buffer; SIMD_LANES],
-    clipping_level: [Buffer; SIMD_LANES],
     distortion: [Buffer; SIMD_LANES],
 }
 
@@ -118,7 +110,6 @@ impl Buffers {
 
         Self {
             audio: lanes(),
-            clipping_level: lanes(),
             distortion: lanes(),
         }
     }
@@ -176,7 +167,6 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
             shaper_type: self.params.shaper_type,
             anti_alias: self.params.anti_alias,
             distortion: get_smoothed_param!(self, distortion),
-            clipping_level: get_smoothed_param!(self, clipping_level),
         }
     }
 
@@ -184,7 +174,6 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
     set_mono_param!(set_anti_alias, anti_alias, AntiAlias);
 
     set_smoothed_param!(set_distortion, distortion);
-    set_smoothed_param!(set_clipping_level, clipping_level);
 
     fn reset_voice(&mut self, voice_idx: usize) {
         let block_idx = voice_idx / VOICE_BLOCK_LEN;
@@ -202,13 +191,6 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
         let mut router = rf.router(target);
         let lane = router.lane(lane_idx);
         let channel = &self.channel_params[target.channel_idx];
-
-        let clipping = lane.buff(&mut self.buffers.clipping_level);
-        router.param(
-            &self.inputs.clipping_level,
-            &channel.clipping_level,
-            clipping,
-        );
 
         let distortion = lane.buff(&mut self.buffers.distortion);
         router.param(&self.inputs.distortion, &channel.distortion, distortion);
@@ -230,7 +212,6 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
         let anti_alias = self.params.anti_alias;
         let inputs = AdaaInputs {
             audio: block_refs(&self.buffers.audio),
-            clipping_db: block_refs(&self.buffers.clipping_level),
             distortion_db: block_refs(&self.buffers.distortion),
         };
         let output = outputs.buffers_block_mut(block.block_idx);
@@ -274,7 +255,7 @@ fn occupied_lanes(block: &VoicesBlock) -> WideSmp {
 }
 
 fn shape_lanes(
-    mut shape: impl FnMut(&[Smp], &[Smp], &[Smp], &mut [Smp]),
+    mut shape: impl FnMut(&[Smp], &[Smp], &mut [Smp]),
     samples: usize,
     inputs: &AdaaInputs<'_>,
     output: [&mut [Smp]; SIMD_LANES],
@@ -282,14 +263,12 @@ fn shape_lanes(
     let lanes = inputs
         .audio
         .into_iter()
-        .zip(inputs.clipping_db)
         .zip(inputs.distortion_db)
         .zip(output);
 
-    for (((audio, clipping), distortion), out) in lanes {
+    for ((audio, distortion), out) in lanes {
         shape(
             &audio[..samples],
-            &clipping[..samples],
             &distortion[..samples],
             &mut out[..samples],
         );
@@ -304,7 +283,6 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
             InputMeta::direct_audio(Input::Audio(0)),
-            InputMeta::control(Input::ClippingLevel(0)),
             InputMeta::control(Input::Distortion(0)),
         ];
 
@@ -342,11 +320,11 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
     fn process_ui_events(&mut self) {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
-                UiEvent::InputParam { input, value } => match input {
-                    Input::Distortion(0) => self.set_distortion(value),
-                    Input::ClippingLevel(0) => self.set_clipping_level(value),
-                    _ => (),
-                },
+                UiEvent::InputParam { input, value } => {
+                    if input == Input::Distortion(0) {
+                        self.set_distortion(value);
+                    }
+                }
                 UiEvent::ShaperType(shaper_type) => self.set_shaper_type(shaper_type),
                 UiEvent::AntiAlias(anti_alias) => self.set_anti_alias(anti_alias),
             }

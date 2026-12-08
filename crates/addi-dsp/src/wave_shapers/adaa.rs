@@ -6,19 +6,15 @@
 //!
 //! Hard clip uses the second-order divided difference of its second
 //! antiderivative. Soft clip uses the first-order divided difference of
-//! `ln(cosh)`. Both are `c * h(g * x / c)`: the antiderivatives are taken in
-//! `u = g * x / c` and the result is scaled by the clip level `c`.
+//! `ln(cosh)`. Both are `h(g * x)`: the antiderivatives are taken in `u = g * x`.
 
 use crate::{SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide};
 
 #[cfg(test)]
 mod tests;
 
-const MAX_CLIPPING_DB: WideSmp = WideSmp::splat(24.0);
 const MIN_DISTORTION_DB: WideSmp = WideSmp::splat(0.0);
 const MAX_DISTORTION_DB: WideSmp = WideSmp::splat(48.0);
-/// Clip gains below this are silence. Dividing the drive by them would overflow `u`.
-const MIN_CLIP_GAIN: WideSmp = WideSmp::splat(1e-8);
 /// Largest normalized input. Past this the antiderivatives are still finite in `f32`.
 const MAX_U: WideSmp = WideSmp::splat(1.0e5);
 const NEG_MAX_U: WideSmp = WideSmp::splat(-1.0e5);
@@ -51,7 +47,6 @@ const TAYLOR_2: WideSmp = WideSmp::splat(0.5);
 #[derive(Clone, Copy)]
 pub struct AdaaInputs<'a> {
     pub audio: [&'a [Smp]; SIMD_LANES],
-    pub clipping_db: [&'a [Smp]; SIMD_LANES],
     pub distortion_db: [&'a [Smp]; SIMD_LANES],
 }
 
@@ -150,12 +145,8 @@ impl AdaaState {
         let mut output = output.map(|lane| &mut lane[..samples]);
 
         for index in 0..samples {
-            let (u, scale) = normalize(
-                load(inputs.audio, index),
-                load(inputs.clipping_db, index),
-                load(inputs.distortion_db, index),
-            );
-            let y = (scale * shape(u, self.prev, self.prev2)).to_array();
+            let u = normalize(load(inputs.audio, index), load(inputs.distortion_db, index));
+            let y = shape(u, self.prev, self.prev2).to_array();
 
             self.prev2 = self.prev;
             self.prev = u;
@@ -174,32 +165,23 @@ fn load(lanes: [&[Smp]; SIMD_LANES], index: usize) -> WideSmp {
 
 #[inline(always)]
 fn normalize_u(inputs: &AdaaInputs<'_>, index: usize) -> WideSmp {
-    normalize(
-        load(inputs.audio, index),
-        load(inputs.clipping_db, index),
-        load(inputs.distortion_db, index),
-    )
-    .0
+    normalize(load(inputs.audio, index), load(inputs.distortion_db, index))
 }
 
-/// `(normalized input, output scale)`. The scale is `0` when the clip level is silent.
+/// Normalized input `g * x`. Non-finite results are silence.
 #[inline(always)]
-fn normalize(x: WideSmp, clipping_db: WideSmp, distortion_db: WideSmp) -> (WideSmp, WideSmp) {
-    let clipping = db_to_gain_fast_wide(clipping_db.fast_min(MAX_CLIPPING_DB));
-    let silent = !clipping.is_finite() | clipping.simd_lt(MIN_CLIP_GAIN);
+fn normalize(x: WideSmp, distortion_db: WideSmp) -> WideSmp {
     let gain = db_to_gain_fast_wide(
         distortion_db
             .fast_max(MIN_DISTORTION_DB)
             .fast_min(MAX_DISTORTION_DB),
     );
-    // A silent lane divides by one, then the mask drops the result.
-    let raw = x * gain / silent.select(ONE, clipping);
+    let raw = x * gain;
     let high = raw.simd_gt(MAX_U);
     let low = raw.simd_lt(NEG_MAX_U);
     let clamped = low.select(NEG_MAX_U, high.select(MAX_U, raw));
-    let u = silent.select(ZERO, clamped.is_finite().select(clamped, ZERO));
 
-    (u, silent.select(ZERO, clipping))
+    clamped.is_finite().select(clamped, ZERO)
 }
 
 #[inline(always)]

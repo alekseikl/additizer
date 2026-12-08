@@ -9,25 +9,22 @@ fn assert_close(got: Smp, expected: f64, tol: f64) {
 fn run_hard(
     state: &mut AdaaState,
     audio: [&[Smp]; SIMD_LANES],
-    clip: [&[Smp]; SIMD_LANES],
     dist: [&[Smp]; SIMD_LANES],
 ) -> [Vec<Smp>; SIMD_LANES] {
-    run(state, audio, clip, dist, true)
+    run(state, audio, dist, true)
 }
 
 fn run_soft(
     state: &mut AdaaState,
     audio: [&[Smp]; SIMD_LANES],
-    clip: [&[Smp]; SIMD_LANES],
     dist: [&[Smp]; SIMD_LANES],
 ) -> [Vec<Smp>; SIMD_LANES] {
-    run(state, audio, clip, dist, false)
+    run(state, audio, dist, false)
 }
 
 fn run(
     state: &mut AdaaState,
     audio: [&[Smp]; SIMD_LANES],
-    clip: [&[Smp]; SIMD_LANES],
     dist: [&[Smp]; SIMD_LANES],
     hard: bool,
 ) -> [Vec<Smp>; SIMD_LANES] {
@@ -35,7 +32,6 @@ fn run(
     let mut out: [Vec<Smp>; SIMD_LANES] = std::array::from_fn(|_| vec![0.0; n]);
     let inputs = AdaaInputs {
         audio,
-        clipping_db: clip,
         distortion_db: dist,
     };
     let output = out.each_mut().map(Vec::as_mut_slice);
@@ -60,12 +56,10 @@ fn lanes_of(values: &[Smp]) -> [Vec<Smp>; SIMD_LANES] {
 #[test]
 fn hard_linear_region_is_three_point_average() {
     let audio = [0.0, 0.3, 0.6, 0.9];
-    let clip = [0.0; 4];
     let dist = [0.0; 4];
     let out = run_hard(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
 
@@ -82,12 +76,10 @@ fn hard_shared_lanes_match_divided_differences() {
     // Identical lanes: saturated and linear runs take the piecewise shortcut,
     // and the steps between them take the divided difference.
     let audio = [-2.0, -2.0, -2.0, 0.0, 2.0, 2.0, 2.0, 0.2, 0.2, 0.2];
-    let clip = [0.0; 10];
     let dist = [0.0; 10];
     let out = run_hard(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
     let mut x1 = 0.0;
@@ -108,17 +100,15 @@ fn hard_shared_lanes_match_divided_differences() {
 #[test]
 fn hard_constant_settles_on_the_clipper() {
     let audio = [0.25; 6];
-    let clip = [0.0; 6];
     let dist = [6.0; 6];
     let out = run_hard(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
     let mut plain = [0.0; 6];
 
-    crate::wave_shapers::hard_clip(&audio, &clip, &dist, &mut plain);
+    crate::wave_shapers::hard_clip(&audio, &dist, &mut plain);
 
     assert_close(out[0][4], f64::from(plain[4]), 1e-4);
     assert_close(out[0][5], f64::from(plain[5]), 1e-4);
@@ -133,12 +123,10 @@ fn hard_second_order_matches_divided_differences() {
         [0.2, -1.5, 0.7, 3.0, -0.2, 0.2, 0.8, -0.8].to_vec(),
         [-0.4, 0.1, 1.2, -2.5, 0.3, 4.0, -0.1, 0.6].to_vec(),
     ];
-    let clip = constant(0.0, audio.len());
     let dist = constant(0.0, audio.len());
-    let clips = std::array::from_fn(|_| clip.as_slice());
     let dists = std::array::from_fn(|_| dist.as_slice());
     let audios = signals.each_ref().map(Vec::as_slice);
-    let out = run_hard(&mut AdaaState::default(), audios, clips, dists);
+    let out = run_hard(&mut AdaaState::default(), audios, dists);
 
     for (lane, signal) in out.iter().zip(&signals) {
         let mut x1 = 0.0;
@@ -155,12 +143,10 @@ fn hard_second_order_matches_divided_differences() {
 #[test]
 fn soft_first_order_matches_log_cosh_difference() {
     let audio = [0.0, 0.4, -1.2, 3.0, 0.25, 9.0, -9.0, 0.5];
-    let clip = [0.0; 8];
     let dist = [0.0; 8];
     let out = run_soft(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
     let mut prev = 0.0;
@@ -180,12 +166,10 @@ fn soft_shared_lanes_match_log_cosh_difference() {
     let audio = [
         -0.2, 0.15, 0.4, 1.5, 3.0, 10.0, 12.0, 9.5, -10.0, -12.0, 0.05,
     ];
-    let clip = [0.0; 11];
     let dist = [0.0; 11];
     let out = run_soft(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
     let mut prev = 0.0;
@@ -207,7 +191,6 @@ fn soft_idle_lanes_leave_the_occupied_lane_unchanged() {
     // The occupied lane still has to follow the reference.
     let audio = [-0.2, 0.4, 1.5, 3.0, 10.0, 12.0, 9.5, 0.2];
     let silent = vec![0.0; audio.len()];
-    let clip = vec![0.0; audio.len()];
     let dist = vec![0.0; audio.len()];
     let audios = [
         audio.to_vec(),
@@ -218,7 +201,6 @@ fn soft_idle_lanes_leave_the_occupied_lane_unchanged() {
     let mut out: [Vec<Smp>; SIMD_LANES] = std::array::from_fn(|_| vec![0.0; audio.len()]);
     let inputs = AdaaInputs {
         audio: audios.each_ref().map(Vec::as_slice),
-        clipping_db: std::array::from_fn(|_| clip.as_slice()),
         distortion_db: std::array::from_fn(|_| dist.as_slice()),
     };
     let mut active = [false; SIMD_LANES];
@@ -247,12 +229,10 @@ fn soft_lanes_match_log_cosh_difference() {
         [0.0, 0.2, -0.3, 0.1, 8.5, 9.0, 0.4, -1.5],
         [1.0, -1.0, 2.5, -2.5, 0.05, 0.1, 12.0, -12.0],
     ];
-    let clip = constant(0.0, signals[0].len());
     let dist = constant(0.0, signals[0].len());
     let out = run_soft(
         &mut AdaaState::default(),
         signals.each_ref().map(|signal| signal.as_slice()),
-        std::array::from_fn(|_| clip.as_slice()),
         std::array::from_fn(|_| dist.as_slice()),
     );
 
@@ -269,45 +249,25 @@ fn soft_lanes_match_log_cosh_difference() {
 #[test]
 fn soft_constant_settles_on_tanh() {
     let audio = [0.8; 6];
-    let clip = [-6.0; 6];
     let dist = [12.0; 6];
     let out = run_soft(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
-    let (u, scale) = normalized_ref(0.8, -6.0, 12.0);
-    let expected = scale * u.tanh();
+    let expected = normalized_ref(0.8, 12.0).tanh();
 
     assert_close(out[0][4], expected, 2e-4);
     assert_close(out[0][5], expected, 2e-4);
 }
 
 #[test]
-fn silent_clip_level_stays_finite_and_zero() {
-    let audio = [1.0, -1.0, 0.5, 20.0];
-    let clip = [-300.0; 4];
-    let dist = [48.0; 4];
-    let out = run_hard(
-        &mut AdaaState::default(),
-        lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
-        lanes_of(&dist).each_ref().map(Vec::as_slice),
-    );
-
-    assert!(out[0].iter().all(|sample| *sample == 0.0));
-}
-
-#[test]
 fn non_finite_input_does_not_poison_state() {
     let audio = [f32::NAN, 0.5, 0.5, 0.5];
-    let clip = [0.0; 4];
     let dist = [0.0; 4];
     let out = run_hard(
         &mut AdaaState::default(),
         lanes_of(&audio).each_ref().map(Vec::as_slice),
-        lanes_of(&clip).each_ref().map(Vec::as_slice),
         lanes_of(&dist).each_ref().map(Vec::as_slice),
     );
 
@@ -320,7 +280,6 @@ fn non_finite_input_does_not_poison_state() {
 fn seeded_history_continues_a_block() {
     let audio = [0.2, -0.4, 0.7, 1.3, -0.5];
     let other = [1.0, -1.0, 0.25, 2.0, -1.5];
-    let clip = constant(-3.0, audio.len());
     let dist = constant(9.0, audio.len());
     let mut full_audio = [
         audio.to_vec(),
@@ -328,12 +287,10 @@ fn seeded_history_continues_a_block() {
         audio.to_vec(),
         other.to_vec(),
     ];
-    let clips = std::array::from_fn(|_| clip.as_slice());
     let dists = std::array::from_fn(|_| dist.as_slice());
     let full = run_hard(
         &mut AdaaState::default(),
         full_audio.each_ref().map(Vec::as_slice),
-        clips,
         dists,
     );
 
@@ -341,7 +298,6 @@ fn seeded_history_continues_a_block() {
     let head: [Vec<Smp>; SIMD_LANES] = std::array::from_fn(|lane| full_audio[lane][..3].to_vec());
     let inputs = AdaaInputs {
         audio: head.each_ref().map(Vec::as_slice),
-        clipping_db: clips,
         distortion_db: dists,
     };
 
@@ -354,7 +310,6 @@ fn seeded_history_continues_a_block() {
     let tail = run_hard(
         &mut state,
         full_audio.each_ref().map(Vec::as_slice),
-        std::array::from_fn(|_| &clip[3..]),
         std::array::from_fn(|_| &dist[3..]),
     );
 
@@ -367,10 +322,8 @@ fn seeded_history_continues_a_block() {
 #[test]
 fn reset_clears_one_voice() {
     let audio = [0.4, -0.8, 1.2, 0.2, 0.6];
-    let clip = [0.0; 5];
     let dist = [0.0; 5];
     let audios = lanes_of(&audio);
-    let clips = lanes_of(&clip);
     let dists = lanes_of(&dist);
     let mut kept = AdaaState::default();
     let mut reset = AdaaState::default();
@@ -378,37 +331,31 @@ fn reset_clears_one_voice() {
     run_hard(
         &mut kept,
         audios.each_ref().map(Vec::as_slice),
-        clips.each_ref().map(Vec::as_slice),
         dists.each_ref().map(Vec::as_slice),
     );
     run_hard(
         &mut reset,
         audios.each_ref().map(Vec::as_slice),
-        clips.each_ref().map(Vec::as_slice),
         dists.each_ref().map(Vec::as_slice),
     );
     reset.reset(0);
 
     let next = [0.3];
     let next_audio = lanes_of(&next);
-    let next_clip = lanes_of(&[0.0]);
     let next_dist = lanes_of(&[0.0]);
     let continued = run_hard(
         &mut kept,
         next_audio.each_ref().map(Vec::as_slice),
-        next_clip.each_ref().map(Vec::as_slice),
         next_dist.each_ref().map(Vec::as_slice),
     );
     let cleared = run_hard(
         &mut reset,
         next_audio.each_ref().map(Vec::as_slice),
-        next_clip.each_ref().map(Vec::as_slice),
         next_dist.each_ref().map(Vec::as_slice),
     );
     let fresh = run_hard(
         &mut AdaaState::default(),
         next_audio.each_ref().map(Vec::as_slice),
-        next_clip.each_ref().map(Vec::as_slice),
         next_dist.each_ref().map(Vec::as_slice),
     );
 
@@ -427,21 +374,17 @@ fn hot_sine_stays_finite() {
         *sample = (i as Smp * 0.7).sin();
     }
 
-    let clip = vec![-6.0; n];
     let dist = vec![36.0; n];
     let audios = lanes_of(&audio);
-    let clips = lanes_of(&clip);
     let dists = lanes_of(&dist);
     let hard = run_hard(
         &mut AdaaState::default(),
         audios.each_ref().map(Vec::as_slice),
-        clips.each_ref().map(Vec::as_slice),
         dists.each_ref().map(Vec::as_slice),
     );
     let soft = run_soft(
         &mut AdaaState::default(),
         audios.each_ref().map(Vec::as_slice),
-        clips.each_ref().map(Vec::as_slice),
         dists.each_ref().map(Vec::as_slice),
     );
 
@@ -453,11 +396,8 @@ fn hot_sine_stays_finite() {
     }
 }
 
-fn normalized_ref(x: f64, clipping_db: f64, distortion_db: f64) -> (f64, f64) {
-    let clipping = db(clipping_db.min(24.0));
-    let gain = db(distortion_db.clamp(0.0, 48.0));
-
-    (x * gain / clipping, clipping)
+fn normalized_ref(x: f64, distortion_db: f64) -> f64 {
+    x * db(distortion_db.clamp(0.0, 48.0))
 }
 
 fn db(dbs: f64) -> f64 {

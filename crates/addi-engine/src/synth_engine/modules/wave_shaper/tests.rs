@@ -35,6 +35,7 @@ fn legacy_anti_alias_orders_enable_it() {
 
 #[test]
 fn missing_anti_alias_deserializes_as_off() {
+    // `clipping_level` is ignored so presets saved with that control still load.
     let json = r#"{
         "id": 1,
         "shaper_type": "SoftClip",

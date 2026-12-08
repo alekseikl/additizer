@@ -2,8 +2,8 @@
 //!
 //! One 256-sample block at 1 voice and at 2 voices. Two voices fill one SIMD
 //! block; one voice still runs that block, with only its own lanes prepared.
-//! Distortion is +12 dB and the clip level is 0 dB, held constant, so both
-//! drives are filled once per voice and then shaped. An auxiliary audio
+//! Distortion is +12 dB, held constant, so the drive is filled once per voice
+//! and then shaped. An auxiliary audio
 //! module writes an 8-cycle sine once; only `WaveShaper::process` is timed.
 //!
 //! Throughput is the active voices' stereo samples (`samples × channels × voices`).
@@ -37,7 +37,6 @@ const VOICE_COUNTS: [usize; 2] = [1, 2];
 const SINE_CYCLES: Smp = 8.0;
 
 const DISTORTION_DB: Smp = 12.0;
-const CLIPPING_DB: Smp = 0.0;
 
 fn shaper_name(shaper: ShaperType) -> &'static str {
     match shaper {
@@ -107,7 +106,6 @@ fn wave_shaper(
             shaper_type,
             anti_alias,
             distortion: StereoSample::splat(DISTORTION_DB),
-            clipping_level: StereoSample::splat(CLIPPING_DB),
         },
         BUFFER_SIZE,
     );

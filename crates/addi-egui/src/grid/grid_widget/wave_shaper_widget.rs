@@ -41,18 +41,8 @@ impl WaveShaperWidget {
         let mut config = shaper_bridge.config().clone();
 
         bridge.apply_modulation(module_id, Input::Distortion(0), &mut config.distortion);
-        bridge.apply_modulation(
-            module_id,
-            Input::ClippingLevel(0),
-            &mut config.clipping_level,
-        );
 
-        let points = Self::curve_points(
-            square,
-            config.shaper_type,
-            config.distortion[0],
-            config.clipping_level[0],
-        );
+        let points = Self::curve_points(square, config.shaper_type, config.distortion[0]);
         let painter = ui.painter();
 
         Self::paint_grid(painter, square);
@@ -72,12 +62,7 @@ impl WaveShaperWidget {
         painter.line_segment([rect.center_top(), rect.center_bottom()], stroke);
     }
 
-    fn curve_points(
-        rect: Rect,
-        shaper: ShaperType,
-        distortion_db: Smp,
-        clipping_db: Smp,
-    ) -> Vec<Pos2> {
+    fn curve_points(rect: Rect, shaper: ShaperType, distortion_db: Smp) -> Vec<Pos2> {
         let t_mult = (SAMPLES - 1) as Smp;
         let mut audio = [0.0; SAMPLES];
 
@@ -86,13 +71,12 @@ impl WaveShaperWidget {
             *sample = t.mul_add(2.0, -1.0);
         }
 
-        let clipping = [clipping_db; SAMPLES];
         let distortion = [distortion_db; SAMPLES];
         let mut shaped = [0.0; SAMPLES];
 
         match shaper {
-            ShaperType::HardClip => hard_clip(&audio, &clipping, &distortion, &mut shaped),
-            ShaperType::SoftClip => soft_clip(&audio, &clipping, &distortion, &mut shaped),
+            ShaperType::HardClip => hard_clip(&audio, &distortion, &mut shaped),
+            ShaperType::SoftClip => soft_clip(&audio, &distortion, &mut shaped),
         }
 
         let half_w = rect.width() * 0.5;

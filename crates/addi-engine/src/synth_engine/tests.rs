@@ -186,7 +186,6 @@ fn full_patch_engine_config(engine: EngineParams) -> EngineConfig {
             link(MIXER_ID, AMPLIFIER_ID, Input::Audio(0)),
             link(ENVELOPE_AMP_ID, AMPLIFIER_ID, Input::LinLevel(0)),
             link(AMPLIFIER_ID, WAVE_SHAPER_ID, Input::Audio(0)),
-            link(EXTERNAL_PARAM_ID, WAVE_SHAPER_ID, Input::ClippingLevel(0)),
             link(EXPRESSIONS_ID, WAVE_SHAPER_ID, Input::Distortion(0)),
             link(WAVE_SHAPER_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
         ],
@@ -231,7 +230,7 @@ fn try_new_builds_full_patch() {
     let cfg = engine.get_config();
 
     assert_eq!(cfg.modules.len(), 17);
-    assert_eq!(cfg.links.len(), 17);
+    assert_eq!(cfg.links.len(), 16);
 
     assert!(matches!(
         engine.get_module(HE0_ID),
