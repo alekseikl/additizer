@@ -5,8 +5,12 @@
 //! input and its own history, so the four lanes run together.
 //!
 //! Hard clip uses the second-order divided difference of its second
-//! antiderivative. Soft clip uses the first-order divided difference of
-//! `ln(cosh)`. Both are `h(g * x)`: the antiderivatives are taken in `u = g * x`.
+//! antiderivative. While the three samples stay inside the line, that
+//! difference is a three-point average, so the centered sample is returned
+//! instead and a sub-threshold signal stays flat. Past the threshold the
+//! divided difference is kept, and the output stays on the clip. Soft clip
+//! uses the first-order divided difference of `ln(cosh)`. Both are `h(g * x)`:
+//! the antiderivatives are taken in `u = g * x`.
 
 use crate::{
     SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide, load_lanes,
@@ -242,9 +246,11 @@ fn hard_f2_diff_crossed(a: WideSmp, b: WideSmp, same: WideSmp, same_piece: WideS
 
 /// Second-order divided difference of the hard-clip antiderivative.
 ///
-/// When every lane's three samples lie in one piece, that piece is enough:
-/// the three-point average inside the line, and the clip level once saturated.
-/// The divided difference runs only when some lane crosses a breakpoint.
+/// The difference of a line is `(x0 + x1 + x2) / 3`, which has a zero at one
+/// third of the sample rate. A window that stays inside the line returns `x1`
+/// instead, the sample that average is centered on, so a sub-threshold signal
+/// passes flat. A window that crosses or stays saturated keeps the divided
+/// difference, which stays on the clip.
 #[inline(always)]
 fn hard_adaa2(x0: WideSmp, x1: WideSmp, x2: WideSmp) -> WideSmp {
     let (pos0, neg0, mid0) = hard_regions(x0);
@@ -254,16 +260,17 @@ fn hard_adaa2(x0: WideSmp, x1: WideSmp, x2: WideSmp) -> WideSmp {
     let positive = pos0 & pos1 & pos2;
     let negative = neg0 & neg1 & neg2;
 
-    if (linear | positive | negative).all() {
-        let mut y = (x0 + x1 + x2) * THIRD;
-
-        y = positive.select(ONE, y);
-        return negative.select(NEG_ONE, y);
+    if linear.all() {
+        return x1;
     }
 
-    let mut y = hard_second_order(x0, x1, x2);
+    let mut y = if (linear | positive | negative).all() {
+        (x0 + x1 + x2) * THIRD
+    } else {
+        hard_second_order(x0, x1, x2)
+    };
 
-    y = linear.select((x0 + x1 + x2) * THIRD, y);
+    y = linear.select(x1, y);
     y = positive.select(ONE, y);
     negative.select(NEG_ONE, y)
 }

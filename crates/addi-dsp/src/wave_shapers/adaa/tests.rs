@@ -54,7 +54,9 @@ fn lanes_of(values: &[Smp]) -> [Vec<Smp>; SIMD_LANES] {
 }
 
 #[test]
-fn hard_linear_region_is_three_point_average() {
+fn hard_linear_region_is_one_sample_delay() {
+    // History starts at zero, so each output is the previous input. That delay
+    // is what replaces the three-point average and its notch at fs/3.
     let audio = [0.0, 0.3, 0.6, 0.9];
     let dist = [0.0; 4];
     let out = run_hard(
@@ -65,7 +67,7 @@ fn hard_linear_region_is_three_point_average() {
 
     for lane in &out {
         assert_close(lane[0], 0.0, 1e-5);
-        assert_close(lane[1], 0.1, 1e-5);
+        assert_close(lane[1], 0.0, 1e-5);
         assert_close(lane[2], 0.3, 1e-5);
         assert_close(lane[3], 0.6, 1e-5);
     }
@@ -94,6 +96,25 @@ fn hard_shared_lanes_match_divided_differences() {
 
         x2 = x1;
         x1 = f64::from(x0);
+    }
+}
+
+#[test]
+fn hard_saturated_window_stays_on_the_clip() {
+    // Every sample is past the threshold, and from the third step on the whole
+    // window is. The output is the clip level, not the normalized input.
+    let audio = [4.0, 5.0, 3.0, -4.0, -6.0, -3.0];
+    let dist = [0.0; 6];
+    let out = run_hard(
+        &mut AdaaState::default(),
+        lanes_of(&audio).each_ref().map(Vec::as_slice),
+        lanes_of(&dist).each_ref().map(Vec::as_slice),
+    );
+
+    for lane in &out {
+        assert_close(lane[2], 1.0, 1e-5);
+        assert_close(lane[5], -1.0, 1e-5);
+        assert!(lane.iter().all(|sample| sample.abs() <= 1.0 + 1e-4));
     }
 }
 
@@ -369,6 +390,12 @@ fn ref_hard_f2(u: f64) -> f64 {
 }
 
 fn ref_hard_adaa2(x0: f64, x1: f64, x2: f64) -> f64 {
+    // Inside the line the divided difference is the three-point average, so the
+    // output is the centered sample. Past the threshold it is the difference.
+    if x0.abs() <= 1.0 && x1.abs() <= 1.0 && x2.abs() <= 1.0 {
+        return x1;
+    }
+
     let tol = |a: f64, b: f64| 1e-5 * (1.0 + a.abs().max(b.abs()));
     let diff = |a: f64, b: f64| {
         if (a - b).abs() <= tol(a, b) {
@@ -377,7 +404,6 @@ fn ref_hard_adaa2(x0: f64, x1: f64, x2: f64) -> f64 {
             (ref_hard_f2(a) - ref_hard_f2(b)) / (a - b)
         }
     };
-
     if (x0 - x2).abs() <= tol(x0, x2) {
         let midpoint = 0.5 * (x0 + x2);
         let delta = midpoint - x1;
