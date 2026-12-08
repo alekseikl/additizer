@@ -9,7 +9,8 @@
 //! `ln(cosh)`. Both are `h(g * x)`: the antiderivatives are taken in `u = g * x`.
 
 use crate::{
-    SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide, store_lanes,
+    SIMD_LANES, Smp, WideSmp, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide, load_lanes,
+    store_lanes,
 };
 
 #[cfg(test)]
@@ -124,28 +125,6 @@ impl AdaaState {
         });
     }
 
-    /// Remember the last normalized inputs without shaping.
-    ///
-    /// The memoryless clipper does not need history, but turning anti-aliasing on later
-    /// should continue from the samples that were just played.
-    pub fn seed(&mut self, samples: usize, inputs: &AdaaInputs<'_>) {
-        if samples == 0 {
-            return;
-        }
-
-        let inputs = inputs.take(samples);
-        let last = normalize_u(&inputs, samples - 1);
-
-        if samples == 1 {
-            self.prev2 = self.prev;
-            self.prev = last;
-            return;
-        }
-
-        self.prev2 = normalize_u(&inputs, samples - 2);
-        self.prev = last;
-    }
-
     #[inline(always)]
     fn apply(
         &mut self,
@@ -159,7 +138,10 @@ impl AdaaState {
         let samples = output[0].len();
 
         for index in 0..samples {
-            let u = normalize(load(inputs.audio, index), load(inputs.distortion_db, index));
+            let u = normalize(
+                load_lanes(inputs.audio, index),
+                load_lanes(inputs.distortion_db, index),
+            );
             let y = shape(u, self.prev, self.prev2);
 
             self.prev2 = self.prev;
@@ -168,16 +150,6 @@ impl AdaaState {
             store_lanes(&mut output, index, y.to_array());
         }
     }
-}
-
-#[inline(always)]
-fn load(lanes: [&[Smp]; SIMD_LANES], index: usize) -> WideSmp {
-    WideSmp::new(std::array::from_fn(|lane| lanes[lane][index]))
-}
-
-#[inline(always)]
-fn normalize_u(inputs: &AdaaInputs<'_>, index: usize) -> WideSmp {
-    normalize(load(inputs.audio, index), load(inputs.distortion_db, index))
 }
 
 /// Normalized input `g * x`.

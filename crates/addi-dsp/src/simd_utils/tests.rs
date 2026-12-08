@@ -4,7 +4,9 @@ fn successive(start: f32) -> WideSmp {
     WideSmp::new(std::array::from_fn(|lane| start + lane as f32))
 }
 
-use super::{fill, map, map_in_place, store_lanes, zip_map, zip_map_in_place, zip3_map};
+use super::{
+    fill, load_lanes, map, map_in_place, store_lanes, zip_map, zip_map_in_place, zip3_map,
+};
 
 #[test]
 fn map_chunks_and_zeroes_remainder() {
@@ -124,6 +126,19 @@ fn zip_map_in_place_matches_zip_map() {
     zip_map_in_place(&mut inplace, &b, apply);
 
     assert_eq!(inplace, separate);
+}
+
+#[test]
+fn load_lanes_reads_one_sample_of_each_lane() {
+    let lanes = [
+        [0.0, 1.0, 10.0],
+        [2.0, 3.0, 20.0],
+        [4.0, 5.0, 30.0],
+        [6.0, 7.0, 40.0],
+    ];
+    let refs = lanes.each_ref().map(|lane| &lane[..]);
+
+    assert_eq!(load_lanes(refs, 2).to_array(), [10.0, 20.0, 30.0, 40.0]);
 }
 
 #[test]

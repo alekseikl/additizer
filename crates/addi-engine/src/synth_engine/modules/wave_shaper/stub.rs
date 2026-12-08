@@ -1,4 +1,4 @@
-use super::{AntiAlias, ShaperType, UiEvent, WaveShaperAudioEnd, WaveShaperLinks, WaveShaperUiEnd};
+use super::{ShaperType, UiEvent, WaveShaperAudioEnd, WaveShaperLinks, WaveShaperUiEnd};
 
 use crate::synth_engine::{Input, StereoSample};
 
@@ -39,7 +39,7 @@ impl WaveShaperUiEnd for NoUi {
         self.diverge()
     }
 
-    fn set_anti_alias(&mut self, _anti_alias: AntiAlias) -> bool {
+    fn set_anti_aliasing(&mut self, _anti_aliasing: bool) -> bool {
         self.diverge()
     }
 }

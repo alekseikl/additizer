@@ -2,7 +2,7 @@ use addi_ui_backend::ui_bridge::modules::wave_shaper::WaveShaperUiBridge;
 use egui::{Checkbox, ComboBox, Grid, Ui};
 
 use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
-use addi_engine::{AntiAlias, Input, ModuleId, ModuleType, ShaperType};
+use addi_engine::{Input, ModuleId, ModuleType, ShaperType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 const SHAPER_TYPES: [ShaperType; 2] = [ShaperType::HardClip, ShaperType::SoftClip];
@@ -66,14 +66,10 @@ impl WaveShaperUI {
                 ui.end_row();
 
                 ui.label("Anti-aliasing");
-                let mut anti_alias = config.anti_alias == AntiAlias::On;
+                let mut anti_aliasing = config.anti_aliasing;
 
-                if ui.add(Checkbox::without_text(&mut anti_alias)).changed() {
-                    shaper_bridge.set_anti_alias(if anti_alias {
-                        AntiAlias::On
-                    } else {
-                        AntiAlias::Off
-                    });
+                if ui.add(Checkbox::without_text(&mut anti_aliasing)).changed() {
+                    shaper_bridge.set_anti_aliasing(anti_aliasing);
                 }
                 ui.end_row();
 

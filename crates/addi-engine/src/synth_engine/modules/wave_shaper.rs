@@ -22,19 +22,19 @@ pub mod stub;
 #[cfg(test)]
 mod tests;
 
-pub use config::{AntiAlias, ShaperType, WaveShaperConfig};
+pub use config::{ShaperType, WaveShaperConfig};
 pub use link::{UiEvent, WaveShaperAudioEnd, WaveShaperLinks, WaveShaperUiEnd, WaveShaperUiLink};
 
 struct Params {
     shaper_type: ShaperType,
-    anti_alias: AntiAlias,
+    anti_aliasing: bool,
 }
 
 impl Params {
     fn from_config(c: &config::WaveShaperConfig) -> Self {
         Self {
             shaper_type: c.shaper_type,
-            anti_alias: c.anti_alias,
+            anti_aliasing: c.anti_aliasing,
         }
     }
 }
@@ -165,15 +165,30 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
         WaveShaperConfig {
             id: self.id,
             shaper_type: self.params.shaper_type,
-            anti_alias: self.params.anti_alias,
+            anti_aliasing: self.params.anti_aliasing,
             distortion: get_smoothed_param!(self, distortion),
         }
     }
 
-    set_mono_param!(set_shaper_type, shaper_type, ShaperType);
-    set_mono_param!(set_anti_alias, anti_alias, AntiAlias);
-
     set_smoothed_param!(set_distortion, distortion);
+
+    pub fn set_shaper_type(&mut self, shaper_type: ShaperType) {
+        if self.params.shaper_type != shaper_type {
+            self.params.shaper_type = shaper_type;
+            self.reset_adaa();
+        }
+    }
+
+    pub fn set_anti_aliasing(&mut self, anti_aliasing: bool) {
+        if self.params.anti_aliasing != anti_aliasing {
+            self.params.anti_aliasing = anti_aliasing;
+            self.reset_adaa();
+        }
+    }
+
+    fn reset_adaa(&mut self) {
+        self.adaa.fill(AdaaState::default());
+    }
 
     fn reset_voice(&mut self, voice_idx: usize) {
         let block_idx = voice_idx / VOICE_BLOCK_LEN;
@@ -208,8 +223,6 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
         outputs: &mut VoicesLayout<SamplesOutput>,
     ) {
         let samples = rf.params().samples;
-        let shaper = self.params.shaper_type;
-        let anti_alias = self.params.anti_alias;
         let inputs = AdaaInputs {
             audio: block_refs(&self.buffers.audio),
             distortion_db: block_refs(&self.buffers.distortion),
@@ -217,17 +230,11 @@ impl<L: WaveShaperLinks> WaveShaper<L> {
         let output = outputs.buffers_block_mut(block.block_idx);
         let state = &mut self.adaa[block.block_idx];
 
-        match (shaper, anti_alias) {
-            (ShaperType::HardClip, AntiAlias::Off) => {
-                shape_lanes(hard_clip, samples, &inputs, output);
-                state.seed(samples, &inputs);
-            }
-            (ShaperType::SoftClip, AntiAlias::Off) => {
-                shape_lanes(soft_clip, samples, &inputs, output);
-                state.seed(samples, &inputs);
-            }
-            (ShaperType::HardClip, AntiAlias::On) => state.process_hard(samples, &inputs, output),
-            (ShaperType::SoftClip, AntiAlias::On) => {
+        match (self.params.shaper_type, self.params.anti_aliasing) {
+            (ShaperType::HardClip, false) => shape_lanes(hard_clip, samples, &inputs, output),
+            (ShaperType::SoftClip, false) => shape_lanes(soft_clip, samples, &inputs, output),
+            (ShaperType::HardClip, true) => state.process_hard(samples, &inputs, output),
+            (ShaperType::SoftClip, true) => {
                 state.process_soft(samples, &inputs, output, occupied_lanes(block))
             }
         }
@@ -326,7 +333,7 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
                     }
                 }
                 UiEvent::ShaperType(shaper_type) => self.set_shaper_type(shaper_type),
-                UiEvent::AntiAlias(anti_alias) => self.set_anti_alias(anti_alias),
+                UiEvent::AntiAliasing(anti_aliasing) => self.set_anti_aliasing(anti_aliasing),
             }
         }
     }

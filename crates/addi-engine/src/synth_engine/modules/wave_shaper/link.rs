@@ -1,11 +1,11 @@
 use crate::synth_engine::{Input, StereoSample, engine_io};
 
-use super::config::{AntiAlias, ShaperType, WaveShaperConfig};
+use super::config::{ShaperType, WaveShaperConfig};
 
 pub enum UiEvent {
     InputParam { input: Input, value: StereoSample },
     ShaperType(ShaperType),
-    AntiAlias(AntiAlias),
+    AntiAliasing(bool),
 }
 
 pub trait WaveShaperAudioEnd: Send {
@@ -15,7 +15,7 @@ pub trait WaveShaperAudioEnd: Send {
 pub trait WaveShaperUiEnd: Send {
     fn set_param(&mut self, input: Input, value: StereoSample) -> bool;
     fn set_shaper_type(&mut self, shaper_type: ShaperType) -> bool;
-    fn set_anti_alias(&mut self, anti_alias: AntiAlias) -> bool;
+    fn set_anti_aliasing(&mut self, anti_aliasing: bool) -> bool;
 }
 
 pub trait WaveShaperLinks: Send {

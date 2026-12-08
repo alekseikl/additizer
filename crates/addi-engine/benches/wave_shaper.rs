@@ -11,7 +11,7 @@
 use std::hint::black_box;
 
 use addi_engine::{
-    AntiAlias, HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp,
+    HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp,
     StereoSample, WaveShaper,
     routing::{Input, InputSlots, OutputsArena, ProcessContext, ProcessParams},
     stub::AudioEnd,
@@ -45,11 +45,8 @@ fn shaper_name(shaper: ShaperType) -> &'static str {
     }
 }
 
-fn aa_name(anti_alias: AntiAlias) -> &'static str {
-    match anti_alias {
-        AntiAlias::Off => "off",
-        AntiAlias::On => "on",
-    }
+fn aa_name(anti_aliasing: bool) -> &'static str {
+    if anti_aliasing { "on" } else { "off" }
 }
 
 fn sine_block() -> [Smp; BLOCK] {
@@ -96,7 +93,7 @@ fn ctx<'a>(
 
 fn wave_shaper(
     shaper_type: ShaperType,
-    anti_alias: AntiAlias,
+    anti_aliasing: bool,
     audio_slot: usize,
     arena: &mut OutputsArena,
 ) -> WaveShaper {
@@ -104,7 +101,7 @@ fn wave_shaper(
         &WaveShaperConfig {
             id: 2,
             shaper_type,
-            anti_alias,
+            anti_aliasing,
             distortion: StereoSample::splat(DISTORTION_DB),
         },
         BUFFER_SIZE,
@@ -144,9 +141,9 @@ fn bench_wave_shaper(c: &mut Criterion) {
     let audio_slot = audio.output_slot();
 
     for shaper_type in [ShaperType::HardClip, ShaperType::SoftClip] {
-        for anti_alias in [AntiAlias::Off, AntiAlias::On] {
-            let mut shaper = wave_shaper(shaper_type, anti_alias, audio_slot, &mut arena);
-            let name = format!("{}/{}", shaper_name(shaper_type), aa_name(anti_alias));
+        for anti_aliasing in [false, true] {
+            let mut shaper = wave_shaper(shaper_type, anti_aliasing, audio_slot, &mut arena);
+            let name = format!("{}/{}", shaper_name(shaper_type), aa_name(anti_aliasing));
 
             for &voice_count in &VOICE_COUNTS {
                 let active = &voices[..voice_count];

@@ -1,6 +1,6 @@
 use super::ModuleUiBridge;
 use addi_engine::wave_shaper::{
-    AntiAlias, ShaperType, WaveShaper, WaveShaperConfig, WaveShaperLinks, WaveShaperUiEnd,
+    ShaperType, WaveShaper, WaveShaperConfig, WaveShaperLinks, WaveShaperUiEnd,
 };
 use addi_engine::{Input, ModuleId, StereoSample};
 
@@ -38,9 +38,9 @@ impl<L: WaveShaperLinks> WaveShaperUiBridge<L> {
         }
     }
 
-    pub fn set_anti_alias(&mut self, anti_alias: AntiAlias) {
-        if self.ui_end.set_anti_alias(anti_alias) {
-            self.config.anti_alias = anti_alias;
+    pub fn set_anti_aliasing(&mut self, anti_aliasing: bool) {
+        if self.ui_end.set_anti_aliasing(anti_aliasing) {
+            self.config.anti_aliasing = anti_aliasing;
         }
     }
 }

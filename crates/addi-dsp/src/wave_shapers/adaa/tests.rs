@@ -262,49 +262,6 @@ fn soft_constant_settles_on_tanh() {
 }
 
 #[test]
-fn seeded_history_continues_a_block() {
-    let audio = [0.2, -0.4, 0.7, 1.3, -0.5];
-    let other = [1.0, -1.0, 0.25, 2.0, -1.5];
-    let dist = constant(9.0, audio.len());
-    let mut full_audio = [
-        audio.to_vec(),
-        other.to_vec(),
-        audio.to_vec(),
-        other.to_vec(),
-    ];
-    let dists = std::array::from_fn(|_| dist.as_slice());
-    let full = run_hard(
-        &mut AdaaState::default(),
-        full_audio.each_ref().map(Vec::as_slice),
-        dists,
-    );
-
-    let mut state = AdaaState::default();
-    let head: [Vec<Smp>; SIMD_LANES] = std::array::from_fn(|lane| full_audio[lane][..3].to_vec());
-    let inputs = AdaaInputs {
-        audio: head.each_ref().map(Vec::as_slice),
-        distortion_db: dists,
-    };
-
-    state.seed(3, &inputs);
-
-    for lane in &mut full_audio {
-        lane.drain(..3);
-    }
-
-    let tail = run_hard(
-        &mut state,
-        full_audio.each_ref().map(Vec::as_slice),
-        std::array::from_fn(|_| &dist[3..]),
-    );
-
-    for lane in 0..SIMD_LANES {
-        assert_close(tail[lane][0], f64::from(full[lane][3]), 1e-5);
-        assert_close(tail[lane][1], f64::from(full[lane][4]), 1e-5);
-    }
-}
-
-#[test]
 fn reset_clears_one_voice() {
     let audio = [0.4, -0.8, 1.2, 0.2, 0.6];
     let dist = [0.0; 5];

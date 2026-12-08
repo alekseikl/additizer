@@ -11,27 +11,11 @@ pub enum ShaperType {
     SoftClip,
 }
 
-/// Antiderivative anti-aliasing for the selected clipper.
-///
-/// Hard clip uses second order. Soft clip uses first order. Presets saved when the
-/// control offered those orders explicitly still load: `First` and `Second` enable it.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AntiAlias {
-    /// Memoryless clipper.
-    #[default]
-    Off,
-    /// Anti-aliased clipper.
-    #[serde(alias = "First", alias = "Second")]
-    On,
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 pub struct WaveShaperConfig {
     pub id: ModuleId,
     pub shaper_type: ShaperType,
-    /// `Off` when a preset was saved before anti-aliasing existed.
-    #[serde(default)]
-    pub anti_alias: AntiAlias,
+    pub anti_aliasing: bool,
     pub distortion: StereoSample,
 }
 
@@ -40,7 +24,7 @@ impl Default for WaveShaperConfig {
         Self {
             id: -1,
             shaper_type: ShaperType::default(),
-            anti_alias: AntiAlias::default(),
+            anti_aliasing: true,
             distortion: 0.0.into(),
         }
     }

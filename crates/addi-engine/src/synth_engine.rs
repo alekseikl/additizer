@@ -18,7 +18,7 @@ pub use buffer::{
 pub use config::{EngineConfig, EngineParams, LinkConfig, MAX_BANDWIDTH, ModuleConfig};
 pub use module_handle::ModuleType;
 pub use modules::{
-    Amplifier, AntiAlias, Automation, Envelope, Expressions, Lfo, Mixer, ModMap, MultiEnvelope,
+    Amplifier, Automation, Envelope, Expressions, Lfo, Mixer, ModMap, MultiEnvelope,
     Oscillator, Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
     SpectralFilter, SpectralMixer, Svf, WaveShaper,
     amplifier::{self},
