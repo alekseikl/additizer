@@ -7,6 +7,7 @@ use crate::{
     SIMD_LANES, Smp, WideSmp,
     consts::C4_PITCH,
     fast_math::{fast_tan_pi_wide, pitch_to_freq_wide},
+    load_lanes, store_lanes,
 };
 
 /// Largest `f / sample_rate` fed to `tan`, keeping `g` finite just below Nyquist.
@@ -115,11 +116,8 @@ trait SvfFilter {
         let samples = output[0].len();
 
         for index in 0..samples {
-            let y = self.tick(&inputs.params(freq_mult, index)).to_array();
-
-            for (lane, sample) in output.iter_mut().zip(y) {
-                lane[index] = sample;
-            }
+            let y = self.tick(&inputs.params(freq_mult, index));
+            store_lanes(&mut output, index, y.to_array());
         }
     }
 }
@@ -560,18 +558,13 @@ impl LaneInputs<'_> {
     }
 
     #[inline(always)]
-    fn load(lanes: [&[Smp]; SIMD_LANES], index: usize) -> WideSmp {
-        WideSmp::new(std::array::from_fn(|lane| lanes[lane][index]))
-    }
-
-    #[inline(always)]
     fn params(&self, freq_mult: WideSmp, index: usize) -> LaneParams {
         LaneParams {
-            g: Self::cutoff_to_g_x4(Self::load(self.cutoff, index), freq_mult),
-            k: Self::load(self.k, index),
-            pre_k: Self::load(self.pre_k, index),
-            gain: Self::load(self.gain, index),
-            input: Self::load(self.audio, index),
+            g: Self::cutoff_to_g_x4(load_lanes(self.cutoff, index), freq_mult),
+            k: load_lanes(self.k, index),
+            pre_k: load_lanes(self.pre_k, index),
+            gain: load_lanes(self.gain, index),
+            input: load_lanes(self.audio, index),
         }
     }
 }

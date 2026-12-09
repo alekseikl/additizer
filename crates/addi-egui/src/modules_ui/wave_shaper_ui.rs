@@ -43,7 +43,7 @@ impl WaveShaperUI {
         ui.add_space(16.0);
 
         Grid::new("waveshaper_grid")
-            .num_columns(2)
+            .num_columns(4)
             .spacing([8.0, 8.0])
             .show(ui, |ui| {
                 ui.label("Type");
@@ -63,7 +63,6 @@ impl WaveShaperUI {
                             }
                         }
                     });
-                ui.end_row();
 
                 ui.label("Anti-aliasing");
                 let mut anti_aliasing = config.anti_aliasing;
