@@ -75,8 +75,7 @@ pub(super) fn curve_sample(
 
     let scale = interval / (power.exp() - 1.0);
     let offset = from - scale;
-    const LOG2_E: Smp = std::f32::consts::LOG2_E;
-    let exp = fast_exp2_wide(WideSmp::splat(power * x * LOG2_E)).to_array()[0];
+    let exp = (power * x).exp();
 
     scale.mul_add(exp, offset)
 }
@@ -166,5 +165,144 @@ fn fill_curve(
         fill_linear_ramp(out, position, dx, interval, from);
     } else {
         fill_curved(out, position, dx, interval, from, power);
+    }
+}
+
+pub(super) trait StageOut {
+    fn constant(&mut self, value: Smp);
+    fn level(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        level: Smp,
+    ) -> Result<Smp, usize>;
+    fn curve(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        from: Smp,
+        to: Smp,
+        power: Smp,
+    ) -> Result<Smp, usize>;
+}
+
+fn samples_written(span: Result<Smp, usize>, len: usize) -> usize {
+    match span {
+        Ok(_) => len,
+        Err(n) => n,
+    }
+}
+
+/// Fills every sample. `last_value` is the last sample written, for the release level.
+pub(super) struct FullOut<'a> {
+    pub(super) buf: &'a mut [Smp],
+    pub(super) last_value: &'a mut Option<Smp>,
+}
+
+impl StageOut for FullOut<'_> {
+    fn constant(&mut self, value: Smp) {
+        self.buf.fill(value);
+        *self.last_value = self.buf.last().copied();
+    }
+
+    fn level(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        level: Smp,
+    ) -> Result<Smp, usize> {
+        let span = render_level(self.buf, position, duration, t_step, level);
+        self.remember(samples_written(span, self.buf.len()));
+        span
+    }
+
+    fn curve(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        from: Smp,
+        to: Smp,
+        power: Smp,
+    ) -> Result<Smp, usize> {
+        let span = render_curve(self.buf, position, duration, t_step, from, to, power);
+        self.remember(samples_written(span, self.buf.len()));
+        span
+    }
+}
+
+impl FullOut<'_> {
+    fn remember(&mut self, n: usize) {
+        if let Some(sample) = self.buf[..n].last().copied() {
+            *self.last_value = Some(sample);
+        }
+    }
+}
+
+/// Writes the block edges this span covers. Samples in between stay as they were.
+pub(super) struct EdgeOut<'a> {
+    pub(super) buf: &'a mut [Smp],
+    pub(super) pos: usize,
+    pub(super) samples: usize,
+    pub(super) last_value: &'a mut Option<Smp>,
+}
+
+impl EdgeOut<'_> {
+    fn write_edges(&mut self, n: usize, at: impl Fn(usize) -> Smp) {
+        if n == 0 {
+            return;
+        }
+
+        let len = self.buf.len();
+
+        if self.pos == 0 {
+            self.buf[0] = at(0);
+        }
+
+        let last = at(n - 1);
+
+        if self.pos + n == len {
+            self.buf[len - 1] = last;
+        }
+
+        *self.last_value = Some(last);
+    }
+}
+
+impl StageOut for EdgeOut<'_> {
+    fn constant(&mut self, value: Smp) {
+        self.write_edges(self.samples, |_| value);
+    }
+
+    fn level(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        level: Smp,
+    ) -> Result<Smp, usize> {
+        let span = stage_span(position, duration, t_step, self.samples);
+        self.write_edges(samples_written(span, self.samples), |_| level);
+        span
+    }
+
+    fn curve(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        from: Smp,
+        to: Smp,
+        power: Smp,
+    ) -> Result<Smp, usize> {
+        let span = stage_span(position, duration, t_step, self.samples);
+        let n = samples_written(span, self.samples);
+        self.write_edges(n, |index| {
+            curve_sample(position, duration, t_step, from, to, power, index)
+        });
+        span
     }
 }

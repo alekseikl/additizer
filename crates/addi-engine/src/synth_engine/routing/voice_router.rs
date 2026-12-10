@@ -55,6 +55,7 @@ impl RouterDataType for AudioRouterType {
 #[derive(Clone, Copy)]
 pub struct ControlVoiceState {
     offset: usize,
+    audio_rate: bool,
 }
 
 pub struct ControlRouterType {
@@ -366,10 +367,13 @@ impl<'f, 'c, A: EngineAudioEnd> RouterFactory<'f, 'c, ControlRouterType, A> {
         self
     }
 
+    /// `audio_rate` is stored on the voice buffer. Block rate leaves samples
+    /// between the edges untouched; a reader lerps them.
     pub fn for_voice<'voice>(
         &'voice mut self,
         target: &'voice VoiceTarget,
         outputs: &'voice mut VoicesLayout<SamplesOutput>,
+        audio_rate: bool,
     ) -> (
         VoiceRouter<'voice, 'f, 'c, ControlRouterType, A>,
         VoiceOutput<'voice, ControlRouterType>,
@@ -382,6 +386,7 @@ impl<'f, 'c, A: EngineAudioEnd> RouterFactory<'f, 'c, ControlRouterType, A> {
         // last sample of this block as the next frame.
         let state = ControlVoiceState {
             offset: target.triggered.unwrap_or(0),
+            audio_rate,
         };
 
         if let Some(offset) = target.triggered {
@@ -662,6 +667,11 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A
         self.target.triggered.is_some()
     }
 
+    /// `true` when this voice is written sample by sample.
+    pub fn audio_rate(&self) -> bool {
+        self.state.audio_rate
+    }
+
     /// Maps an in-block sample offset to an index into [`VoiceOutput::output`].
     pub fn block_to_voice_offset(&self, offset: usize) -> usize {
         offset.saturating_sub(self.state.offset)
@@ -720,21 +730,11 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A
 
 impl<'v> VoiceOutput<'v, ControlRouterType> {
     pub fn output(&mut self) -> &mut [Smp] {
-        self.samples_mut(true)
-    }
-
-    /// Marks this voice block-rate. Samples between the edges stay untouched
-    /// and are lerped when a reader asks for audio rate.
-    pub fn block_output(&mut self) -> &mut [Smp] {
-        self.samples_mut(false)
-    }
-
-    fn samples_mut(&mut self, audio_rate: bool) -> &mut [Smp] {
         let out = self
             .outputs
             .at_mut(self.target.channel_idx, self.target.voice_idx);
 
-        out.set_audio_rate(audio_rate);
+        out.set_audio_rate(self.state.audio_rate);
         &mut out.buffer_mut()[self.state.offset..self.samples]
     }
 

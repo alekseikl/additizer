@@ -206,7 +206,7 @@ impl<L: ExpressionsLinks> Expressions<L> {
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
         let block_samples = rf.params().samples;
-        let (router, mut voice_output) = rf.for_voice(target, outputs);
+        let (router, mut voice_output) = rf.for_voice(target, outputs, true);
 
         if target.channel_idx == RIGHT_CHANNEL {
             voice_output.copy_from_left();

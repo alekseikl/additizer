@@ -1,3 +1,4 @@
+use super::stage_render::{render_curve, render_level};
 use super::*;
 use crate::synth_engine::{
     DefaultTransport, EngineConfig, EngineParams, Input, LinkConfig, ModuleConfig, ModuleHandle,

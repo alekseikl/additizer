@@ -236,7 +236,7 @@ impl<L: AutomationLinks> Automation<L> {
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
         let block_samples = rf.params().samples;
-        let (router, mut voice_output) = rf.for_voice(target, outputs);
+        let (router, mut voice_output) = rf.for_voice(target, outputs, true);
         let sample_on_trigger = self.params.sample_on_trigger;
         let voice = &mut self.voices[target.voice_idx];
         let mono = &self.mono_buff[..block_samples];

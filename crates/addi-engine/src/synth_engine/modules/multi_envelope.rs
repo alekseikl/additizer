@@ -588,7 +588,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
     ) {
         let channel_idx = target.channel_idx;
         let voice_idx = target.voice_idx;
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
         let sample_rate = router.sample_rate();
         let seconds_per_sample = sample_rate.recip();
 

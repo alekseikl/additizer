@@ -255,7 +255,7 @@ impl<L: PitchLinks> Pitch<L> {
     ) {
         let channel_idx = target.channel_idx;
         let voice_idx = target.voice_idx;
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
         let channel = &self.channel_params[channel_idx];
         let voice = self.voices.at_mut(channel_idx, voice_idx);
         let inputs = &self.inputs;

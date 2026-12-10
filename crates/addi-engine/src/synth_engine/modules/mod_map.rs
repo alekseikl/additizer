@@ -248,7 +248,7 @@ impl<L: ModMapLinks> ModMap<L> {
         outputs: &mut VoicesLayout<SamplesOutput>,
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
         let output = voice_output.output();
 
         output.copy_from_slice(router.direct(self.inputs.control));

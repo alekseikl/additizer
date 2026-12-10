@@ -42,7 +42,7 @@ impl Control {
         let slot = self.output_slot;
 
         ctx.control(id, slot).for_voices(|rf, target, outputs| {
-            let (_router, mut voice_output) = rf.for_voice(target, outputs);
+            let (_router, mut voice_output) = rf.for_voice(target, outputs, true);
 
             self.fill.write(voice_output.output());
         });

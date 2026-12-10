@@ -1106,7 +1106,7 @@ fn control_for_voice_keeps_an_untriggered_block_and_clears_a_trigger_prefix() {
     let steady = target(0, 0, None, false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (router, mut rendered) = factory.for_voice(&steady, outputs);
+        let (router, mut rendered) = factory.for_voice(&steady, outputs, true);
 
         assert!(!router.triggered());
         assert_eq!(router.block_to_voice_offset(0), 0);
@@ -1121,7 +1121,7 @@ fn control_for_voice_keeps_an_untriggered_block_and_clears_a_trigger_prefix() {
     let at_start = target(0, 0, Some(0), false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (router, mut rendered) = factory.for_voice(&at_start, outputs);
+        let (router, mut rendered) = factory.for_voice(&at_start, outputs, true);
 
         assert!(router.triggered());
         assert_eq!(router.block_to_voice_offset(0), 0);
@@ -1134,7 +1134,7 @@ fn control_for_voice_keeps_an_untriggered_block_and_clears_a_trigger_prefix() {
     let later = target(0, 0, Some(3), false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (router, mut rendered) = factory.for_voice(&later, outputs);
+        let (router, mut rendered) = factory.for_voice(&later, outputs, true);
 
         assert_eq!(router.block_to_voice_offset(5), 2);
         assert_eq!(router.block_to_voice_offset(1), 0);
@@ -1164,7 +1164,7 @@ fn control_param_applies_from_the_trigger_offset() {
     let steady = target(0, 0, None, false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (mut router, _) = factory.for_voice(&steady, outputs);
+        let (mut router, _) = factory.for_voice(&steady, outputs, true);
         router.param(&sources, &param, &mut untriggered);
     });
     assert_eq!(
@@ -1181,7 +1181,7 @@ fn control_param_applies_from_the_trigger_offset() {
     let at_start = target(0, 0, Some(0), false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (mut router, _) = factory.for_voice(&at_start, outputs);
+        let (mut router, _) = factory.for_voice(&at_start, outputs, true);
         router.param(&mixed([]), &moving, &mut smoothed);
     });
     let active = SAMPLES;
@@ -1205,7 +1205,7 @@ fn control_param_reports_modulation_for_the_last_voice() {
     let mut buff = zero_buffer(BUFFER_SIZE);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (mut router, _) = factory.for_voice(&voice, outputs);
+        let (mut router, _) = factory.for_voice(&voice, outputs, true);
         router.param(&sources, &param, &mut buff);
     });
 
@@ -1235,7 +1235,7 @@ fn control_scalar_reads_the_sample_at_its_offset() {
         let voice = target(0, 0, triggered, false);
         rig.with_control_slot(slot, |ctx, outputs| {
             let mut factory = ctx.control(MODULE_ID, slot);
-            let (mut router, _) = factory.for_voice(&voice, outputs);
+            let (mut router, _) = factory.for_voice(&voice, outputs, true);
             router.scalar(&sources, 0.0)
         })
     };
@@ -1255,7 +1255,7 @@ fn external_control_copies_the_block_and_stops_at_its_end() {
     let steady = target(0, 0, None, false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (_, mut rendered) = factory.for_voice(&steady, outputs);
+        let (_, mut rendered) = factory.for_voice(&steady, outputs, true);
         rendered.fill_with_ext_control(&input);
     });
 
@@ -1274,7 +1274,7 @@ fn triggered_external_control_starts_at_the_trigger() {
     let triggered = target(0, 0, Some(2), false);
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (_, mut rendered) = factory.for_voice(&triggered, outputs);
+        let (_, mut rendered) = factory.for_voice(&triggered, outputs, true);
         rendered.fill_with_ext_control(&input);
     });
 
@@ -1493,8 +1493,8 @@ fn ramp(first: Smp, last: Smp, len: usize) -> Vec<Smp> {
 fn write_block_edges(rig: &mut Rig, slot: usize, voice: &VoiceTarget, first: Smp, last: Smp) {
     rig.with_control_slot(slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, slot);
-        let (_, mut rendered) = factory.for_voice(voice, outputs);
-        let block = rendered.block_output();
+        let (_, mut rendered) = factory.for_voice(voice, outputs, false);
+        let block = rendered.output();
         let len = block.len();
 
         block.fill(99.0);
@@ -1504,7 +1504,7 @@ fn write_block_edges(rig: &mut Rig, slot: usize, voice: &VoiceTarget, first: Smp
 }
 
 #[test]
-fn block_output_marks_the_buffer_and_direct_lerps_the_edges() {
+fn block_rate_marks_the_buffer_and_direct_lerps_the_edges() {
     let mut rig = Rig::new(vec![]);
     let source_slot = rig.alloc_control();
     let reader = rig.alloc_control();
@@ -1517,7 +1517,7 @@ fn block_output_marks_the_buffer_and_direct_lerps_the_edges() {
 
     rig.with_control_slot(reader, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, reader);
-        let (mut router, _) = factory.for_voice(&voice, outputs);
+        let (mut router, _) = factory.for_voice(&voice, outputs, true);
         let sources = mixed([source(source_slot, StereoSample::ONE)]);
 
         approx(router.scalar(&sources, 0.0), 2.0);
@@ -1546,7 +1546,7 @@ fn block_rate_param_lerps_between_the_edges() {
     buff.fill(-1.0);
     rig.with_control_slot(reader, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, reader);
-        let (mut router, _) = factory.for_voice(&voice, outputs);
+        let (mut router, _) = factory.for_voice(&voice, outputs, true);
 
         router.param(
             &mixed([source(source_slot, StereoSample::ONE)]),
@@ -1563,7 +1563,7 @@ fn block_rate_param_lerps_between_the_edges() {
 }
 
 #[test]
-fn block_output_one_sample_is_the_whole_buffer() {
+fn block_rate_one_sample_is_the_whole_buffer() {
     let mut rig = Rig::new(vec![]);
     let source_slot = rig.alloc_control();
     let reader = rig.alloc_control();
@@ -1571,8 +1571,8 @@ fn block_output_one_sample_is_the_whole_buffer() {
 
     rig.with_control_slot(source_slot, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, source_slot);
-        let (_, mut rendered) = factory.for_voice(&voice, outputs);
-        let block = rendered.block_output();
+        let (_, mut rendered) = factory.for_voice(&voice, outputs, false);
+        let block = rendered.output();
 
         assert_eq!(block.len(), 1);
         block[0] = 5.0;
@@ -1585,7 +1585,7 @@ fn block_output_one_sample_is_the_whole_buffer() {
 
     rig.with_control_slot(reader, |ctx, outputs| {
         let mut factory = ctx.control(MODULE_ID, reader);
-        let (router, _) = factory.for_voice(&voice, outputs);
+        let (router, _) = factory.for_voice(&voice, outputs, true);
 
         assert_eq!(router.direct(Some(source_slot)), &[5.0]);
     });
