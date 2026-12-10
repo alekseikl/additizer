@@ -74,6 +74,14 @@ impl Phase {
     pub fn add_normalized(self, norm: Smp) -> Self {
         self + Self::from_normalized(norm)
     }
+
+    /// `steps` additions of `inc`. Truncates `inc` once, matching [`Add<Smp>`].
+    #[inline(always)]
+    pub fn add_steps(self, inc: Smp, steps: usize) -> Self {
+        let bits = (inc as i64 as u32).wrapping_mul(steps as u32);
+
+        Self(self.0.wrapping_add(bits))
+    }
 }
 
 impl Add for Phase {

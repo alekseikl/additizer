@@ -2,8 +2,11 @@ use addi_dsp::segments::rel_segments::{RelSegments, SegPoint};
 
 use super::*;
 use crate::synth_engine::{
-    HostTimeline, Note, SmoothedSampleParams, VoiceEvent,
+    EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig, ModuleHandle,
+    ModuleId, Note, SmoothedSampleParams, SynthEngine, VoiceEvent,
+    amplifier::AmplifierConfig,
     routing::{OutputsArena, ProcessContext, ProcessParams},
+    spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
     voices_handler::{PlayingVoice, PlayingVoices, VoicesHandler},
@@ -228,6 +231,18 @@ fn advance(mut phase: Phase, count: usize) -> Phase {
     phase
 }
 
+fn advance_hz(mut phase: Phase, rate: Smp, count: usize) -> Phase {
+    let mut rates = [rate];
+
+    Timebase::Hertz.map_phase_inc(&mut rates, 120.0, Phase::freq_phase_mult(SAMPLE_RATE));
+
+    for _ in 0..count {
+        phase += rates[0];
+    }
+
+    phase
+}
+
 fn timeline(beats: f64) -> HostTimeline {
     HostTimeline::new(f64::from(SAMPLE_RATE), 120.0, beats * 0.5, beats)
 }
@@ -278,6 +293,10 @@ impl Rig {
         };
 
         lfo.process(&mut ctx);
+    }
+
+    fn samples(&self, lfo: &TestLfo, channel: usize, voice: usize) -> &[Smp] {
+        self.arena.sample_buffer(lfo.output_slot(), channel, voice)
     }
 }
 
@@ -359,4 +378,184 @@ fn steal_phase_wins_over_sync() {
     let expected = advance(stolen, steps(block, Some(0)));
 
     assert_eq!(voice_phases(&lfo, 1), [expected; NUM_CHANNELS]);
+}
+
+fn sine_lfo(rate: Smp, phase_shift: Smp) -> TestLfo {
+    Lfo::from_config(
+        &LfoConfig {
+            id: 1,
+            sync: true,
+            timebase: Timebase::Hertz,
+            rate: rate.into(),
+            phase_shift: phase_shift.into(),
+            segments: test_sine(),
+            ..LfoConfig::default()
+        },
+        128,
+    )
+}
+
+fn assert_edges_match(
+    block_lfo: &TestLfo,
+    block_rig: &Rig,
+    audio_lfo: &TestLfo,
+    audio_rig: &Rig,
+    voice_idx: usize,
+    offset: usize,
+    len: usize,
+) {
+    assert_eq!(
+        voice_phases(block_lfo, voice_idx),
+        voice_phases(audio_lfo, voice_idx)
+    );
+
+    for channel in 0..NUM_CHANNELS {
+        let block_buf = block_rig.samples(block_lfo, channel, voice_idx);
+        let audio_buf = audio_rig.samples(audio_lfo, channel, voice_idx);
+
+        assert_eq!(block_buf[offset], audio_buf[offset]);
+        assert_eq!(block_buf[len - 1], audio_buf[len - 1]);
+
+        if offset + 1 < len - 1 && audio_buf[offset + 1] != 0.0 {
+            assert_eq!(block_buf[offset + 1], 0.0);
+        }
+    }
+}
+
+#[test]
+fn block_rate_matches_audio_rate_at_edges() {
+    let mut block_lfo = sine_lfo(-3.0, 0.25);
+    let mut audio_lfo = sine_lfo(-3.0, 0.25);
+
+    audio_lfo.set_needs_audio_rate(true);
+    assert!(!block_lfo.needs_audio_rate);
+    assert!(audio_lfo.needs_audio_rate);
+
+    let mut block_rig = Rig::new(&mut block_lfo);
+    let mut audio_rig = Rig::new(&mut audio_lfo);
+    let block = 64;
+    let offset = 8;
+
+    block_rig.process(&mut block_lfo, triggered_at(0, offset), 1.25, block, true);
+    audio_rig.process(&mut audio_lfo, triggered_at(0, offset), 1.25, block, true);
+    assert_edges_match(
+        &block_lfo, &block_rig, &audio_lfo, &audio_rig, 0, offset, block,
+    );
+
+    block_rig.process(&mut block_lfo, PlayingVoice::new(0, 60), 2.0, block, false);
+    audio_rig.process(&mut audio_lfo, PlayingVoice::new(0, 60), 2.0, block, false);
+    assert_edges_match(&block_lfo, &block_rig, &audio_lfo, &audio_rig, 0, 0, block);
+
+    block_rig.process(&mut block_lfo, triggered_at(0, block - 1), 2.5, block, true);
+    audio_rig.process(&mut audio_lfo, triggered_at(0, block - 1), 2.5, block, true);
+    assert_edges_match(
+        &block_lfo,
+        &block_rig,
+        &audio_lfo,
+        &audio_rig,
+        0,
+        block - 1,
+        block,
+    );
+}
+
+#[test]
+fn block_rate_holds_one_rate_for_the_block() {
+    let mut block_lfo = sine_lfo(1.0, 0.2);
+    let mut audio_lfo = sine_lfo(1.0, 0.2);
+
+    block_lfo.set_rate(4.0.into());
+    audio_lfo.set_rate(4.0.into());
+    audio_lfo.set_needs_audio_rate(true);
+
+    let mut block_rig = Rig::new(&mut block_lfo);
+    let mut audio_rig = Rig::new(&mut audio_lfo);
+    let block = 48;
+    let mut smoothing = SmoothedSample::new(1.0);
+
+    smoothing.set(4.0);
+
+    let mut held = [0.0];
+
+    smoothing.smoothed_buff(&mut held, &SmoothedSampleParams::new(SAMPLE_RATE));
+
+    let expected = advance_hz(Phase::ZERO, held[0], block);
+
+    block_rig.process(&mut block_lfo, PlayingVoice::new(0, 60), 0.0, block, false);
+    audio_rig.process(&mut audio_lfo, PlayingVoice::new(0, 60), 0.0, block, false);
+
+    assert_eq!(voice_phases(&block_lfo, 0), [expected; NUM_CHANNELS]);
+    assert_ne!(voice_phases(&audio_lfo, 0), [expected; NUM_CHANNELS]);
+}
+
+fn patched(modules: Vec<ModuleConfig>, links: Vec<LinkConfig>) -> SynthEngine {
+    SynthEngine::try_new(
+        &EngineConfig {
+            engine: EngineParams {
+                num_voices: 1,
+                ..EngineParams::default()
+            },
+            modules,
+            links,
+        },
+        SAMPLE_RATE,
+        false,
+    )
+    .expect("valid engine")
+}
+
+fn lfo_in(engine: &SynthEngine) -> &TestLfo {
+    match engine.get_module(3) {
+        Some(ModuleHandle::Lfo(lfo)) => lfo,
+        _ => panic!("missing lfo"),
+    }
+}
+
+#[test]
+fn needs_audio_rate_follows_paths_to_an_audio_module() {
+    const LFO_ID: ModuleId = 3;
+    const AMP_ID: ModuleId = 4;
+    const FILTER_ID: ModuleId = 5;
+
+    let lfo = || {
+        ModuleConfig::Lfo(Box::new(LfoConfig {
+            id: LFO_ID,
+            ..LfoConfig::default()
+        }))
+    };
+    let through_amp = patched(
+        vec![
+            lfo(),
+            ModuleConfig::Amplifier(Box::new(AmplifierConfig {
+                id: AMP_ID,
+                ..AmplifierConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            LFO_ID,
+            AMP_ID,
+            Input::LinLevel(0),
+            Some(1.0.into()),
+        )],
+    );
+
+    assert!(lfo_in(&through_amp).needs_audio_rate);
+
+    let spectral = patched(
+        vec![
+            lfo(),
+            ModuleConfig::SpectralFilter(Box::new(SpectralFilterConfig {
+                id: FILTER_ID,
+                ..SpectralFilterConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            LFO_ID,
+            FILTER_ID,
+            Input::Cutoff(0),
+            Some(1.0.into()),
+        )],
+    );
+
+    assert!(!lfo_in(&spectral).needs_audio_rate);
 }

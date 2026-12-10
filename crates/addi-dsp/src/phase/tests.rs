@@ -75,6 +75,28 @@ fn wave_index_and_fraction_match_scalar() {
 }
 
 #[test]
+fn add_steps_matches_per_sample_adds() {
+    let sample_rate = 48_000.0;
+
+    for inc in [
+        1.5 * Phase::freq_phase_mult(sample_rate),
+        -3.7 * Phase::freq_phase_mult(sample_rate),
+        80.0 * Phase::freq_phase_mult(sample_rate),
+    ] {
+        for steps in [0, 1, 2, 17, 128] {
+            let start = Phase::from_bits(0x1234_5678);
+            let mut looped = start;
+
+            for _ in 0..steps {
+                looped += inc;
+            }
+
+            assert_eq!(start.add_steps(inc, steps), looped);
+        }
+    }
+}
+
+#[test]
 fn add_increment_matches_scalar() {
     let mut phases = [Phase::ZERO; LANES];
     let values = [0u32, 1000, 0xffff_ff00, 0x8000_0000].map(Phase::from_bits);

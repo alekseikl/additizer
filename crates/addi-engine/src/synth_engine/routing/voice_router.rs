@@ -604,9 +604,13 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, AudioRouterType, A> 
         let end = self.factory.ctx.params.samples;
 
         match slot {
-            Some(slot) => {
-                arena.get_buff(slot, self.target.channel_idx, self.target.voice_idx, start, end)
-            }
+            Some(slot) => arena.get_buff(
+                slot,
+                self.target.channel_idx,
+                self.target.voice_idx,
+                start,
+                end,
+            ),
             None => &arena.zeroes()[start..end],
         }
     }
@@ -712,6 +716,21 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A
         self.scalar_param_impl(input, param, Some(self.state.offset))
     }
 
+    /// One value for the block: the smoother's first sample, plus modulation at the voice start.
+    pub fn scalar_param(&mut self, input: &MixedSlots, param: &SmoothedSample) -> Smp {
+        let smooth = &self.factory.ctx.params.smooth;
+        let value = if param.check_needs_smoothing(smooth) {
+            let mut value = [0.0];
+
+            param.smoothed_buff(&mut value, smooth);
+            value[0]
+        } else {
+            param.get()
+        };
+
+        self.scalar(input, value)
+    }
+
     /// Direct control source, aligned with the audio block.
     /// A block-rate source is lerped between its two edge samples.
     pub fn direct(&self, slot: Option<usize>) -> &[Smp] {
@@ -720,9 +739,13 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A
         let end = self.factory.ctx.params.samples;
 
         match slot {
-            Some(slot) => {
-                arena.get_buff(slot, self.target.channel_idx, self.target.voice_idx, start, end)
-            }
+            Some(slot) => arena.get_buff(
+                slot,
+                self.target.channel_idx,
+                self.target.voice_idx,
+                start,
+                end,
+            ),
             None => &arena.zeroes()[start..end],
         }
     }

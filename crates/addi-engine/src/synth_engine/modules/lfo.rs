@@ -19,7 +19,7 @@ pub use timebase::Timebase;
 use addi_dsp::{segments::rel_segments::RelSegments, utils::sanitize};
 
 use crate::synth_engine::{
-    Input, ModuleId, SmoothedSampleParams, Smp, StereoSample,
+    HostTimeline, Input, ModuleId, SmoothedSampleParams, Smp, StereoSample,
     buffer::{Buffer, VoicesLayout, new_voices_layout, zero_buffer},
     fast_math::{CATMULL_TAPS, catmull_rom},
     phase::Phase,
@@ -152,6 +152,7 @@ pub struct Lfo<L: LfoLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    needs_audio_rate: bool,
     voices: VoicesLayout<VoiceState>,
 }
 
@@ -185,6 +186,7 @@ impl<L: LfoLinks> Lfo<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            needs_audio_rate: false,
             voices: new_voices_layout(),
         };
 
@@ -244,6 +246,75 @@ impl<L: LfoLinks> Lfo<L> {
         (a + c) + (b + d)
     }
 
+    /// Sync is the phase at note-on. A stolen voice keeps the phase it already has.
+    fn sync_voice(
+        params: &Params,
+        voice: &mut VoiceState,
+        rate: Smp,
+        timeline: &HostTimeline,
+        triggered: Option<usize>,
+    ) {
+        if params.sync
+            && !voice.phase_stolen
+            && let Some(offset) = triggered
+        {
+            voice.phase = params.timebase.transport_phase(rate, timeline, offset);
+        }
+
+        voice.phase_stolen = false;
+    }
+
+    /// Fills every sample. Returns the phase the last sample was read at.
+    fn render_full(
+        output: &mut [Smp],
+        incs: &[Smp],
+        shifts: &[Smp],
+        phase: &mut Phase,
+        wave: &[Smp],
+    ) -> Phase {
+        let mut read = *phase;
+
+        for (out, phase_inc, phase_shift) in izip!(output, incs, shifts) {
+            read = phase.add_normalized(phase_shift.clamp(-1.0, 1.0));
+            *out = Self::read_wave(wave, read);
+            *phase += *phase_inc;
+        }
+
+        read
+    }
+
+    /// Writes the block edges. `inc` and `shift` are constant across `output`.
+    fn write_edges(
+        output: &mut [Smp],
+        phase: &mut Phase,
+        inc: Smp,
+        shift: Smp,
+        wave: &[Smp],
+    ) -> Phase {
+        let len = output.len();
+
+        if len == 0 {
+            return *phase;
+        }
+
+        let shift = shift.clamp(-1.0, 1.0);
+        let first = phase.add_normalized(shift);
+
+        output[0] = Self::read_wave(wave, first);
+
+        if len == 1 {
+            *phase += inc;
+            return first;
+        }
+
+        let at_last = phase.add_steps(inc, len - 1);
+        let last = at_last.add_normalized(shift);
+
+        output[len - 1] = Self::read_wave(wave, last);
+        *phase = at_last + inc;
+        last
+    }
+
     fn process_voice(
         &mut self,
         target: &VoiceTarget,
@@ -252,55 +323,70 @@ impl<L: LfoLinks> Lfo<L> {
     ) {
         let channel_idx = target.channel_idx;
         let voice_idx = target.voice_idx;
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
         let inputs = &self.inputs;
         let channel = &mut self.channel_params[channel_idx];
         let voice = self.voices.at_mut(channel_idx, voice_idx);
         let sample_rate = router.sample_rate();
-
-        router.param(&inputs.rate, &channel.rate, &mut self.buffers.rate);
-        router.param(
-            &inputs.phase_shift,
-            &channel.phase_shift,
-            &mut self.buffers.phase_shift,
-        );
-
-        let samples = voice_output.output().len();
-
-        // Sync is the phase at note-on. A stolen voice keeps the phase it already has.
-        if self.params.sync
-            && !voice.phase_stolen
-            && let Some(offset) = target.triggered
-        {
-            let rate = self.buffers.rate[0];
-
-            voice.phase = self
-                .params
-                .timebase
-                .transport_phase(rate, router.timeline(), offset);
-        }
-
-        voice.phase_stolen = false;
-
-        self.params.timebase.map_phase_inc(
-            &mut self.buffers.rate[..samples],
-            router.timeline().tempo(),
-            Phase::freq_phase_mult(sample_rate),
-        );
         let wave = self.wave.as_slice();
-        let mut read = voice.phase;
+        let read = if router.audio_rate() {
+            let samples = voice_output.output().len();
 
-        for (out, phase_inc, phase_shift) in izip!(
-            voice_output.output().iter_mut(),
-            &self.buffers.rate,
-            &self.buffers.phase_shift,
-        ) {
-            read = voice.phase.add_normalized(phase_shift.clamp(-1.0, 1.0));
+            router.param(&inputs.rate, &channel.rate, &mut self.buffers.rate);
+            router.param(
+                &inputs.phase_shift,
+                &channel.phase_shift,
+                &mut self.buffers.phase_shift,
+            );
+            Self::sync_voice(
+                &self.params,
+                voice,
+                self.buffers.rate[0],
+                router.timeline(),
+                target.triggered,
+            );
+            self.params.timebase.map_phase_inc(
+                &mut self.buffers.rate[..samples],
+                router.timeline().tempo(),
+                Phase::freq_phase_mult(sample_rate),
+            );
 
-            *out = Self::read_wave(wave, read);
+            Self::render_full(
+                voice_output.output(),
+                &self.buffers.rate[..samples],
+                &self.buffers.phase_shift[..samples],
+                &mut voice.phase,
+                wave,
+            )
+        } else {
+            // One rate and shift for the block. Modulation is the sample at the voice start.
+            let rate = router.scalar_param(&inputs.rate, &channel.rate);
+            let phase_shift = router.scalar_param(&inputs.phase_shift, &channel.phase_shift);
 
-            voice.phase += *phase_inc;
-        }
+            Self::sync_voice(
+                &self.params,
+                voice,
+                rate,
+                router.timeline(),
+                target.triggered,
+            );
+
+            let mut inc = [rate];
+
+            self.params.timebase.map_phase_inc(
+                &mut inc,
+                router.timeline().tempo(),
+                Phase::freq_phase_mult(sample_rate),
+            );
+
+            Self::write_edges(
+                voice_output.output(),
+                &mut voice.phase,
+                inc[0],
+                phase_shift,
+                wave,
+            )
+        };
 
         if router.need_update_ui() {
             self.audio_end.update_phase(channel_idx, read.normalized());
@@ -344,6 +430,10 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
 
     fn set_output_slot(&mut self, slot: usize) {
         self.output_slot = slot;
+    }
+
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {
+        self.needs_audio_rate = needs_audio_rate;
     }
 
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {
