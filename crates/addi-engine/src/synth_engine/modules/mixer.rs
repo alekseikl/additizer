@@ -277,20 +277,20 @@ impl<L: MixerLinks> Mixer<L> {
             match self.params.inputs[input_idx as usize].volume_type {
                 LevelType::Db => self
                     .inputs_meta
-                    .push(InputMeta::control(Input::Level(input_idx))),
+                    .push(InputMeta::control_audio(Input::Level(input_idx))),
                 LevelType::Linear => self
                     .inputs_meta
-                    .push(InputMeta::control(Input::LinLevel(input_idx))),
+                    .push(InputMeta::control_audio(Input::LinLevel(input_idx))),
             }
         }
 
         match self.params.output_volume_type {
             LevelType::Db => self
                 .inputs_meta
-                .push(InputMeta::control(Input::Level(OUTPUT_LEVEL))),
+                .push(InputMeta::control_audio(Input::Level(OUTPUT_LEVEL))),
             LevelType::Linear => self
                 .inputs_meta
-                .push(InputMeta::control(Input::LinLevel(OUTPUT_LEVEL))),
+                .push(InputMeta::control_audio(Input::LinLevel(OUTPUT_LEVEL))),
         }
     }
 

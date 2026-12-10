@@ -894,7 +894,7 @@ impl<L: OscillatorLinks> SynthModule for Oscillator<L> {
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
             InputMeta::spectral(Input::Spectrum(0)),
-            InputMeta::direct_control(Input::Pitch(0)),
+            InputMeta::direct_control_audio(Input::Pitch(0)),
             InputMeta::audio(Input::Phase(0)),
             InputMeta::audio(Input::FrequencyShift(0)),
             InputMeta::control(Input::Detune(0)),

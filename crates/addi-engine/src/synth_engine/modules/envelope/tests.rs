@@ -1,9 +1,10 @@
 use super::*;
 use crate::synth_engine::{
-    DefaultTransport, EngineConfig, EngineParams, Input, LinkConfig, ModuleConfig, ModuleId, Note,
-    OUTPUT_MODULE_ID, SynthEngine, amplifier::AmplifierConfig,
-    harmonic_editor::HarmonicEditorConfig, oscillator::OscillatorConfig, power_scale,
-    routing::VoiceEvent,
+    DefaultTransport, EngineConfig, EngineParams, Input, LinkConfig, ModuleConfig, ModuleHandle,
+    ModuleId, Note, OUTPUT_MODULE_ID, PITCH_MODULE_ID, SynthEngine, amplifier::AmplifierConfig,
+    harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig, mod_map::ModMapConfig,
+    oscillator::OscillatorConfig, power_scale, routing::VoiceEvent,
+    spectral_filter::SpectralFilterConfig,
 };
 
 fn reset_event(voice_idx: usize, replaced_voice_idx: Option<usize>) -> VoiceEvent {
@@ -62,6 +63,22 @@ const OSC_ID: ModuleId = 2;
 const ENV_ID: ModuleId = 3;
 const AMP_ID: ModuleId = 4;
 const RENDER_RATE: Smp = 48_000.0;
+
+fn patched(modules: Vec<ModuleConfig>, links: Vec<LinkConfig>) -> SynthEngine {
+    SynthEngine::try_new(
+        &EngineConfig {
+            engine: EngineParams {
+                num_voices: 1,
+                ..EngineParams::default()
+            },
+            modules,
+            links,
+        },
+        RENDER_RATE,
+        false,
+    )
+    .expect("valid engine")
+}
 
 fn render_engine(env: EnvelopeConfig, amp_gain: Smp, link_envelope: bool) -> SynthEngine {
     let mut links = vec![
@@ -494,4 +511,185 @@ fn fill_curve_matches_power_scale() {
             );
         }
     }
+}
+
+fn envelope_in(engine: &SynthEngine) -> &Envelope {
+    match engine.get_module(ENV_ID) {
+        Some(ModuleHandle::Envelope(env)) => env,
+        _ => panic!("missing envelope"),
+    }
+}
+
+fn playing_voice(env: &Envelope) -> &Voice {
+    (0..16)
+        .find_map(|idx| {
+            let voice = env.voices.at(0, idx);
+            (voice.stage != Stage::Done).then_some(voice)
+        })
+        .expect("playing voice")
+}
+
+fn assert_stage_close(left: Stage, right: Stage) {
+    match (left, right) {
+        (Stage::Delay(left), Stage::Delay(right))
+        | (Stage::Attack(left), Stage::Attack(right))
+        | (Stage::Hold(left), Stage::Hold(right))
+        | (Stage::Decay(left), Stage::Decay(right)) => assert!((left - right).abs() < 1e-6),
+        (Stage::Sustain, Stage::Sustain) | (Stage::Done, Stage::Done) => {}
+        (
+            Stage::Release {
+                position: left_position,
+                level: left_level,
+            },
+            Stage::Release {
+                position: right_position,
+                level: right_level,
+            },
+        ) => {
+            assert!((left_position - right_position).abs() < 1e-6);
+            assert!((left_level - right_level).abs() < 1e-5);
+        }
+        _ => panic!("{left:?} vs {right:?}"),
+    }
+}
+
+#[test]
+fn control_rate_matches_audio_rate_at_block_edges() {
+    let config = EnvelopeConfig {
+        id: ENV_ID,
+        attack: 0.5.into(),
+        attack_slope: 0.3,
+        decay: 0.25.into(),
+        decay_slope: -0.4,
+        sustain: 0.65.into(),
+        release: 0.4.into(),
+        release_slope: 0.2,
+        ..EnvelopeConfig::default()
+    };
+    let mut control = render_engine(config.clone(), 1.0, false);
+    let mut audio = render_engine(config, 1.0, true);
+
+    assert!(!envelope_in(&control).needs_audio_rate);
+    assert!(envelope_in(&audio).needs_audio_rate);
+
+    control.handle_note_on(note(60), 0);
+    audio.handle_note_on(note(60), 0);
+    process(&mut control, 128);
+    process(&mut audio, 128);
+
+    let control_voice = playing_voice(envelope_in(&control));
+    let audio_voice = playing_voice(envelope_in(&audio));
+    assert_stage_close(control_voice.stage, audio_voice.stage);
+    assert!((control_voice.next_frame_value - audio_voice.next_frame_value).abs() < 1e-5);
+
+    control.handle_note_off(note(60), 4);
+    audio.handle_note_off(note(60), 4);
+    process(&mut control, 128);
+    process(&mut audio, 128);
+
+    let control_voice = playing_voice(envelope_in(&control));
+    let audio_voice = playing_voice(envelope_in(&audio));
+    assert_stage_close(control_voice.stage, audio_voice.stage);
+    assert!((control_voice.next_frame_value - audio_voice.next_frame_value).abs() < 1e-5);
+}
+
+#[test]
+fn audio_rate_follows_control_audio_paths_to_an_audio_module() {
+    const MAP_ID: ModuleId = 5;
+    const LFO_ID: ModuleId = 6;
+    const FILTER_ID: ModuleId = 7;
+
+    let envelope = || {
+        ModuleConfig::Envelope(Box::new(EnvelopeConfig {
+            id: ENV_ID,
+            ..EnvelopeConfig::default()
+        }))
+    };
+    let dead_end = patched(
+        vec![
+            envelope(),
+            ModuleConfig::ModMap(Box::new(ModMapConfig {
+                id: MAP_ID,
+                ..ModMapConfig::default()
+            })),
+        ],
+        vec![LinkConfig::direct(ENV_ID, MAP_ID, Input::Control(0))],
+    );
+    assert!(
+        !envelope_in(&dead_end).needs_audio_rate,
+        "control_audio into a module that never reaches audio stays block-rate"
+    );
+
+    let through_map = patched(
+        vec![
+            envelope(),
+            ModuleConfig::ModMap(Box::new(ModMapConfig {
+                id: MAP_ID,
+                ..ModMapConfig::default()
+            })),
+            ModuleConfig::Amplifier(Box::new(AmplifierConfig {
+                id: AMP_ID,
+                ..AmplifierConfig::default()
+            })),
+        ],
+        vec![
+            LinkConfig::direct(ENV_ID, MAP_ID, Input::Control(0)),
+            LinkConfig::mixed(MAP_ID, AMP_ID, Input::LinLevel(0), Some(1.0.into())),
+        ],
+    );
+    assert!(envelope_in(&through_map).needs_audio_rate);
+
+    let spectral = patched(
+        vec![
+            envelope(),
+            ModuleConfig::Lfo(Box::new(LfoConfig {
+                id: LFO_ID,
+                ..LfoConfig::default()
+            })),
+            ModuleConfig::SpectralFilter(Box::new(SpectralFilterConfig {
+                id: FILTER_ID,
+                ..SpectralFilterConfig::default()
+            })),
+        ],
+        vec![
+            LinkConfig::mixed(ENV_ID, LFO_ID, Input::Rate(0), Some(1.0.into())),
+            LinkConfig::mixed(LFO_ID, FILTER_ID, Input::Cutoff(0), Some(1.0.into())),
+        ],
+    );
+    assert!(
+        !envelope_in(&spectral).needs_audio_rate,
+        "a spectral module is a barrier"
+    );
+
+    let modules = vec![
+        envelope(),
+        ModuleConfig::Oscillator(Box::new(OscillatorConfig {
+            id: OSC_ID,
+            ..OscillatorConfig::default()
+        })),
+    ];
+    let glide = patched(
+        modules.clone(),
+        vec![LinkConfig::mixed(
+            ENV_ID,
+            PITCH_MODULE_ID,
+            Input::Glide(0),
+            Some(1.0.into()),
+        )],
+    );
+    assert!(
+        !envelope_in(&glide).needs_audio_rate,
+        "InputMeta::control stops the audio-rate path"
+    );
+
+    let shift = patched(
+        modules,
+        vec![LinkConfig::mixed(
+            ENV_ID,
+            PITCH_MODULE_ID,
+            Input::PitchShift(0),
+            Some(1.0.into()),
+        )],
+    );
+    assert!(envelope_in(&shift).needs_audio_rate);
 }

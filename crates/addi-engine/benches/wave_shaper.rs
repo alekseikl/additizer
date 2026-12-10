@@ -11,8 +11,8 @@
 use std::hint::black_box;
 
 use addi_engine::{
-    HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp,
-    StereoSample, WaveShaper,
+    HostTimeline, NUM_CHANNELS, PlayingVoice, ShaperType, SmoothedSampleParams, Smp, StereoSample,
+    WaveShaper,
     routing::{Input, InputSlots, OutputsArena, ProcessContext, ProcessParams},
     stub::AudioEnd,
     synth_module::SynthModule,

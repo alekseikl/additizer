@@ -341,10 +341,10 @@ impl<L: SvfLinks> SynthModule for Svf<L> {
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
             InputMeta::direct_audio(Input::Audio(0)),
-            InputMeta::direct_control(Input::Pitch(0)),
-            InputMeta::control(Input::Cutoff(0)),
-            InputMeta::control(Input::Resonance(0)),
-            InputMeta::control(Input::Drive(0)),
+            InputMeta::direct_control_audio(Input::Pitch(0)),
+            InputMeta::control_audio(Input::Cutoff(0)),
+            InputMeta::control_audio(Input::Resonance(0)),
+            InputMeta::control_audio(Input::Drive(0)),
         ];
 
         INPUTS

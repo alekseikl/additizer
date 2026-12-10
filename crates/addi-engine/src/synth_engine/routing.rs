@@ -176,6 +176,7 @@ pub struct InputMeta {
     pub input_type: Input,
     pub data_type: DataType,
     pub is_direct: bool,
+    pub audio_rate: bool,
 }
 
 impl InputMeta {
@@ -184,6 +185,7 @@ impl InputMeta {
             input_type: input,
             data_type: DataType::Audio,
             is_direct: true,
+            audio_rate: true,
         }
     }
 
@@ -192,6 +194,7 @@ impl InputMeta {
             input_type: input,
             data_type: DataType::Audio,
             is_direct: false,
+            audio_rate: true,
         }
     }
 
@@ -200,6 +203,16 @@ impl InputMeta {
             input_type: input,
             data_type: DataType::Control(input.unit()),
             is_direct: true,
+            audio_rate: false,
+        }
+    }
+
+    pub const fn direct_control_audio(input: Input) -> Self {
+        Self {
+            input_type: input,
+            data_type: DataType::Control(input.unit()),
+            is_direct: true,
+            audio_rate: true,
         }
     }
 
@@ -208,6 +221,16 @@ impl InputMeta {
             input_type: input,
             data_type: DataType::Control(input.unit()),
             is_direct: false,
+            audio_rate: false,
+        }
+    }
+
+    pub const fn control_audio(input: Input) -> Self {
+        Self {
+            input_type: input,
+            data_type: DataType::Control(input.unit()),
+            is_direct: false,
+            audio_rate: true,
         }
     }
 
@@ -216,6 +239,7 @@ impl InputMeta {
             input_type: input,
             data_type: DataType::Spectral,
             is_direct: true,
+            audio_rate: false,
         }
     }
 }

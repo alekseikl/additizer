@@ -1,6 +1,6 @@
 use core::f32;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::synth_engine::{
     automation::NUM_EXT_PARAMS,
@@ -18,8 +18,8 @@ pub use buffer::{
 pub use config::{EngineConfig, EngineParams, LinkConfig, MAX_BANDWIDTH, ModuleConfig};
 pub use module_handle::ModuleType;
 pub use modules::{
-    Amplifier, Automation, Envelope, Expressions, Lfo, Mixer, ModMap, MultiEnvelope,
-    Oscillator, Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
+    Amplifier, Automation, Envelope, Expressions, Lfo, Mixer, ModMap, MultiEnvelope, Oscillator,
+    Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
     SpectralFilter, SpectralMixer, Svf, WaveShaper,
     amplifier::{self},
     automation::{self},
@@ -1011,6 +1011,54 @@ impl<E: EngineLinks> SynthEngine<E> {
         self.input_sources = routing_map;
         self.process_order = process_order;
         self.setup_slots();
+        self.update_needs_audio_rate();
         Ok(())
+    }
+
+    /// A control module renders every sample when audio-rate control inputs carry
+    /// its output all the way to an audio module. `InputMeta::control` and spectral
+    /// modules are barriers, so upstream of them may write only the block edges.
+    fn update_needs_audio_rate(&mut self) {
+        let mut requires_audio: FxHashSet<ModuleId> = self
+            .modules
+            .iter()
+            .filter(|(_, module)| matches!(module.output_type(), DataType::Audio))
+            .map(|(id, _)| *id)
+            .collect();
+        let mut pending: Vec<ModuleId> = requires_audio.iter().copied().collect();
+
+        while let Some(module_id) = pending.pop() {
+            let Some(module) = self.modules.get(&module_id) else {
+                continue;
+            };
+            if matches!(module.output_type(), DataType::Spectral) {
+                continue;
+            }
+
+            for meta in module.inputs() {
+                if !meta.audio_rate {
+                    continue;
+                }
+
+                let Some(source) = self
+                    .input_sources
+                    .get(&InputId::new(meta.input_type, module_id))
+                else {
+                    continue;
+                };
+
+                for src in source.source_ids() {
+                    if requires_audio.insert(src) {
+                        pending.push(src);
+                    }
+                }
+            }
+        }
+
+        for (id, module) in self.modules.iter_mut() {
+            let needs =
+                matches!(module.output_type(), DataType::Control(_)) && requires_audio.contains(id);
+            module.set_needs_audio_rate(needs);
+        }
     }
 }

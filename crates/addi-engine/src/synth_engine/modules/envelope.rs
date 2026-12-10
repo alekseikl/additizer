@@ -10,7 +10,7 @@ mod tests;
 
 pub use config::EnvelopeConfig;
 pub use link::{EnvelopeAudioEnd, EnvelopeLinks, EnvelopeUiEnd, EnvelopeUiLink, UiEvent};
-use stage_render::{render_curve, render_level};
+use stage_render::{curve_sample, render_curve, render_level, stage_span};
 
 use crate::{
     synth_engine::from_ms,
@@ -195,6 +195,8 @@ pub struct Envelope<L: EnvelopeLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    /// Set while routing when any destination reads this output sample by sample.
+    needs_audio_rate: bool,
     voices: VoicesLayout<Voice>,
 }
 
@@ -223,6 +225,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            needs_audio_rate: false,
             voices: new_voices_layout(),
         }
     }
@@ -257,16 +260,16 @@ impl<L: EnvelopeLinks> Envelope<L> {
     set_stereo_param!(set_sustain, sustain);
     set_stereo_param!(set_release, release);
 
-    /// Renders `stage` into `out`.
+    /// Renders `stage` through `out`.
     ///
-    /// `Ok(stage)` — `out` is filled and this stage is still running.
+    /// `Ok(stage)` — the slice is covered and this stage is still running.
     /// `Err((next, written))` — this stage ended after `written` samples
     /// (`0` when it had no time left).
     fn render<'v, 'f, 'c>(
         stage: Stage,
-        out: &mut [Smp],
         ctx: &StageCtx<'_>,
         router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        out: &mut impl StageOut,
     ) -> Result<Stage, (Stage, usize)> {
         let t_step = ctx.t_step;
         let inputs = ctx.inputs;
@@ -277,23 +280,22 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 let sustain = router
                     .scalar(&inputs.sustain, channel.sustain)
                     .clamp(0.0, 1.0);
-                out.fill(sustain);
+                out.constant(sustain);
                 Ok(Stage::Sustain)
             }
             Stage::Done => {
-                out.fill(0.0);
+                out.constant(0.0);
                 Ok(Stage::Done)
             }
             Stage::Delay(position) => {
                 let delay = stage_time(router.scalar(&inputs.delay, channel.delay));
-                render_level(out, position, delay, t_step, ctx.start_level)
+                out.level(position, delay, t_step, ctx.start_level)
                     .map(Stage::Delay)
                     .map_err(|n| (Stage::Attack(0.0), n))
             }
             Stage::Attack(position) => {
                 let attack = stage_time(router.scalar(&inputs.attack, channel.attack));
-                render_curve(
-                    out,
+                out.curve(
                     position,
                     attack,
                     t_step,
@@ -306,7 +308,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
             }
             Stage::Hold(position) => {
                 let hold = stage_time(router.scalar(&inputs.hold, channel.hold));
-                render_level(out, position, hold, t_step, 1.0)
+                out.level(position, hold, t_step, 1.0)
                     .map(Stage::Hold)
                     .map_err(|n| (Stage::Decay(0.0), n))
             }
@@ -315,8 +317,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 let sustain = router
                     .scalar(&inputs.sustain, channel.sustain)
                     .clamp(0.0, 1.0);
-                render_curve(
-                    out,
+                out.curve(
                     position,
                     decay,
                     t_step,
@@ -329,8 +330,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
             }
             Stage::Release { position, level } => {
                 let release = stage_time(router.scalar(&inputs.release, channel.release));
-                render_curve(
-                    out,
+                out.curve(
                     position,
                     release,
                     t_step,
@@ -342,6 +342,52 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 .map_err(|n| (Stage::Done, n))
             }
         }
+    }
+
+    fn render_spans<'v, 'f, 'c>(
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        len: usize,
+        mut stage: Stage,
+        release_idx: Option<usize>,
+        held: Smp,
+        mut span: impl FnMut(
+            &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+            Stage,
+            usize,
+            usize,
+            &mut Option<Smp>,
+        ) -> Result<Stage, (Stage, usize)>,
+    ) -> (Stage, Smp) {
+        let mut pos = 0;
+        let mut limit = release_idx.unwrap_or(len);
+        let mut last_value = None;
+
+        loop {
+            while pos < limit {
+                stage = match span(router, stage, pos, limit, &mut last_value) {
+                    Ok(next) => {
+                        pos = limit;
+                        next
+                    }
+                    Err((next, written)) => {
+                        pos += written;
+                        next
+                    }
+                };
+            }
+
+            if limit == len {
+                break;
+            }
+
+            stage = Stage::Release {
+                position: 0.0,
+                level: last_value.unwrap_or(held),
+            };
+            limit = len;
+        }
+
+        (stage, last_value.unwrap_or_default())
     }
 
     fn process_voice(
@@ -376,45 +422,53 @@ impl<L: EnvelopeLinks> Envelope<L> {
             inputs,
             channel,
         };
-        let output = voice_output.output();
-        let len = output.len();
-        let mut pos = 0;
-        let mut limit = release_idx.unwrap_or(len);
+        let held = if triggered {
+            start_level
+        } else {
+            voice.next_frame_value
+        };
+        let (stage, next_frame) = if self.needs_audio_rate {
+            let output = voice_output.output();
+            let len = output.len();
 
-        loop {
-            while pos < limit {
-                stage = match Self::render(stage, &mut output[pos..limit], &ctx, &mut router) {
-                    Ok(next) => {
-                        pos = limit;
-                        next
-                    }
-                    Err((next, written)) => {
-                        pos += written;
-                        next
-                    }
-                };
-            }
+            Self::render_spans(
+                &mut router,
+                len,
+                stage,
+                release_idx,
+                held,
+                |router, stage, pos, limit, last_value| {
+                    let mut out = FullOut {
+                        buf: &mut output[pos..limit],
+                        last_value,
+                    };
+                    Self::render(stage, &ctx, router, &mut out)
+                },
+            )
+        } else {
+            let output = voice_output.block_output();
+            let len = output.len();
 
-            if limit == len {
-                break;
-            }
-
-            stage = Stage::Release {
-                position: 0.0,
-                level: pos
-                    .checked_sub(1)
-                    .map(|i| output[i])
-                    .unwrap_or(if triggered {
-                        start_level
-                    } else {
-                        voice.next_frame_value
-                    }),
-            };
-            limit = len;
-        }
+            Self::render_spans(
+                &mut router,
+                len,
+                stage,
+                release_idx,
+                held,
+                |router, stage, pos, limit, last_value| {
+                    let mut out = EdgeOut {
+                        buf: &mut output[..],
+                        pos,
+                        samples: limit - pos,
+                        last_value,
+                    };
+                    Self::render(stage, &ctx, router, &mut out)
+                },
+            )
+        };
 
         voice.stage = stage;
-        voice.next_frame_value = output.last().copied().unwrap_or_default();
+        voice.next_frame_value = next_frame;
 
         if router.need_update_ui_mono() {
             self.audio_end.update_phase(EnvelopePhase {
@@ -428,6 +482,145 @@ impl<L: EnvelopeLinks> Envelope<L> {
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             });
+    }
+}
+
+trait StageOut {
+    fn constant(&mut self, value: Smp);
+    fn level(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        level: Smp,
+    ) -> Result<Smp, usize>;
+    fn curve(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        from: Smp,
+        to: Smp,
+        power: Smp,
+    ) -> Result<Smp, usize>;
+}
+
+fn samples_written(span: Result<Smp, usize>, len: usize) -> usize {
+    match span {
+        Ok(_) => len,
+        Err(n) => n,
+    }
+}
+
+/// Fills every sample. `last_value` is the last sample written, for the release level.
+struct FullOut<'a> {
+    buf: &'a mut [Smp],
+    last_value: &'a mut Option<Smp>,
+}
+
+impl StageOut for FullOut<'_> {
+    fn constant(&mut self, value: Smp) {
+        self.buf.fill(value);
+        *self.last_value = self.buf.last().copied();
+    }
+
+    fn level(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        level: Smp,
+    ) -> Result<Smp, usize> {
+        let span = render_level(self.buf, position, duration, t_step, level);
+        self.remember(samples_written(span, self.buf.len()));
+        span
+    }
+
+    fn curve(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        from: Smp,
+        to: Smp,
+        power: Smp,
+    ) -> Result<Smp, usize> {
+        let span = render_curve(self.buf, position, duration, t_step, from, to, power);
+        self.remember(samples_written(span, self.buf.len()));
+        span
+    }
+}
+
+impl FullOut<'_> {
+    fn remember(&mut self, n: usize) {
+        if let Some(sample) = self.buf[..n].last().copied() {
+            *self.last_value = Some(sample);
+        }
+    }
+}
+
+/// Writes the block edges this span covers. Samples in between stay as they were.
+struct EdgeOut<'a> {
+    buf: &'a mut [Smp],
+    pos: usize,
+    samples: usize,
+    last_value: &'a mut Option<Smp>,
+}
+
+impl EdgeOut<'_> {
+    fn write_edges(&mut self, n: usize, at: impl Fn(usize) -> Smp) {
+        if n == 0 {
+            return;
+        }
+
+        let len = self.buf.len();
+
+        if self.pos == 0 {
+            self.buf[0] = at(0);
+        }
+
+        let last = at(n - 1);
+
+        if self.pos + n == len {
+            self.buf[len - 1] = last;
+        }
+
+        *self.last_value = Some(last);
+    }
+}
+
+impl StageOut for EdgeOut<'_> {
+    fn constant(&mut self, value: Smp) {
+        self.write_edges(self.samples, |_| value);
+    }
+
+    fn level(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        level: Smp,
+    ) -> Result<Smp, usize> {
+        let span = stage_span(position, duration, t_step, self.samples);
+        self.write_edges(samples_written(span, self.samples), |_| level);
+        span
+    }
+
+    fn curve(
+        &mut self,
+        position: Smp,
+        duration: Smp,
+        t_step: Smp,
+        from: Smp,
+        to: Smp,
+        power: Smp,
+    ) -> Result<Smp, usize> {
+        let span = stage_span(position, duration, t_step, self.samples);
+        let n = samples_written(span, self.samples);
+        self.write_edges(n, |index| {
+            curve_sample(position, duration, t_step, from, to, power, index)
+        });
+        span
     }
 }
 
@@ -459,6 +652,10 @@ impl<L: EnvelopeLinks> SynthModule for Envelope<L> {
 
     fn set_output_slot(&mut self, slot: usize) {
         self.output_slot = slot;
+    }
+
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {
+        self.needs_audio_rate = needs_audio_rate;
     }
 
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {

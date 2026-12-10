@@ -262,9 +262,9 @@ impl<L: AmplifierLinks> SynthModule for Amplifier<L> {
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
             InputMeta::direct_audio(Input::Audio(0)),
-            InputMeta::control(Input::LinLevel(0)),
-            InputMeta::control(Input::Level(0)),
-            InputMeta::control(Input::Pan(0)),
+            InputMeta::control_audio(Input::LinLevel(0)),
+            InputMeta::control_audio(Input::Level(0)),
+            InputMeta::control_audio(Input::Pan(0)),
         ];
 
         INPUTS

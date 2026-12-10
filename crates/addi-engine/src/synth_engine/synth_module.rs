@@ -17,6 +17,12 @@ pub trait SynthModule: Send {
 
     fn set_output_slot(&mut self, slot: usize);
     fn output_slot(&self) -> usize;
+
+    /// `true` when a path of audio-rate control inputs runs from this module to an
+    /// audio module. A `control` input or a spectral module ends that path.
+    /// When `false`, a control module may write only the block edges.
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {}
+
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {}
 
     fn update_input_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {}

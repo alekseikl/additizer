@@ -1479,3 +1479,114 @@ fn dropping_an_output_voice_leaves_samples_in_place() {
 
     assert_eq!(rig.arena.samples[slot].at(0, 0).buffer()[0], 3.0);
 }
+
+fn ramp(first: Smp, last: Smp, len: usize) -> Vec<Smp> {
+    if len <= 1 {
+        return vec![first; len];
+    }
+
+    (0..len)
+        .map(|index| first + (last - first) * index as Smp / (len - 1) as Smp)
+        .collect()
+}
+
+fn write_block_edges(rig: &mut Rig, slot: usize, voice: &VoiceTarget, first: Smp, last: Smp) {
+    rig.with_control_slot(slot, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, slot);
+        let (_, mut rendered) = factory.for_voice(voice, outputs);
+        let block = rendered.block_output();
+        let len = block.len();
+
+        block.fill(99.0);
+        block[0] = first;
+        block[len - 1] = last;
+    });
+}
+
+#[test]
+fn block_output_marks_the_buffer_and_direct_lerps_the_edges() {
+    let mut rig = Rig::new(vec![]);
+    let source_slot = rig.alloc_control();
+    let reader = rig.alloc_control();
+    let voice = target(0, 0, None, false);
+    let expected = ramp(2.0, 9.0, SAMPLES);
+
+    write_block_edges(&mut rig, source_slot, &voice, 2.0, 9.0);
+    assert!(!rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
+    assert_eq!(rig.arena.samples[source_slot].at(0, 0).buffer()[1], 99.0);
+
+    rig.with_control_slot(reader, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, reader);
+        let (mut router, _) = factory.for_voice(&voice, outputs);
+        let sources = mixed([source(source_slot, StereoSample::ONE)]);
+
+        approx(router.scalar(&sources, 0.0), 2.0);
+        assert_eq!(router.direct(Some(source_slot)), expected.as_slice());
+    });
+
+    assert!(rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
+    assert_eq!(
+        &rig.arena.samples[source_slot].at(0, 0).buffer()[..SAMPLES],
+        expected.as_slice()
+    );
+}
+
+#[test]
+fn block_rate_param_lerps_between_the_edges() {
+    let mut rig = Rig::new(vec![]);
+    let source_slot = rig.alloc_control();
+    let reader = rig.alloc_control();
+    let voice = target(0, 0, Some(2), false);
+    let len = SAMPLES - 2;
+    let expected = ramp(1.0, 4.0, len);
+
+    write_block_edges(&mut rig, source_slot, &voice, 1.0, 4.0);
+
+    let mut buff = zero_buffer(BUFFER_SIZE);
+    buff.fill(-1.0);
+    rig.with_control_slot(reader, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, reader);
+        let (mut router, _) = factory.for_voice(&voice, outputs);
+
+        router.param(
+            &mixed([source(source_slot, StereoSample::ONE)]),
+            &SmoothedSample::new(0.5),
+            &mut buff,
+        );
+    });
+
+    for (actual, edge) in buff[..len].iter().zip(&expected) {
+        approx(*actual, edge + 0.5);
+    }
+    assert_eq!(buff[len], -1.0);
+    assert!(rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
+}
+
+#[test]
+fn block_output_one_sample_is_the_whole_buffer() {
+    let mut rig = Rig::new(vec![]);
+    let source_slot = rig.alloc_control();
+    let reader = rig.alloc_control();
+    let voice = target(0, 0, Some(SAMPLES - 1), false);
+
+    rig.with_control_slot(source_slot, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, source_slot);
+        let (_, mut rendered) = factory.for_voice(&voice, outputs);
+        let block = rendered.block_output();
+
+        assert_eq!(block.len(), 1);
+        block[0] = 5.0;
+    });
+
+    assert_eq!(
+        rig.arena.samples[source_slot].at(0, 0).buffer()[SAMPLES - 1],
+        5.0
+    );
+
+    rig.with_control_slot(reader, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, reader);
+        let (router, _) = factory.for_voice(&voice, outputs);
+
+        assert_eq!(router.direct(Some(source_slot)), &[5.0]);
+    });
+}

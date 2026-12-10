@@ -117,13 +117,19 @@ impl OutputsArena {
         }
     }
 
+    /// Active samples of one voice. A block-rate buffer is lerped between its edges first.
     pub(super) fn get_buff(
         &self,
-        slot: Option<usize>,
+        slot: usize,
         channel_idx: usize,
         voice_idx: usize,
-    ) -> Option<&[Smp]> {
-        slot.map(|slot| self.samples[slot].at(channel_idx, voice_idx).buffer())
+        start: usize,
+        end: usize,
+    ) -> &[Smp] {
+        let output = self.samples[slot].at(channel_idx, voice_idx);
+
+        output.expand_block_rate(start, end);
+        &output.buffer()[start..end]
     }
 
     fn assert_control_rate(&self, slot: usize) {
@@ -151,9 +157,13 @@ impl OutputsArena {
                 self.assert_control_rate(slot.src_slot);
             }
 
+            let end = offset + result.len();
+            let output = self.samples[slot.src_slot].at(channel_idx, voice_idx);
+
+            output.expand_block_rate(offset, end);
+
             let amount = slot.mix_amount(channel_idx);
-            let input = self.samples[slot.src_slot]
-                .at(channel_idx, voice_idx)
+            let input = output
                 .buffer()
                 .iter()
                 .skip(offset)

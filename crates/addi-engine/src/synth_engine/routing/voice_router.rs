@@ -313,7 +313,9 @@ impl<'f, 'c, A: EngineAudioEnd> RouterFactory<'f, 'c, AudioRouterType, A> {
         let state = self.audio_voice_state(target);
 
         if let Some(offset) = target.triggered {
-            outputs.at_mut(target.channel_idx, target.voice_idx).buffer[..offset.min(samples)]
+            outputs
+                .at_mut(target.channel_idx, target.voice_idx)
+                .buffer_mut()[..offset.min(samples)]
                 .fill(0.0);
         }
 
@@ -383,7 +385,9 @@ impl<'f, 'c, A: EngineAudioEnd> RouterFactory<'f, 'c, ControlRouterType, A> {
         };
 
         if let Some(offset) = target.triggered {
-            outputs.at_mut(target.channel_idx, target.voice_idx).buffer[..offset.min(samples)]
+            outputs
+                .at_mut(target.channel_idx, target.voice_idx)
+                .buffer_mut()[..offset.min(samples)]
                 .fill(0.0);
         }
 
@@ -590,11 +594,16 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, AudioRouterType, A> 
     }
 
     pub fn direct(&self, slot: Option<usize>) -> &[Smp] {
-        let ctx = &self.factory.ctx;
+        let arena = &self.factory.ctx.outputs_arena;
+        let start = self.state.offset;
+        let end = self.factory.ctx.params.samples;
 
-        &ctx.outputs_arena
-            .get_buff(slot, self.target.channel_idx, self.target.voice_idx)
-            .unwrap_or(ctx.outputs_arena.zeroes())[self.state.offset..ctx.params.samples]
+        match slot {
+            Some(slot) => {
+                arena.get_buff(slot, self.target.channel_idx, self.target.voice_idx, start, end)
+            }
+            None => &arena.zeroes()[start..end],
+        }
     }
 
     pub fn param(&mut self, input: &MixedSlots, param: &SmoothedSample, buff: &mut [Smp]) {
@@ -635,15 +644,17 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, AudioRouterType, A> 
 
 impl<'v> VoiceOutput<'v, AudioRouterType> {
     pub fn output(&mut self) -> &mut [Smp] {
-        &mut self
+        let out = self
             .outputs
-            .at_mut(self.target.channel_idx, self.target.voice_idx)
-            .buffer[self.state.offset..self.samples]
+            .at_mut(self.target.channel_idx, self.target.voice_idx);
+
+        out.set_audio_rate(true);
+        &mut out.buffer_mut()[self.state.offset..self.samples]
     }
 }
 
 impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A> {
-    fn samples(&self) -> usize {
+    pub fn samples(&self) -> usize {
         self.factory.ctx.params.samples - self.state.offset
     }
 
@@ -692,21 +703,39 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A
     }
 
     /// Direct control source, aligned with the audio block.
+    /// A block-rate source is lerped between its two edge samples.
     pub fn direct(&self, slot: Option<usize>) -> &[Smp] {
-        let ctx = &self.factory.ctx;
+        let arena = &self.factory.ctx.outputs_arena;
+        let start = self.state.offset;
+        let end = self.factory.ctx.params.samples;
 
-        &ctx.outputs_arena
-            .get_buff(slot, self.target.channel_idx, self.target.voice_idx)
-            .unwrap_or(ctx.outputs_arena.zeroes())[self.state.offset..ctx.params.samples]
+        match slot {
+            Some(slot) => {
+                arena.get_buff(slot, self.target.channel_idx, self.target.voice_idx, start, end)
+            }
+            None => &arena.zeroes()[start..end],
+        }
     }
 }
 
 impl<'v> VoiceOutput<'v, ControlRouterType> {
     pub fn output(&mut self) -> &mut [Smp] {
-        &mut self
+        self.samples_mut(true)
+    }
+
+    /// Marks this voice block-rate. Samples between the edges stay untouched
+    /// and are lerped when a reader asks for audio rate.
+    pub fn block_output(&mut self) -> &mut [Smp] {
+        self.samples_mut(false)
+    }
+
+    fn samples_mut(&mut self, audio_rate: bool) -> &mut [Smp] {
+        let out = self
             .outputs
-            .at_mut(self.target.channel_idx, self.target.voice_idx)
-            .buffer[self.state.offset..self.samples]
+            .at_mut(self.target.channel_idx, self.target.voice_idx);
+
+        out.set_audio_rate(audio_rate);
+        &mut out.buffer_mut()[self.state.offset..self.samples]
     }
 
     /// Copies a block-aligned external buffer. Samples before the trigger stay
@@ -724,10 +753,10 @@ impl<'v> VoiceOutput<'v, ControlRouterType> {
     pub fn copy_from_left(&mut self) {
         let samples = self.samples;
         let [left, right] = self.outputs.channels_at_mut(self.target.voice_idx);
-        let left = left.buffer_mut();
-        let right = right.buffer_mut();
+        let audio_rate = left.is_audio_rate();
 
-        right[..samples].copy_from_slice(&left[..samples]);
+        right.set_audio_rate(audio_rate);
+        right.buffer_mut()[..samples].copy_from_slice(&left.buffer()[..samples]);
     }
 }
 
@@ -782,11 +811,15 @@ impl<'v, D: RouterDataType> Drop for VoiceOutput<'v, D> {
 
 impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, OutputRouterType, A> {
     pub fn direct(&mut self, slot: Option<usize>) -> &[Smp] {
-        let ctx = &self.factory.ctx;
+        let arena = &self.factory.ctx.outputs_arena;
+        let end = self.factory.ctx.params.samples;
 
-        &ctx.outputs_arena
-            .get_buff(slot, self.target.channel_idx, self.target.voice_idx)
-            .unwrap_or(ctx.outputs_arena.zeroes())[..ctx.params.samples]
+        match slot {
+            Some(slot) => {
+                arena.get_buff(slot, self.target.channel_idx, self.target.voice_idx, 0, end)
+            }
+            None => &arena.zeroes()[..end],
+        }
     }
 }
 

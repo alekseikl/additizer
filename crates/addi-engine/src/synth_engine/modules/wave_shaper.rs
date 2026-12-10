@@ -290,7 +290,7 @@ impl<L: WaveShaperLinks> SynthModule for WaveShaper<L> {
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
             InputMeta::direct_audio(Input::Audio(0)),
-            InputMeta::control(Input::Distortion(0)),
+            InputMeta::control_audio(Input::Distortion(0)),
         ];
 
         INPUTS

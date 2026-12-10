@@ -7,6 +7,32 @@ use crate::synth_engine::{
     types::{SIMD_LANES, Smp, WideSmp},
 };
 
+/// `Ok(position)` — this stage covers `len` samples and is still running.
+/// `Err(written)` — this stage ended after `written` samples (`0` if it had none left).
+pub(super) fn stage_span(
+    position: Smp,
+    duration: Smp,
+    t_step: Smp,
+    len: usize,
+) -> Result<Smp, usize> {
+    if duration <= 0.0 {
+        return Err(0);
+    }
+
+    let remaining = (1.0 - position).max(0.0) * duration;
+    let n = ((remaining / t_step) as usize).min(len);
+
+    if n == 0 {
+        return Err(0);
+    }
+
+    if n < len {
+        Err(n)
+    } else {
+        Ok((position + n as Smp * t_step / duration).min(1.0))
+    }
+}
+
 /// `Ok(position)` — this stage filled `out` and is still running.
 /// `Err(written)` — this stage ended after `written` samples (`0` if it had none left).
 fn render_timed(
@@ -16,24 +42,43 @@ fn render_timed(
     t_step: Smp,
     write: impl FnOnce(&mut [Smp], Smp),
 ) -> Result<Smp, usize> {
-    if duration <= 0.0 {
-        return Err(0);
+    match stage_span(position, duration, t_step, out.len()) {
+        Ok(next) => {
+            write(out, position);
+            Ok(next)
+        }
+        Err(0) => Err(0),
+        Err(n) => {
+            write(&mut out[..n], position);
+            Err(n)
+        }
+    }
+}
+
+/// One sample of [`fill_curve`], at `index` within the stage slice.
+pub(super) fn curve_sample(
+    position: Smp,
+    duration: Smp,
+    t_step: Smp,
+    from: Smp,
+    to: Smp,
+    power: Smp,
+    index: usize,
+) -> Smp {
+    let dx = t_step * duration.recip();
+    let x = position + index as Smp * dx;
+    let interval = to - from;
+
+    if power.abs() < 0.005 {
+        return interval.mul_add(x, from);
     }
 
-    let remaining = (1.0 - position).max(0.0) * duration;
-    let n = ((remaining / t_step) as usize).min(out.len());
+    let scale = interval / (power.exp() - 1.0);
+    let offset = from - scale;
+    const LOG2_E: Smp = std::f32::consts::LOG2_E;
+    let exp = fast_exp2_wide(WideSmp::splat(power * x * LOG2_E)).to_array()[0];
 
-    if n == 0 {
-        return Err(0);
-    }
-
-    write(&mut out[..n], position);
-
-    if n < out.len() {
-        Err(n)
-    } else {
-        Ok((position + n as Smp * t_step / duration).min(1.0))
-    }
+    scale.mul_add(exp, offset)
 }
 
 /// Timed stage held at a constant `level`. `position` is normalized progress.

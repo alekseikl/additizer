@@ -381,7 +381,7 @@ impl<L: PitchLinks> SynthModule for Pitch<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::control(Input::PitchShift(0)),
+            InputMeta::control_audio(Input::PitchShift(0)),
             InputMeta::control(Input::Glide(0)),
             InputMeta::control(Input::GlideSlope(0)),
         ];

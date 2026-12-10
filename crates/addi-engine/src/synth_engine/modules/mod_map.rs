@@ -329,8 +329,8 @@ impl<L: ModMapLinks> SynthModule for ModMap<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::direct_control(Input::Control(0)),
-            InputMeta::control(Input::Amount(0)),
+            InputMeta::direct_control_audio(Input::Control(0)),
+            InputMeta::control_audio(Input::Amount(0)),
         ];
 
         INPUTS

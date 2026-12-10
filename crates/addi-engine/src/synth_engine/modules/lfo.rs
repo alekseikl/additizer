@@ -327,8 +327,8 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
-            InputMeta::control(Input::Rate(0)),
-            InputMeta::control(Input::Phase(0)),
+            InputMeta::control_audio(Input::Rate(0)),
+            InputMeta::control_audio(Input::Phase(0)),
         ];
 
         INPUTS
