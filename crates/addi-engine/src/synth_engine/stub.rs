@@ -3,8 +3,8 @@
 
 use crate::synth_engine::{
     Input, InputId, ModuleId, NUM_CHANNELS, Smp, StereoSample, amplifier, automation, engine_io,
-    envelope, expressions, harmonic_editor, lfo, mixer, mod_map, multi_envelope, oscillator, pitch,
-    routing_state::RoutingState, segments_envelope, spectral_band_select, spectral_blend,
+    envelope, expressions, harmonic_editor, hold, lfo, mixer, mod_map, multi_envelope, oscillator,
+    pitch, routing_state::RoutingState, segments_envelope, spectral_band_select, spectral_blend,
     spectral_eq, spectral_filter, spectral_mixer, spectral_noise, svf, wave_shaper,
 };
 
@@ -30,6 +30,7 @@ impl engine_io::EngineLinks for StubLinks {
     type Automation = automation::stub::Links;
     type Envelope = envelope::stub::Links;
     type Expressions = expressions::stub::Links;
+    type Hold = hold::stub::Links;
     type HarmonicEditor = harmonic_editor::stub::Links;
     type Lfo = lfo::stub::Links;
     type ModMap = mod_map::stub::Links;

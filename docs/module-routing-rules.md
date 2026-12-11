@@ -34,7 +34,7 @@ Per-link checks only — does **not** check acyclicity. Checks run in this order
 
 `Input::unit()` is the control unit of each input. `InputMeta::control` / `direct_control` store it as `DataType::Control(input.unit())`. Audio and spectral inputs stay `DataType::Audio` / `DataType::Spectral`; their `unit()` is `Normalized` and is not what the compatibility check reads.
 
-Control modules output `DataType::Control(Units::Normalized)`, except Pitch (`Units::Octaves`) and Automation (the unit selected on the module).
+Control modules output `DataType::Control(Units::Normalized)`, except Pitch (`Units::Octaves`), Automation, and Hold (the unit selected on the module). Hold's direct `Input::Control` uses that same unit instead of `Input::unit()`.
 
 | src \\ dst           | Audio                        | Control, same unit                           | Control, other unit          | Spectral |
 | -------------------- | ---------------------------- | -------------------------------------------- | ---------------------------- | -------- |
@@ -67,4 +67,4 @@ All mutations except `update_link_amount` rebuild the full link list from `get_l
 | `set_config_links` (preset load)                             | Per link: skip if `src` fails `can_be_linked` or `src+dst` already present; Direct replaces existing sources on `dst`                                                                     |
 | `refresh_routing`                                            | Rebuild from `get_links()` via `setup_routing` (`prepare_links` drops invalid links and restores pitch pre-wires)                                                                         |
 
-`refresh_routing` is triggered by `UiBridge::update_routing` whenever a `ModuleUiBridge::update()` returns `true` — i.e. when a module's `inputs()` may have changed at runtime (Mixer / Spectral Mixer changing input count or volume type, Multi Envelope changing how many segments it has) — and when an Automation module changes its output unit. Links to inputs that no longer exist, and links the new output unit cannot feed, are dropped. Amounts on links that stay connected are left as stored.
+`refresh_routing` is triggered by `UiBridge::update_routing` whenever a `ModuleUiBridge::update()` returns `true` — i.e. when a module's `inputs()` may have changed at runtime (Mixer / Spectral Mixer changing input count or volume type, Multi Envelope changing how many segments it has) — and when an Automation or Hold module changes its cable unit. Hold uses that unit for its direct control input and its output. Links to inputs that no longer exist, links the new output unit cannot feed, and links into Hold that the new input unit cannot accept, are dropped. Amounts on links that stay connected are left as stored.

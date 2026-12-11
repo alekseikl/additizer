@@ -14,6 +14,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 - `Multi Envelope`: Breakpoint envelope. Each segment lasts a number of seconds, with a duration offset and a level offset.
 - `LFO`: Looping breakpoint oscillator. Rate is hertz or a note value.
 - `Mod Map`: Shapes a control signal with a breakpoint curve, amount, and optional smoothing.
+- `Hold`: Samples a control input on note-on and holds that value. The input and output share a unit.
 - `Pitch`: Note pitch with keytrack, shift, and glide.
 - `Spectral Filter`: Filters a spectrum (lowpass, highpass, bandpass, notch, peak, and shelves), with keytrack and linear phase.
 - `Spectral EQ`: Up to 16 spectral filter bands.

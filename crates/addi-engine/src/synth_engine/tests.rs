@@ -2040,9 +2040,10 @@ fn runtime_add_all_module_types() {
         engine.add_module(ModuleType::Svf),
         engine.add_module(ModuleType::SegmentsEnvelope),
         engine.add_module(ModuleType::MultiEnvelope),
+        engine.add_module(ModuleType::Hold),
     ];
 
-    assert_eq!(ids.len(), 16);
+    assert_eq!(ids.len(), 17);
     assert!(matches!(
         engine.get_module(ids[0]),
         Some(ModuleHandle::HarmonicEditor(_))
@@ -2106,6 +2107,10 @@ fn runtime_add_all_module_types() {
     assert!(matches!(
         engine.get_module(ids[15]),
         Some(ModuleHandle::MultiEnvelope(_))
+    ));
+    assert!(matches!(
+        engine.get_module(ids[16]),
+        Some(ModuleHandle::Hold(_))
     ));
 }
 

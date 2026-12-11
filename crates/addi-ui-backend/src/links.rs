@@ -4,6 +4,7 @@ pub mod engine;
 pub mod envelope;
 pub mod expressions;
 pub mod harmonic_editor;
+pub mod hold;
 pub mod lfo;
 pub mod mixer;
 pub mod mod_map;
@@ -31,6 +32,7 @@ impl EngineLinks for PluginLinks {
     type Automation = automation::Links;
     type Envelope = envelope::Links;
     type Expressions = expressions::Links;
+    type Hold = hold::Links;
     type HarmonicEditor = harmonic_editor::Links;
     type Lfo = lfo::Links;
     type ModMap = mod_map::Links;

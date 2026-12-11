@@ -100,7 +100,8 @@ impl ModuleViewCfg {
             | ModuleType::Pitch
             | ModuleType::WaveShaper
             | ModuleType::Svf
-            | ModuleType::Expressions => Self::None,
+            | ModuleType::Expressions
+            | ModuleType::Hold => Self::None,
         }
     }
 

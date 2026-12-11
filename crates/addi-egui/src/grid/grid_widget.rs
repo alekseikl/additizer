@@ -11,8 +11,8 @@ use crate::grid::{
     grid_widget::{
         amplifier_widget::AmplifierWidget, automation_widget::AutomationWidget,
         envelope_widget::EnvelopeWidget, expressions_widget::ExpressionsWidget,
-        harmonic_editor_widget::HarmonicEditorWidget, lfo_widget::LfoWidget,
-        mixer_widget::MixerWidget, mod_map_widget::ModMapWidget,
+        harmonic_editor_widget::HarmonicEditorWidget, hold_widget::HoldWidget,
+        lfo_widget::LfoWidget, mixer_widget::MixerWidget, mod_map_widget::ModMapWidget,
         multi_envelope_widget::MultiEnvelopeWidget, oscillator_widget::OscillatorWidget,
         output_widget::OutputWidget, pitch_widget::PitchWidget,
         segments_envelope_widget::SegmentsEnvelopeWidget,
@@ -39,6 +39,7 @@ mod automation_widget;
 mod envelope_widget;
 mod expressions_widget;
 mod harmonic_editor_widget;
+mod hold_widget;
 mod lfo_widget;
 mod mixer_widget;
 mod mod_map_widget;
@@ -135,6 +136,7 @@ impl GridWidget {
                 ModuleType::Output => Box::new(OutputWidget::default()),
                 ModuleType::Automation => Box::new(AutomationWidget::default()),
                 ModuleType::Expressions => Box::new(ExpressionsWidget::default()),
+                ModuleType::Hold => Box::new(HoldWidget),
                 ModuleType::WaveShaper => Box::new(WaveShaperWidget {}),
                 ModuleType::Svf => Box::new(SvfWidget::default()),
             },

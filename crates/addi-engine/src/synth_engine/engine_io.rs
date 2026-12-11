@@ -5,6 +5,7 @@ use crate::synth_engine::{
     envelope::{EnvelopeLinks, EnvelopeUiLink},
     expressions::{ExpressionsLinks, ExpressionsUiLink},
     harmonic_editor::{HarmonicEditorLinks, HarmonicEditorUiLink},
+    hold::{HoldLinks, HoldUiLink},
     lfo::{LfoLinks, LfoUiLink},
     mixer::{MixerLinks, MixerUiLink},
     mod_map::{ModMapLinks, ModMapUiLink},
@@ -111,6 +112,7 @@ pub enum ModuleUiLink<E: EngineLinks> {
     HarmonicEditor(Box<HarmonicEditorUiLink<<E::HarmonicEditor as HarmonicEditorLinks>::UiEnd>>),
     SpectralNoise(Box<SpectralNoiseUiLink<<E::SpectralNoise as SpectralNoiseLinks>::UiEnd>>),
     Expressions(Box<ExpressionsUiLink<<E::Expressions as ExpressionsLinks>::UiEnd>>),
+    Hold(Box<HoldUiLink<<E::Hold as HoldLinks>::UiEnd>>),
     Automation(Box<AutomationUiLink<<E::Automation as AutomationLinks>::UiEnd>>),
 }
 
@@ -197,6 +199,7 @@ pub trait EngineLinks: Sized + Send {
     type Automation: AutomationLinks<EngineEnd = Self::AudioEnd>;
     type Envelope: EnvelopeLinks<EngineEnd = Self::AudioEnd>;
     type Expressions: ExpressionsLinks<EngineEnd = Self::AudioEnd>;
+    type Hold: HoldLinks<EngineEnd = Self::AudioEnd>;
     type HarmonicEditor: HarmonicEditorLinks<EngineEnd = Self::AudioEnd>;
     type Lfo: LfoLinks<EngineEnd = Self::AudioEnd>;
     type ModMap: ModMapLinks<EngineEnd = Self::AudioEnd>;

@@ -1,5 +1,5 @@
 use crate::synth_engine::{
-    Amplifier, Automation, Envelope, Expressions, HarmonicEditor, Input, Lfo, Mixer, ModMap,
+    Amplifier, Automation, Envelope, Expressions, HarmonicEditor, Hold, Input, Lfo, Mixer, ModMap,
     ModuleConfig, ModuleId, ModuleUiLink, MultiEnvelope, Oscillator, Pitch, SegmentsEnvelope,
     SpectralBandSelect, SpectralBlend, SpectralEq, SpectralFilter, SpectralMixer, SpectralNoise,
     StereoSample, Svf, VoiceEvent, WaveShaper,
@@ -9,6 +9,7 @@ use crate::synth_engine::{
     envelope::EnvelopeUiLink,
     expressions::ExpressionsUiLink,
     harmonic_editor::HarmonicEditorUiLink,
+    hold::HoldUiLink,
     lfo::LfoUiLink,
     mixer::MixerUiLink,
     mod_map::ModMapUiLink,
@@ -48,6 +49,7 @@ pub enum ModuleType {
     Automation,
     Lfo,
     ModMap,
+    Hold,
     MultiEnvelope,
     SegmentsEnvelope,
     Pitch,
@@ -74,6 +76,7 @@ impl ModuleType {
             Self::Automation => "Automation",
             Self::Lfo => "LFO",
             Self::ModMap => "Mod Map",
+            Self::Hold => "Hold",
             Self::MultiEnvelope => "Multi Envelope",
             Self::SegmentsEnvelope => "Seg Envelope",
             Self::Pitch => "Pitch",
@@ -90,6 +93,7 @@ pub enum ModuleHandle<E: EngineLinks = crate::synth_engine::stub::StubLinks> {
     Envelope(Box<Envelope<E::Envelope>>),
     Lfo(Box<Lfo<E::Lfo>>),
     ModMap(Box<ModMap<E::ModMap>>),
+    Hold(Box<Hold<E::Hold>>),
     MultiEnvelope(Box<MultiEnvelope<E::MultiEnvelope>>),
     SegmentsEnvelope(Box<SegmentsEnvelope<E::SegmentsEnvelope>>),
     Pitch(Box<Pitch<E::Pitch>>),
@@ -116,6 +120,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::Envelope(m) => m.process(ctx),
             Self::Lfo(m) => m.process(ctx),
             Self::ModMap(m) => m.process(ctx),
+            Self::Hold(m) => m.process(ctx),
             Self::MultiEnvelope(m) => m.process(ctx),
             Self::SegmentsEnvelope(m) => m.process(ctx),
             Self::Pitch(m) => m.process(ctx),
@@ -143,6 +148,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::Envelope(_) => ModuleType::Envelope,
             Self::Lfo(_) => ModuleType::Lfo,
             Self::ModMap(_) => ModuleType::ModMap,
+            Self::Hold(_) => ModuleType::Hold,
             Self::MultiEnvelope(_) => ModuleType::MultiEnvelope,
             Self::SegmentsEnvelope(_) => ModuleType::SegmentsEnvelope,
             Self::Pitch(_) => ModuleType::Pitch,
@@ -169,6 +175,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             ModuleType::Envelope => Self::Envelope(Box::new(Envelope::new(id))),
             ModuleType::Lfo => Self::Lfo(Box::new(Lfo::new(id, buffer_size))),
             ModuleType::ModMap => Self::ModMap(Box::new(ModMap::new(id, buffer_size))),
+            ModuleType::Hold => Self::Hold(Box::new(Hold::new(id))),
             ModuleType::MultiEnvelope => Self::MultiEnvelope(Box::new(MultiEnvelope::new(id))),
             ModuleType::SegmentsEnvelope => {
                 Self::SegmentsEnvelope(Box::new(SegmentsEnvelope::new(id)))
@@ -204,6 +211,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             ModuleConfig::ModMap(cfg) => {
                 Self::ModMap(Box::new(ModMap::from_config(cfg, buffer_size)))
             }
+            ModuleConfig::Hold(cfg) => Self::Hold(Box::new(Hold::from_config(cfg))),
             ModuleConfig::MultiEnvelope(cfg) => {
                 Self::MultiEnvelope(Box::new(MultiEnvelope::from_config(cfg)))
             }
@@ -256,6 +264,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::Envelope(m) => Some(ModuleConfig::Envelope(Box::new(m.get_config()))),
             Self::Lfo(m) => Some(ModuleConfig::Lfo(Box::new(m.get_config()))),
             Self::ModMap(m) => Some(ModuleConfig::ModMap(Box::new(m.get_config()))),
+            Self::Hold(m) => Some(ModuleConfig::Hold(Box::new(m.get_config()))),
             Self::MultiEnvelope(m) => Some(ModuleConfig::MultiEnvelope(Box::new(m.get_config()))),
             Self::SegmentsEnvelope(m) => {
                 Some(ModuleConfig::SegmentsEnvelope(Box::new(m.get_config())))
@@ -296,6 +305,10 @@ impl<E: EngineLinks> ModuleHandle<E> {
                 config: m.get_config(),
             }))),
             Self::ModMap(m) => Some(ModuleUiLink::ModMap(Box::new(ModMapUiLink {
+                ui_end: m.take_ui_end()?,
+                config: m.get_config(),
+            }))),
+            Self::Hold(m) => Some(ModuleUiLink::Hold(Box::new(HoldUiLink {
                 ui_end: m.take_ui_end()?,
                 config: m.get_config(),
             }))),

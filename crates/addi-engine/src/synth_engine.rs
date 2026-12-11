@@ -18,14 +18,15 @@ pub use buffer::{
 pub use config::{EngineConfig, EngineParams, LinkConfig, MAX_BANDWIDTH, ModuleConfig};
 pub use module_handle::ModuleType;
 pub use modules::{
-    Amplifier, Automation, Envelope, Expressions, Lfo, Mixer, ModMap, MultiEnvelope, Oscillator,
-    Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
+    Amplifier, Automation, Envelope, Expressions, Hold, Lfo, Mixer, ModMap, MultiEnvelope,
+    Oscillator, Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
     SpectralFilter, SpectralMixer, Svf, WaveShaper,
     amplifier::{self},
     automation::{self},
     envelope::{self},
     expressions::{self},
     harmonic_editor::{self, HarmonicEditor},
+    hold::{self},
     lfo::{self},
     mixer::{self},
     mod_map::{self},

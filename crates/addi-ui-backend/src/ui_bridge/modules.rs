@@ -3,6 +3,7 @@ pub mod automation;
 pub mod envelope;
 pub mod expressions;
 pub mod harmonic_editor;
+pub mod hold;
 pub mod lfo;
 pub mod mixer;
 pub mod mod_map;
@@ -28,6 +29,7 @@ use automation::AutomationUiBridge;
 use envelope::EnvelopeUiBridge;
 use expressions::ExpressionsUiBridge;
 use harmonic_editor::HarmonicEditorUiBridge;
+use hold::HoldUiBridge;
 use lfo::LfoUiBridge;
 use mixer::MixerUiBridge;
 use mod_map::ModMapUiBridge;
@@ -61,6 +63,7 @@ pub fn module_default_label(module_type: ModuleType) -> &'static str {
         ModuleType::Automation => "Automation",
         ModuleType::Lfo => "LFO",
         ModuleType::ModMap => "Mod Map",
+        ModuleType::Hold => "Hold",
         ModuleType::MultiEnvelope => "Multi Envelope",
         ModuleType::SegmentsEnvelope => "Seg Envelope",
         ModuleType::Pitch => "Pitch",
@@ -77,6 +80,7 @@ pub enum ModuleBridge<E: EngineLinks = crate::links::PluginLinks> {
     Amplifier(Box<AmplifierUiBridge<E::Amplifier>>),
     Lfo(Box<LfoUiBridge<E::Lfo>>),
     ModMap(Box<ModMapUiBridge<E::ModMap>>),
+    Hold(Box<HoldUiBridge<E::Hold>>),
     MultiEnvelope(Box<MultiEnvelopeUiBridge<E::MultiEnvelope>>),
     SegmentsEnvelope(Box<SegmentsEnvelopeUiBridge<E::SegmentsEnvelope>>),
     Pitch(Box<PitchUiBridge<E::Pitch>>),
@@ -108,6 +112,9 @@ impl<E: EngineLinks> ModuleBridge<E> {
             }
             ModuleUiLink::ModMap(link) => {
                 Self::ModMap(Box::new(ModMapUiBridge::new(link.ui_end, link.config)))
+            }
+            ModuleUiLink::Hold(link) => {
+                Self::Hold(Box::new(HoldUiBridge::new(link.ui_end, link.config)))
             }
             ModuleUiLink::MultiEnvelope(link) => Self::MultiEnvelope(Box::new(
                 MultiEnvelopeUiBridge::new(link.ui_end, link.config),
@@ -167,6 +174,7 @@ impl<E: EngineLinks> ModuleBridge<E> {
             Self::Amplifier(module) => ModuleConfig::Amplifier(Box::new(module.config().clone())),
             Self::Lfo(module) => ModuleConfig::Lfo(Box::new(module.config().clone())),
             Self::ModMap(module) => ModuleConfig::ModMap(Box::new(module.config().clone())),
+            Self::Hold(module) => ModuleConfig::Hold(Box::new(module.config().clone())),
             Self::MultiEnvelope(module) => {
                 ModuleConfig::MultiEnvelope(Box::new(module.config().clone()))
             }
