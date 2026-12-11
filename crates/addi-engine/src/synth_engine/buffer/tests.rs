@@ -157,6 +157,19 @@ fn buffers_block_mut_orders_stereo_pairs() {
 }
 
 #[test]
+fn value_buffer_sample_reads_the_change_and_holds_it() {
+    let mut values = ValueBuffer::new(8);
+
+    values.set(0.25, 0);
+    values.set(0.8, 4);
+
+    assert_eq!(values.sample(0), 0.25);
+    assert_eq!(values.sample(3), 0.25);
+    assert_eq!(values.sample(4), 0.8);
+    assert_eq!(values.sample(7), 0.8);
+}
+
+#[test]
 fn value_buffer_reset_parks_the_latest_value_at_sample_zero() {
     let mut values = ValueBuffer::new(8);
     values.set(0.25, 0);

@@ -194,6 +194,15 @@ impl ValueBuffer {
         self.change_at = at;
     }
 
+    /// Value at `index`. Indices after the last change repeat that change.
+    pub fn sample(&self, index: usize) -> Smp {
+        if index <= self.change_at {
+            self.buffer[index]
+        } else {
+            self.buffer[self.change_at]
+        }
+    }
+
     /// Parks the latest value at sample 0. Offsets from this block are dropped.
     pub fn reset(&mut self) {
         let held = self.buffer[self.change_at];

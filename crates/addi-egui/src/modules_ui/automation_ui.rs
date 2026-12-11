@@ -65,16 +65,6 @@ impl AutomationUI {
             }
 
             ui.add_space(8.0);
-            let mut sample_on_trigger = param_bridge.config().sample_on_trigger;
-            if ui
-                .add(Checkbox::new(&mut sample_on_trigger, "Hold"))
-                .on_hover_text("Hold a value copied on trigger")
-                .changed()
-            {
-                param_bridge.set_sample_on_trigger(sample_on_trigger);
-            }
-
-            ui.add_space(8.0);
             ui.label("Smooth");
             let mut smooth = param_bridge.config().smooth;
             if ui

@@ -6,7 +6,6 @@ use super::config::AutomationConfig;
 
 pub enum UiEvent {
     AssignParam(usize),
-    SampleOnTrigger(bool),
     Smooth(Smp),
     Output(UnitsMap),
 }
@@ -27,7 +26,6 @@ pub trait AutomationUiEnd: Send {
     fn get_value(&mut self) -> Smp;
     fn automation_value(&mut self) -> Smp;
     fn assign_param(&mut self, index: usize) -> bool;
-    fn set_sample_on_trigger(&mut self, value: bool) -> bool;
     fn set_smooth(&mut self, value: Smp) -> bool;
     fn set_units_map(&mut self, units_map: UnitsMap) -> bool;
     fn pop_update(&mut self) -> Option<UiUpdate>;

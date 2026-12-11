@@ -18,7 +18,6 @@ pub struct AutomationConfig {
     /// Last mono automation value, in `[0, 1]`.
     #[serde(default)]
     pub automation_value: Smp,
-    pub sample_on_trigger: bool,
     /// Output slew time in seconds. `0` passes the value through.
     #[serde(default)]
     pub smooth: Smp,
@@ -33,7 +32,6 @@ impl Default for AutomationConfig {
             id: -1,
             param_index: None,
             automation_value: 0.0,
-            sample_on_trigger: false,
             smooth: 0.0,
             units_map: UnitsMap::default(),
         }

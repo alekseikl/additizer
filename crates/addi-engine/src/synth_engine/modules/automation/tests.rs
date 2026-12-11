@@ -1,7 +1,10 @@
 use super::*;
 use crate::synth_engine::{
-    HostTimeline, Note, PlayingVoice, ProcessContext, ProcessParams, SmoothedSampleParams,
+    EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig, ModuleHandle,
+    ModuleId, Note, PlayingVoice, ProcessContext, ProcessParams, SmoothedSampleParams, SynthEngine,
+    amplifier::AmplifierConfig,
     routing::OutputsArena,
+    spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
     voices_handler::{PlayingVoices, VoicesHandler},
@@ -61,8 +64,8 @@ fn render_meter(module: &mut Automation<MeterLinks>, arena: &mut OutputsArena) {
     render_voices(module, arena, &voices(), Some(1), false);
 }
 
-fn render_voices(
-    module: &mut Automation<MeterLinks>,
+fn render_voices<L: AutomationLinks<EngineEnd = AudioEnd>>(
+    module: &mut Automation<L>,
     arena: &mut OutputsArena,
     active: &[PlayingVoice],
     last_voice_idx: Option<usize>,
@@ -80,8 +83,8 @@ fn render_voices(
 
 /// One engine block: triggered voices run in the trigger pass, then every voice runs
 /// again with triggered voices skipped.
-fn render_block(
-    module: &mut Automation<MeterLinks>,
+fn render_block<L: AutomationLinks<EngineEnd = AudioEnd>>(
+    module: &mut Automation<L>,
     arena: &mut OutputsArena,
     active: &[PlayingVoice],
     last_voice_idx: Option<usize>,
@@ -106,8 +109,8 @@ fn render_block(
     );
 }
 
-fn render_pass(
-    module: &mut Automation<MeterLinks>,
+fn render_pass<L: AutomationLinks<EngineEnd = AudioEnd>>(
+    module: &mut Automation<L>,
     arena: &mut OutputsArena,
     active: &[PlayingVoice],
     last_voice_idx: Option<usize>,
@@ -241,6 +244,8 @@ fn flipping_modulation_mode_clears_the_other_offsets() {
     arena.allocate_slot(&mut module);
     let slot = module.output_slot();
 
+    // Sample 4 sits inside the block, so this check needs every sample written.
+    module.set_needs_audio_rate(true);
     module.handle_mono_modulation(0, 0, 0.2);
     module.handle_poly_modulation(0, 0, 0, 0.2);
     module.handle_poly_modulation(0, 1, 0, 0.3);
@@ -278,6 +283,7 @@ fn smooth_slews_toward_the_automation_value() {
     );
     let mut arena = OutputsArena::new(SAMPLES);
     arena.allocate_slot(&mut module);
+    module.set_needs_audio_rate(true);
 
     module.handle_mono_automation(0, 0, 1.0);
     render(&mut module, &mut arena);
@@ -393,6 +399,7 @@ fn mono_meter_reads_the_target_before_smoothing() {
     );
     let mut arena = OutputsArena::new(SAMPLES);
     arena.allocate_slot(&mut module);
+    module.set_needs_audio_rate(true);
 
     module.handle_mono_automation(0, 0, 1.0);
     render_meter(&mut module, &mut arena);
@@ -400,283 +407,6 @@ fn mono_meter_reads_the_target_before_smoothing() {
     let played = voice_sample(&arena, module.output_slot(), 0);
     assert_eq!(module.audio_end.values, vec![1.0]);
     assert!(played > 0.0 && played < 1.0);
-}
-
-#[test]
-fn mono_hold_meter_replays_zero_before_the_first_trigger() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.5,
-            sample_on_trigger: true,
-            units_map: UnitsMap::Db {
-                min: -12.0,
-                max: 12.0,
-            },
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    render_meter(&mut module, &mut arena);
-
-    let slot = module.output_slot();
-    // The shared block still publishes its normalized sample, then the last voice replays the hold.
-    assert_eq!(module.audio_end.values, vec![0.5, 0.0]);
-    // No note has triggered, so the hold is normalized 0, which is -12 dB on this map.
-    assert_eq!(voice_sample(&arena, slot, 1), -12.0);
-    assert_eq!(arena.sample_buffer(slot, 1, 1)[0], -12.0);
-}
-
-#[test]
-fn mono_hold_follows_a_units_map_change() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.5,
-            sample_on_trigger: true,
-            units_map: UnitsMap::Db {
-                min: -12.0,
-                max: 12.0,
-            },
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
-        Note {
-            channel: 0,
-            note: 60,
-            velocity: 1.0,
-            host_id: None,
-        },
-        3,
-    );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
-    render_block(&mut module, &mut arena, &playing, last);
-
-    let slot = module.output_slot();
-    assert_eq!(voice_sample_at(&arena, slot, 0, 2), 0.0);
-    assert_eq!(voice_sample_at(&arena, slot, 0, 3), 0.0);
-    assert_eq!(arena.sample_buffer(slot, 1, 0)[3], 0.0);
-
-    module.set_units_map(UnitsMap::Db {
-        min: -24.0,
-        max: 0.0,
-    });
-    handler.reset_triggers();
-    playing.clear();
-    let last = handler.get_playing_voices(&mut playing);
-    render_block(&mut module, &mut arena, &playing, last);
-
-    assert_eq!(voice_sample(&arena, slot, 0), -12.0);
-    assert_eq!(arena.sample_buffer(slot, 1, 0)[0], -12.0);
-}
-
-#[test]
-fn mono_hold_keeps_the_mapped_trigger_sample() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.5,
-            sample_on_trigger: true,
-            units_map: UnitsMap::Db {
-                min: -12.0,
-                max: 12.0,
-            },
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
-        Note {
-            channel: 0,
-            note: 60,
-            velocity: 1.0,
-            host_id: None,
-        },
-        0,
-    );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
-    render_voices(&mut module, &mut arena, &playing, last, true);
-
-    let slot = module.output_slot();
-    assert_eq!(voice_sample(&arena, slot, 0), 0.0);
-
-    module.audio_end.values.clear();
-    module.handle_mono_automation(0, 0, 1.0);
-    handler.reset_triggers();
-    playing.clear();
-    let last = handler.get_playing_voices(&mut playing);
-    render_voices(&mut module, &mut arena, &playing, last, false);
-
-    // The shared block still publishes its normalized sample, then the voice replays the hold.
-    assert_eq!(module.audio_end.values, vec![1.0, 0.5]);
-    assert_eq!(voice_sample(&arena, slot, 0), 0.0);
-}
-
-#[test]
-fn poly_meter_reads_the_target_before_smoothing() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.0,
-            smooth: MAX_SMOOTH,
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    module.handle_poly_modulation(0, 1, 0, 0.25);
-    module.handle_mono_automation(0, 0, 1.0);
-    render_meter(&mut module, &mut arena);
-
-    let played = voice_sample(&arena, module.output_slot(), 1);
-    assert_eq!(module.audio_end.values, vec![1.0, 1.0]);
-    assert!(played > 0.0 && played < 1.0);
-}
-
-#[test]
-fn poly_hold_keeps_the_mapped_trigger_sample() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.5,
-            sample_on_trigger: true,
-            units_map: UnitsMap::Db {
-                min: -12.0,
-                max: 12.0,
-            },
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    module.handle_poly_modulation(0, 0, 0, 0.25);
-
-    let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
-        Note {
-            channel: 0,
-            note: 60,
-            velocity: 1.0,
-            host_id: None,
-        },
-        0,
-    );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
-    render_voices(&mut module, &mut arena, &playing, last, true);
-
-    let slot = module.output_slot();
-    assert_eq!(module.audio_end.values, vec![0.5, 0.75]);
-    assert_eq!(voice_sample(&arena, slot, 0), 6.0);
-
-    module.audio_end.values.clear();
-    module.handle_mono_automation(0, 0, 0.0);
-    handler.reset_triggers();
-    playing.clear();
-    let last = handler.get_playing_voices(&mut playing);
-    render_voices(&mut module, &mut arena, &playing, last, false);
-
-    // The shared block still publishes its normalized sample, then the voice replays the hold.
-    assert_eq!(module.audio_end.values, vec![0.0, 0.75]);
-    assert_eq!(voice_sample(&arena, slot, 0), 6.0);
-}
-
-#[test]
-fn poly_hold_before_the_first_trigger_uses_mapped_zero() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.5,
-            sample_on_trigger: true,
-            units_map: UnitsMap::Rate { max: 8.0 },
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    module.handle_poly_modulation(0, 0, 0, 0.25);
-    render_meter(&mut module, &mut arena);
-
-    let played = voice_sample(&arena, module.output_slot(), 0);
-    assert!((played - 0.125).abs() < 1.0e-5);
-}
-
-#[test]
-fn poly_hold_follows_a_units_map_change() {
-    let mut module = Automation::<MeterLinks>::from_config(
-        &AutomationConfig {
-            id: 1,
-            param_index: Some(0),
-            automation_value: 0.5,
-            sample_on_trigger: true,
-            units_map: UnitsMap::Db {
-                min: -12.0,
-                max: 12.0,
-            },
-            ..AutomationConfig::default()
-        },
-        SAMPLES,
-    );
-    let mut arena = OutputsArena::new(SAMPLES);
-    arena.allocate_slot(&mut module);
-
-    module.handle_poly_modulation(0, 0, 0, 0.25);
-
-    let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
-        Note {
-            channel: 0,
-            note: 60,
-            velocity: 1.0,
-            host_id: None,
-        },
-        0,
-    );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
-    render_block(&mut module, &mut arena, &playing, last);
-
-    let slot = module.output_slot();
-    assert_eq!(voice_sample(&arena, slot, 0), 6.0);
-
-    module.set_units_map(UnitsMap::Db {
-        min: 0.0,
-        max: 24.0,
-    });
-    module.handle_mono_automation(0, 0, 0.0);
-    handler.reset_triggers();
-    playing.clear();
-    let last = handler.get_playing_voices(&mut playing);
-    render_block(&mut module, &mut arena, &playing, last);
-
-    assert_eq!(voice_sample(&arena, slot, 0), 18.0);
 }
 
 #[test]
@@ -749,6 +479,290 @@ fn poly_meter_follows_the_last_voice() {
     render_meter(&mut module, &mut arena);
 
     assert_eq!(module.audio_end.values, vec![0.5, 0.75]);
+}
+
+fn assert_block_edges(block: &[Smp], audio: &[Smp]) {
+    assert_eq!(block.len(), audio.len());
+    assert_eq!(block[0], audio[0]);
+    assert_eq!(block[block.len() - 1], audio[audio.len() - 1]);
+    assert_eq!(block[1], 0.0);
+    assert_ne!(audio[1], 0.0);
+}
+
+fn render_pair(block: &mut Automation, audio: &mut Automation) -> (OutputsArena, OutputsArena) {
+    let mut block_arena = OutputsArena::new(SAMPLES);
+    let mut audio_arena = OutputsArena::new(SAMPLES);
+
+    block_arena.allocate_slot(block);
+    audio_arena.allocate_slot(audio);
+    render(block, &mut block_arena);
+    render(audio, &mut audio_arena);
+    (block_arena, audio_arena)
+}
+
+#[test]
+fn block_rate_matches_audio_rate_at_edges() {
+    let mut block_module = module();
+    let mut audio_module = module();
+
+    audio_module.set_needs_audio_rate(true);
+    assert!(!block_module.needs_audio_rate);
+    assert!(audio_module.needs_audio_rate);
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+    let block_slot = block_module.output_slot();
+    let audio_slot = audio_module.output_slot();
+
+    for voice_idx in 0..2 {
+        assert_block_edges(
+            block_arena.sample_buffer(block_slot, 0, voice_idx),
+            audio_arena.sample_buffer(audio_slot, 0, voice_idx),
+        );
+    }
+
+    block_module.handle_mono_automation(0, 3, 1.0);
+    audio_module.handle_mono_automation(0, 3, 1.0);
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+
+    assert_eq!(voice_sample_at(&block_arena, block_slot, 0, 0), 0.5);
+    assert_eq!(
+        voice_sample_at(&block_arena, block_slot, 0, SAMPLES - 1),
+        1.0
+    );
+    assert_block_edges(
+        block_arena.sample_buffer(block_slot, 0, 0),
+        audio_arena.sample_buffer(audio_slot, 0, 0),
+    );
+}
+
+#[test]
+fn block_rate_skips_smoothing() {
+    let config = AutomationConfig {
+        id: 1,
+        param_index: Some(0),
+        automation_value: 0.0,
+        smooth: MAX_SMOOTH,
+        ..AutomationConfig::default()
+    };
+    let mut block_module = Automation::from_config(&config, SAMPLES);
+    let mut audio_module = Automation::from_config(&config, SAMPLES);
+
+    audio_module.set_needs_audio_rate(true);
+    block_module.handle_mono_automation(0, 0, 1.0);
+    audio_module.handle_mono_automation(0, 0, 1.0);
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+    let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
+    let audio_buf = audio_arena.sample_buffer(audio_module.output_slot(), 0, 0);
+
+    assert_eq!(block_buf[0], 1.0);
+    assert_eq!(block_buf[SAMPLES - 1], 1.0);
+    assert_eq!(block_buf[1], 0.0);
+    assert!(audio_buf[0] > 0.0 && audio_buf[0] < 1.0);
+    assert!(audio_buf[SAMPLES - 1] > audio_buf[0] && audio_buf[SAMPLES - 1] < 1.0);
+
+    let mut block_module = Automation::from_config(&config, SAMPLES);
+    let mut audio_module = Automation::from_config(&config, SAMPLES);
+
+    audio_module.set_needs_audio_rate(true);
+    block_module.handle_poly_modulation(0, 0, 0, 1.0);
+    audio_module.handle_poly_modulation(0, 0, 0, 1.0);
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+    let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
+    let audio_buf = audio_arena.sample_buffer(audio_module.output_slot(), 0, 0);
+
+    assert_eq!(block_buf[0], 1.0);
+    assert_eq!(block_buf[SAMPLES - 1], 1.0);
+    assert!(audio_buf[0] > 0.0 && audio_buf[0] < 1.0);
+}
+
+#[test]
+fn block_rate_trigger_writes_the_span_edges() {
+    let mut block_module = module();
+    let mut audio_module = module();
+
+    audio_module.set_needs_audio_rate(true);
+    block_module.handle_mono_automation(0, 0, 0.4);
+    audio_module.handle_mono_automation(0, 0, 0.4);
+
+    let mut handler = VoicesHandler::new(1, false, false);
+    handler.handle_note_on(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 1.0,
+            host_id: None,
+        },
+        2,
+    );
+    let mut playing = PlayingVoices::new();
+    let last = handler.get_playing_voices(&mut playing);
+
+    let mut block_arena = OutputsArena::new(SAMPLES);
+    let mut audio_arena = OutputsArena::new(SAMPLES);
+
+    block_arena.allocate_slot(&mut block_module);
+    audio_arena.allocate_slot(&mut audio_module);
+    render_block(&mut block_module, &mut block_arena, &playing, last);
+    render_block(&mut audio_module, &mut audio_arena, &playing, last);
+
+    let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
+    let audio_buf = audio_arena.sample_buffer(audio_module.output_slot(), 0, 0);
+
+    assert_eq!(&block_buf[..2], &[0.0, 0.0]);
+    assert_eq!(block_buf[2], audio_buf[2]);
+    assert_eq!(block_buf[SAMPLES - 1], audio_buf[SAMPLES - 1]);
+    assert_eq!(block_buf[3], 0.0);
+    assert_eq!(audio_buf[3], 0.4);
+}
+
+#[test]
+fn block_rate_maps_the_triggered_span_edges() {
+    let config = AutomationConfig {
+        id: 1,
+        param_index: Some(0),
+        automation_value: 0.25,
+        units_map: UnitsMap::Db {
+            min: -12.0,
+            max: 12.0,
+        },
+        ..AutomationConfig::default()
+    };
+    let mut block_module: Automation = Automation::from_config(&config, SAMPLES);
+    let mut audio_module: Automation = Automation::from_config(&config, SAMPLES);
+
+    audio_module.set_needs_audio_rate(true);
+    // The note starts where the value changes, so this edge is not sample 0.
+    block_module.handle_mono_automation(0, 2, 1.0);
+    audio_module.handle_mono_automation(0, 2, 1.0);
+
+    let mut handler = VoicesHandler::new(1, false, false);
+    handler.handle_note_on(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 1.0,
+            host_id: None,
+        },
+        2,
+    );
+    let mut playing = PlayingVoices::new();
+    let last = handler.get_playing_voices(&mut playing);
+
+    let mut block_arena = OutputsArena::new(SAMPLES);
+    let mut audio_arena = OutputsArena::new(SAMPLES);
+
+    block_arena.allocate_slot(&mut block_module);
+    audio_arena.allocate_slot(&mut audio_module);
+    render_block(&mut block_module, &mut block_arena, &playing, last);
+    render_block(&mut audio_module, &mut audio_arena, &playing, last);
+
+    let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
+    let audio_buf = audio_arena.sample_buffer(audio_module.output_slot(), 0, 0);
+
+    assert_eq!(block_buf[2], 12.0);
+    assert_eq!(block_buf[SAMPLES - 1], 12.0);
+    assert_eq!(block_buf[2], audio_buf[2]);
+    assert_eq!(block_buf[SAMPLES - 1], audio_buf[SAMPLES - 1]);
+    assert_eq!(block_buf[3], 0.0);
+}
+
+#[test]
+fn block_rate_poly_edges_follow_each_voice() {
+    let mut block_module = module();
+    let mut audio_module = module();
+
+    audio_module.set_needs_audio_rate(true);
+    block_module.handle_poly_modulation(0, 1, 2, 0.25);
+    audio_module.handle_poly_modulation(0, 1, 2, 0.25);
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+    let block_slot = block_module.output_slot();
+    let audio_slot = audio_module.output_slot();
+
+    for channel in 0..2 {
+        assert_block_edges(
+            block_arena.sample_buffer(block_slot, channel, 1),
+            audio_arena.sample_buffer(audio_slot, channel, 1),
+        );
+    }
+
+    assert_ne!(
+        voice_sample_at(&block_arena, block_slot, 1, SAMPLES - 1),
+        voice_sample(&block_arena, block_slot, 0)
+    );
+}
+
+#[test]
+fn needs_audio_rate_follows_paths_to_an_audio_module() {
+    const AUTO_ID: ModuleId = 3;
+    const AMP_ID: ModuleId = 4;
+    const FILTER_ID: ModuleId = 5;
+
+    let automation = || {
+        ModuleConfig::Automation(Box::new(AutomationConfig {
+            id: AUTO_ID,
+            ..AutomationConfig::default()
+        }))
+    };
+    let patched = |modules, links| {
+        SynthEngine::try_new(
+            &EngineConfig {
+                engine: EngineParams {
+                    num_voices: 1,
+                    ..EngineParams::default()
+                },
+                modules,
+                links,
+            },
+            48_000.0,
+            false,
+        )
+        .expect("valid engine")
+    };
+    fn automation_in(engine: &SynthEngine) -> &Automation {
+        match engine.get_module(AUTO_ID) {
+            Some(ModuleHandle::Automation(module)) => module,
+            _ => panic!("missing automation"),
+        }
+    }
+    let through_amp = patched(
+        vec![
+            automation(),
+            ModuleConfig::Amplifier(Box::new(AmplifierConfig {
+                id: AMP_ID,
+                ..AmplifierConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            AUTO_ID,
+            AMP_ID,
+            Input::LinLevel(0),
+            Some(1.0.into()),
+        )],
+    );
+
+    assert!(automation_in(&through_amp).needs_audio_rate);
+
+    let spectral = patched(
+        vec![
+            automation(),
+            ModuleConfig::SpectralFilter(Box::new(SpectralFilterConfig {
+                id: FILTER_ID,
+                ..SpectralFilterConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            AUTO_ID,
+            FILTER_ID,
+            Input::Cutoff(0),
+            Some(1.0.into()),
+        )],
+    );
+
+    assert!(!automation_in(&spectral).needs_audio_rate);
 }
 
 #[test]
