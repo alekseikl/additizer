@@ -25,7 +25,7 @@ use crate::synth_engine::{
     phase::Phase,
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
-        RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceTarget,
+        RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceRouter, VoiceTarget,
     },
     smooth::SmoothedSample,
     synth_module::SynthModule,
@@ -264,133 +264,113 @@ impl<L: LfoLinks> Lfo<L> {
         voice.phase_stolen = false;
     }
 
-    /// Fills every sample. Returns the phase the last sample was read at.
-    fn render_full(
-        output: &mut [Smp],
-        incs: &[Smp],
-        shifts: &[Smp],
-        phase: &mut Phase,
-        wave: &[Smp],
-    ) -> Phase {
-        let mut read = *phase;
-
-        for (out, phase_inc, phase_shift) in izip!(output, incs, shifts) {
-            read = phase.add_normalized(phase_shift.clamp(-1.0, 1.0));
-            *out = Self::read_wave(wave, read);
-            *phase += *phase_inc;
-        }
-
-        read
-    }
-
-    /// Writes the block edges. `inc` and `shift` are constant across `output`.
-    fn write_edges(
-        output: &mut [Smp],
-        phase: &mut Phase,
-        inc: Smp,
-        shift: Smp,
-        wave: &[Smp],
-    ) -> Phase {
-        let len = output.len();
-
-        if len == 0 {
-            return *phase;
-        }
-
-        let shift = shift.clamp(-1.0, 1.0);
-        let first = phase.add_normalized(shift);
-
-        output[0] = Self::read_wave(wave, first);
-
-        if len == 1 {
-            *phase += inc;
-            return first;
-        }
-
-        let at_last = phase.add_steps(inc, len - 1);
-        let last = at_last.add_normalized(shift);
-
-        output[len - 1] = Self::read_wave(wave, last);
-        *phase = at_last + inc;
-        last
-    }
-
     fn process_voice(
         &mut self,
         target: &VoiceTarget,
         outputs: &mut VoicesLayout<SamplesOutput>,
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
-        let channel_idx = target.channel_idx;
-        let voice_idx = target.voice_idx;
         let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
-        let inputs = &self.inputs;
-        let channel = &mut self.channel_params[channel_idx];
-        let voice = self.voices.at_mut(channel_idx, voice_idx);
-        let sample_rate = router.sample_rate();
-        let wave = self.wave.as_slice();
+        let output = voice_output.output();
         let read = if router.audio_rate() {
-            let samples = voice_output.output().len();
-
-            router.param(&inputs.rate, &channel.rate, &mut self.buffers.rate);
-            router.param(
-                &inputs.phase_shift,
-                &channel.phase_shift,
-                &mut self.buffers.phase_shift,
-            );
-            Self::sync_voice(
-                &self.params,
-                voice,
-                self.buffers.rate[0],
-                router.timeline(),
-                target.triggered,
-            );
-            self.params.timebase.map_phase_inc(
-                &mut self.buffers.rate[..samples],
-                router.timeline().tempo(),
-                Phase::freq_phase_mult(sample_rate),
-            );
-
-            Self::render_full(
-                voice_output.output(),
-                &self.buffers.rate[..samples],
-                &self.buffers.phase_shift[..samples],
-                &mut voice.phase,
-                wave,
-            )
+            self.process_audio_rate(&mut router, output, target)
         } else {
-            // One rate and shift for the block. Modulation is the sample at the voice start.
-            let rate = router.scalar_param(&inputs.rate, &channel.rate);
-            let phase_shift = router.scalar_param(&inputs.phase_shift, &channel.phase_shift);
-
-            Self::sync_voice(
-                &self.params,
-                voice,
-                rate,
-                router.timeline(),
-                target.triggered,
-            );
-
-            let mut inc = [rate];
-
-            self.params.timebase.map_phase_inc(
-                &mut inc,
-                router.timeline().tempo(),
-                Phase::freq_phase_mult(sample_rate),
-            );
-
-            Self::write_edges(
-                voice_output.output(),
-                &mut voice.phase,
-                inc[0],
-                phase_shift,
-                wave,
-            )
+            self.process_block_rate(&mut router, output, target)
         };
 
         if router.need_update_ui() {
-            self.audio_end.update_phase(channel_idx, read.normalized());
+            self.audio_end
+                .update_phase(target.channel_idx, read.normalized());
         }
+    }
+
+    fn process_audio_rate<'v, 'f, 'c>(
+        &mut self,
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        output: &mut [Smp],
+        target: &VoiceTarget,
+    ) -> Phase {
+        let samples = output.len();
+        let inputs = &self.inputs;
+        let channel = &mut self.channel_params[target.channel_idx];
+        let voice = self.voices.at_mut(target.channel_idx, target.voice_idx);
+
+        router.param(&inputs.rate, &channel.rate, &mut self.buffers.rate);
+        router.param(
+            &inputs.phase_shift,
+            &channel.phase_shift,
+            &mut self.buffers.phase_shift,
+        );
+        Self::sync_voice(
+            &self.params,
+            voice,
+            self.buffers.rate[0],
+            router.timeline(),
+            target.triggered,
+        );
+        self.params.timebase.map_phase_inc(
+            &mut self.buffers.rate[..samples],
+            router.timeline().tempo(),
+            Phase::freq_phase_mult(router.sample_rate()),
+        );
+
+        let mut read = voice.phase;
+
+        for (out, phase_inc, phase_shift) in izip!(
+            output,
+            &self.buffers.rate[..samples],
+            &self.buffers.phase_shift[..samples],
+        ) {
+            read = voice.phase.add_normalized(phase_shift.clamp(-1.0, 1.0));
+            *out = Self::read_wave(&self.wave, read);
+            voice.phase += *phase_inc;
+        }
+
+        read
+    }
+
+    fn process_block_rate<'v, 'f, 'c>(
+        &mut self,
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        output: &mut [Smp],
+        target: &VoiceTarget,
+    ) -> Phase {
+        // One rate and shift for the block. Modulation is the sample at the voice start.
+        let inputs = &self.inputs;
+        let channel = &mut self.channel_params[target.channel_idx];
+        let voice = self.voices.at_mut(target.channel_idx, target.voice_idx);
+        let rate = router.scalar_param(&inputs.rate, &channel.rate);
+        let phase_shift = router.scalar_param(&inputs.phase_shift, &channel.phase_shift);
+
+        Self::sync_voice(
+            &self.params,
+            voice,
+            rate,
+            router.timeline(),
+            target.triggered,
+        );
+
+        let mut inc = [rate];
+
+        self.params.timebase.map_phase_inc(
+            &mut inc,
+            router.timeline().tempo(),
+            Phase::freq_phase_mult(router.sample_rate()),
+        );
+
+        let inc = inc[0];
+        let len = output.len();
+        let shift = phase_shift.clamp(-1.0, 1.0);
+        let first = voice.phase.add_normalized(shift);
+
+        output[0] = Self::read_wave(&self.wave, first);
+
+        let at_last = voice.phase.add_steps(inc, len - 1);
+        let last = at_last.add_normalized(shift);
+
+        output[len - 1] = Self::read_wave(&self.wave, last);
+        voice.phase = at_last + inc;
+        last
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {

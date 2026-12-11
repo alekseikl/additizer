@@ -170,6 +170,12 @@ stereo/smoothed parameter plumbing.
 - **Buffers are fixed-size.** Time-domain `Buffer` is `[Sample; 257]` (`BUFFER_SIZE`);
   `SpectralBuffer` is `[ComplexSample; 1024]` (`SPECTRAL_BUFFER_SIZE`, `SPECTRUM_BITS == 10`).
   Spectral modules use `realfft`.
+- **I/O buffers are never empty.** `SynthEngine::process` rejects a host block of length 0, and
+  the internal block is that length times oversampling (1 or 2). A voice's sample slice is
+  `buffer[offset..samples]`: an untriggered voice covers the whole block, and a note in this
+  block has an offset strictly before the end (host events are taken only while
+  `timing < sample_to`, then scaled by oversampling). Do not guard `len == 0`. Index the first
+  and last samples directly.
 - **UI ↔ audio only via the link / ring-buffer / triple-buffer mechanism**, never by mutating
   engine state from the UI thread while audio runs. Preset/structural changes go through
   `AddiState` publishes a new engine.
