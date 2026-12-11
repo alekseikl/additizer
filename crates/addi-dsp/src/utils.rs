@@ -11,13 +11,21 @@ pub fn sanitize(value: Smp, min: Smp, max: Smp) -> Smp {
 }
 
 /// `self` when it is finite, otherwise `0`.
-pub(crate) trait SmpUtils {
+pub trait SmpUtils {
     fn finite_or_zero(self) -> Self;
+
+    /// Map a normalized sample from `[0, 1]` to `[-1, 1]`.
+    fn to_bipolar(self) -> Self;
 }
 
 impl SmpUtils for Smp {
     #[inline]
     fn finite_or_zero(self) -> Self {
         if self.is_finite() { self } else { 0.0 }
+    }
+
+    #[inline]
+    fn to_bipolar(self) -> Self {
+        self.mul_add(2.0, -1.0)
     }
 }

@@ -15,7 +15,7 @@ pub use link::{ModMapAudioEnd, ModMapLinks, ModMapUiEnd, ModMapUiLink, UiEvent};
 use addi_dsp::{
     filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
     segments::rel_segments::RelSegments,
-    utils::sanitize,
+    utils::{SmpUtils, sanitize},
 };
 
 use crate::synth_engine::{
@@ -25,7 +25,7 @@ use crate::synth_engine::{
     map_in_place,
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
-        RouterFactory, SamplesOutput, Units, VoiceTarget,
+        RouterFactory, SamplesOutput, Units, VoiceRouter, VoiceTarget,
     },
     smooth::SmoothedSample,
     synth_module::SynthModule,
@@ -158,6 +158,7 @@ pub struct ModMap<L: ModMapLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    needs_audio_rate: bool,
 }
 
 impl<L: ModMapLinks> ModMap<L> {
@@ -193,6 +194,7 @@ impl<L: ModMapLinks> ModMap<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            needs_audio_rate: false,
         };
 
         module.bake_table();
@@ -242,15 +244,29 @@ impl<L: ModMapLinks> ModMap<L> {
         self.table[end + 1] = last;
     }
 
+    /// Curve and bipolar range. Amount and smoothing stay with the voice.
     fn process_voice(
         &mut self,
         target: &VoiceTarget,
         outputs: &mut VoicesLayout<SamplesOutput>,
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
         let output = voice_output.output();
 
+        if router.audio_rate() {
+            self.process_audio_rate(&mut router, output, target);
+        } else {
+            self.process_block_rate(&mut router, output, target);
+        }
+    }
+
+    fn process_audio_rate<'v, 'f, 'c>(
+        &mut self,
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        output: &mut [Smp],
+        target: &VoiceTarget,
+    ) {
         output.copy_from_slice(router.direct(self.inputs.control));
 
         if router.need_update_ui() {
@@ -306,6 +322,41 @@ impl<L: ModMapLinks> ModMap<L> {
         }
     }
 
+    fn process_block_rate<'v, 'f, 'c>(
+        &mut self,
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        output: &mut [Smp],
+        target: &VoiceTarget,
+    ) {
+        // One amount for the block, read at the voice start. The two input edges are mapped.
+        let (mut first, mut last) = router.direct_scalar(self.inputs.control);
+
+        if router.need_update_ui() {
+            self.audio_end.update_probe(target.channel_idx, last);
+        }
+
+        if self.remap {
+            first = read_table(&self.table, first);
+            last = read_table(&self.table, last);
+        }
+
+        if self.params.bipolar {
+            first = first.to_bipolar();
+            last = last.to_bipolar();
+        }
+
+        let amount = &self.channel_params[target.channel_idx].amount;
+        let amount = router
+            .scalar_param(&self.inputs.amount, amount)
+            .clamp(0.0, 1.0);
+
+        first *= amount;
+        last *= amount;
+
+        output[0] = first;
+        output[output.len() - 1] = last;
+    }
+
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
             .for_module(|rf| {
@@ -346,6 +397,10 @@ impl<L: ModMapLinks> SynthModule for ModMap<L> {
 
     fn set_output_slot(&mut self, slot: usize) {
         self.output_slot = slot;
+    }
+
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {
+        self.needs_audio_rate = needs_audio_rate;
     }
 
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {

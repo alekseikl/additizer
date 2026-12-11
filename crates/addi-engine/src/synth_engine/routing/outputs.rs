@@ -63,6 +63,18 @@ impl SamplesOutput {
 
         self.buffer()[index]
     }
+
+    /// First and last sample of `[start, end)`. A block-rate buffer is not expanded.
+    pub(super) fn edges(&self, start: usize, end: usize) -> (Smp, Smp) {
+        let buf = self.buffer();
+        let end = end.min(buf.len());
+
+        if start >= end {
+            return (0.0, 0.0);
+        }
+
+        (buf[start], buf[end - 1])
+    }
 }
 
 /// Linear ramp from `buf[0]` to `buf[len - 1]`. Those two samples stay as written.

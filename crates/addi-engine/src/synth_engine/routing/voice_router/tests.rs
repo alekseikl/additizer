@@ -1590,3 +1590,70 @@ fn block_rate_one_sample_is_the_whole_buffer() {
         assert_eq!(router.direct(Some(source_slot)), &[5.0]);
     });
 }
+
+#[test]
+fn direct_scalar_reads_both_edges_without_expanding() {
+    let mut rig = Rig::new(vec![]);
+    let source_slot = rig.alloc_control();
+    let reader = rig.alloc_control();
+    let voice = target(0, 0, None, false);
+
+    write_block_edges(&mut rig, source_slot, &voice, 2.0, 9.0);
+
+    rig.with_control_slot(reader, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, reader);
+        let (router, _) = factory.for_voice(&voice, outputs, false);
+
+        assert_eq!(router.direct_scalar(Some(source_slot)), (2.0, 9.0));
+        assert_eq!(router.direct_scalar(None), (0.0, 0.0));
+    });
+
+    assert!(!rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
+    assert_eq!(rig.arena.samples[source_slot].at(0, 0).buffer()[1], 99.0);
+}
+
+#[test]
+fn direct_scalar_follows_the_trigger_offset() {
+    let mut rig = Rig::new(vec![]);
+    let source_slot = rig.alloc_control();
+    let reader = rig.alloc_control();
+    let voice = target(0, 0, Some(2), false);
+
+    write_block_edges(&mut rig, source_slot, &voice, 1.0, 4.0);
+
+    rig.with_control_slot(reader, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, reader);
+        let (router, _) = factory.for_voice(&voice, outputs, false);
+
+        assert_eq!(router.direct_scalar(Some(source_slot)), (1.0, 4.0));
+    });
+
+    assert_eq!(rig.arena.samples[source_slot].at(0, 0).buffer()[0], 0.0);
+    assert_eq!(rig.arena.samples[source_slot].at(0, 0).buffer()[2], 1.0);
+    assert!(!rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
+}
+
+#[test]
+fn direct_scalar_one_sample_is_both_edges() {
+    let mut rig = Rig::new(vec![]);
+    let source_slot = rig.alloc_control();
+    let reader = rig.alloc_control();
+    let voice = target(0, 0, Some(SAMPLES - 1), false);
+
+    rig.with_control_slot(source_slot, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, source_slot);
+        let (_, mut rendered) = factory.for_voice(&voice, outputs, false);
+        let block = rendered.output();
+
+        block[0] = 5.0;
+    });
+
+    rig.with_control_slot(reader, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, reader);
+        let (router, _) = factory.for_voice(&voice, outputs, false);
+
+        assert_eq!(router.direct_scalar(Some(source_slot)), (5.0, 5.0));
+    });
+
+    assert!(!rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
+}

@@ -731,6 +731,24 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, ControlRouterType, A
         self.scalar(input, value)
     }
 
+    /// Direct control source as `(first, last)` of this voice's span.
+    /// A block-rate buffer stays unexpanded.
+    pub fn direct_scalar(&self, slot: Option<usize>) -> (Smp, Smp) {
+        let start = self.state.offset;
+        let end = self.factory.ctx.params.samples;
+
+        match slot {
+            Some(slot) => self.factory.ctx.outputs_arena.sample_edges(
+                slot,
+                self.target.channel_idx,
+                self.target.voice_idx,
+                start,
+                end,
+            ),
+            None => (0.0, 0.0),
+        }
+    }
+
     /// Direct control source, aligned with the audio block.
     /// A block-rate source is lerped between its two edge samples.
     pub fn direct(&self, slot: Option<usize>) -> &[Smp] {

@@ -117,6 +117,20 @@ impl OutputsArena {
         }
     }
 
+    /// Edge samples of `[start, end)` without expanding a block-rate buffer.
+    pub(super) fn sample_edges(
+        &self,
+        slot: usize,
+        channel_idx: usize,
+        voice_idx: usize,
+        start: usize,
+        end: usize,
+    ) -> (Smp, Smp) {
+        self.samples[slot]
+            .at(channel_idx, voice_idx)
+            .edges(start, end)
+    }
+
     /// Active samples of one voice. A block-rate buffer is lerped between its edges first.
     pub(super) fn get_buff(
         &self,
@@ -235,6 +249,17 @@ impl OutputsArena {
         voice_idx: usize,
     ) -> &[Smp] {
         self.samples[slot].at(channel_idx, voice_idx).buffer()
+    }
+
+    pub(crate) fn sample_buffer_mut(
+        &mut self,
+        slot: usize,
+        channel_idx: usize,
+        voice_idx: usize,
+    ) -> &mut [Smp] {
+        self.samples[slot]
+            .at_mut(channel_idx, voice_idx)
+            .buffer_mut()
     }
 }
 
