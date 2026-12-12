@@ -2,11 +2,9 @@ use std::array;
 
 mod config;
 mod link;
+mod region_out;
 pub mod stub;
 mod timebase;
-
-#[cfg(test)]
-mod tests;
 
 pub use config::SegmentsEnvelopeConfig;
 use config::{MAX_PHASE_SHIFT, MAX_RATE, MIN_PHASE_SHIFT, MIN_RATE};
@@ -14,13 +12,11 @@ pub use link::{
     SegmentsEnvelopeAudioEnd, SegmentsEnvelopeLinks, SegmentsEnvelopeUiEnd, SegmentsEnvelopeUiLink,
     UiEvent,
 };
+use region_out::SpanOut;
 pub use timebase::Timebase;
 
 use addi_dsp::{
-    segments::{
-        rel_segments::{RelSegments, SegPoint},
-        render_segment,
-    },
+    segments::rel_segments::{RelSegments, SegPoint},
     utils::sanitize,
 };
 
@@ -101,7 +97,7 @@ impl Stage {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Release {
     None,
     Pending(usize),
@@ -189,7 +185,17 @@ pub struct SegmentsEnvelope<L: SegmentsEnvelopeLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    needs_audio_rate: bool,
     voices: VoicesLayout<Voice>,
+}
+
+struct RenderCtx<'a> {
+    segments: &'a RelSegments,
+    voice: &'a mut Voice,
+    output: &'a mut [Smp],
+    level: Smp,
+    phase_step: Smp,
+    audio_rate: bool,
 }
 
 impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
@@ -217,6 +223,7 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            needs_audio_rate: false,
             voices: new_voices_layout(),
         }
     }
@@ -368,58 +375,61 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
         }
     }
 
-    fn render_region(segments: &RelSegments, voice: &mut Voice, out: &mut [Smp], phase_step: Smp) {
-        let len = out.len();
-        let mut pos = 0;
+    /// `Ok` — this stage covers the rest of the region.
+    /// `Err(written)` — this stage ended after `written` samples.
+    fn render_stage(ctx: &mut RenderCtx<'_>, pos: usize, len: usize) -> Result<(), usize> {
+        let mut out = SpanOut {
+            buf: ctx.output,
+            pos,
+            len,
+            audio_rate: ctx.audio_rate,
+            level: &mut ctx.level,
+        };
 
-        while pos < len {
-            match voice.stage {
-                Stage::Sustain => {
-                    out[pos..].fill(Self::sustain_level(segments, voice.last_level));
-                }
-                Stage::Done => {
-                    out[pos..].fill(Self::rest_level(segments, voice));
-                }
-                Stage::Trigger(_) => unreachable!("trigger is applied before render"),
-                Stage::Segment {
-                    index, position, ..
-                } => {
-                    let start = Self::segment_start(segments, voice, index);
-                    let end = segments.point(index + 1);
-                    let width = end.x - start.x;
-                    let mut result = Err(0);
+        match ctx.voice.stage {
+            Stage::Sustain => {
+                out.constant(Self::sustain_level(ctx.segments, ctx.voice.last_level));
+                Ok(())
+            }
+            Stage::Done => {
+                out.constant(Self::rest_level(ctx.segments, ctx.voice));
+                Ok(())
+            }
+            Stage::Trigger(_) => unreachable!("trigger is applied before render"),
+            Stage::Segment {
+                index,
+                position,
+                start,
+            } => {
+                let from = Self::segment_start(ctx.segments, ctx.voice, index);
+                let to = ctx.segments.point(index + 1);
+                let width = to.x - from.x;
+                let result = if width > 0.0 {
+                    out.segment(position, ctx.phase_step / width, from.y..to.y, from.curve)
+                } else {
+                    Err(0)
+                };
 
-                    if width > 0.0 {
-                        result = render_segment(
-                            &mut out[pos..],
+                match result {
+                    Ok(position) => {
+                        ctx.voice.stage = Stage::Segment {
+                            index,
                             position,
-                            phase_step / width,
-                            start.y..end.y,
-                            start.curve,
-                        );
+                            start,
+                        };
+                        Ok(())
                     }
-
-                    match result {
-                        Ok(position) => {
-                            if let Stage::Segment { position: at, .. } = &mut voice.stage {
-                                *at = position;
-                            }
-                        }
-                        Err(written) => {
-                            pos += written;
-                            voice.stage = Self::next_stage(
-                                segments,
-                                index,
-                                voice.release.note_on(),
-                                phase_step,
-                            );
-                            continue;
-                        }
+                    Err(written) => {
+                        ctx.voice.stage = Self::next_stage(
+                            ctx.segments,
+                            index,
+                            ctx.voice.release.note_on(),
+                            ctx.phase_step,
+                        );
+                        Err(written)
                     }
                 }
             }
-
-            break;
         }
     }
 
@@ -467,7 +477,7 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
     ) {
         let channel_idx = target.channel_idx;
         let voice_idx = target.voice_idx;
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
         let sample_rate = router.sample_rate();
         let tempo = router.timeline().tempo();
         let rate = router.scalar(&self.inputs.rate, self.channel_params[channel_idx].rate);
@@ -497,32 +507,43 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
             Release::Pending(offset) => Some(router.block_to_voice_offset(offset)),
             Release::None | Release::Releasing(_) => None,
         };
-        let segments = &self.params.segments;
         let out = voice_output.output();
         let len = out.len();
         let mut pos = 0;
         let mut release_at = release_at.map(|at| at.min(len));
+        let mut ctx = RenderCtx {
+            segments: &self.params.segments,
+            level: voice.last_level,
+            voice,
+            output: out,
+            phase_step,
+            audio_rate: router.audio_rate(),
+        };
 
         while pos < len {
             let end = release_at.unwrap_or(len).max(pos);
 
-            Self::render_region(segments, voice, &mut out[pos..end], phase_step);
+            while pos < end {
+                match Self::render_stage(&mut ctx, pos, end - pos) {
+                    Ok(()) => break,
+                    Err(written) => pos += written,
+                }
+            }
 
             pos = end;
 
             if release_at.take().is_some() {
-                let level = out[..pos].last().copied().unwrap_or(voice.last_level);
-                Self::begin_release(segments, voice, level);
+                Self::begin_release(ctx.segments, ctx.voice, ctx.level);
             }
         }
 
-        voice.last_level = out.last().copied().unwrap_or_default();
+        ctx.voice.last_level = ctx.output.last().copied().unwrap_or_default();
 
         if router.need_update_ui() {
             self.audio_end.update_phase(
                 channel_idx,
-                Self::playhead_phase(segments, voice.stage),
-                Self::playhead_level(segments, voice),
+                Self::playhead_phase(ctx.segments, ctx.voice.stage),
+                Self::playhead_level(ctx.segments, ctx.voice),
             );
         }
     }
@@ -559,6 +580,10 @@ impl<L: SegmentsEnvelopeLinks> SynthModule for SegmentsEnvelope<L> {
 
     fn set_output_slot(&mut self, slot: usize) {
         self.output_slot = slot;
+    }
+
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {
+        self.needs_audio_rate = needs_audio_rate;
     }
 
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {
@@ -635,3 +660,6 @@ impl<L: SegmentsEnvelopeLinks> SynthModule for SegmentsEnvelope<L> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

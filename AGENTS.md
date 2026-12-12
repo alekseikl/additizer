@@ -184,6 +184,8 @@ stereo/smoothed parameter plumbing.
   Oscillator unison: up to 16 (`MAX_UNISON_VOICES`).
 - Prefer `parking_lot` locks, `rustc_hash::FxHashMap`, `smallvec`, and `enum_dispatch`
   consistent with existing code.
+- **Visibility inside a private module.** An item in a non-`pub` module that is not re-exported
+  uses `pub`, not `pub(super)`. The private module is already the visibility boundary.
 
 ## Gotchas
 

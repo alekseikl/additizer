@@ -63,7 +63,7 @@ pub(super) fn sample_end(x: Smp, steps: usize) -> usize {
     ((x * steps as Smp).floor() + 1.0).min(steps as Smp + 1.0) as usize
 }
 
-pub(super) struct Curve<'a> {
+pub struct Curve<'a> {
     out: &'a mut [Smp],
     t: WideSmp,
     step: WideSmp,
@@ -75,7 +75,7 @@ pub(super) struct Curve<'a> {
 impl Curve<'_> {
     /// Fill `out` along a segment. Sample `i` is read at progress `t + i * t_step`.
     /// `t` is 0 at `level.start` and 1 at `level.end`.
-    pub(super) fn render(
+    pub fn render(
         out: &mut [Smp],
         t: Smp,
         t_step: Smp,

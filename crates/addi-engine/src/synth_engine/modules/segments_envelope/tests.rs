@@ -1,7 +1,18 @@
 use addi_dsp::segments::rel_segments::RelSegments;
 
 use super::*;
-use crate::synth_engine::{routing::VoiceEvent, voices_handler::DecayingVoice};
+use crate::synth_engine::{
+    EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig, ModuleHandle,
+    ModuleId, Note, PITCH_MODULE_ID, SmoothedSampleParams, SynthEngine,
+    amplifier::AmplifierConfig,
+    mod_map::ModMapConfig,
+    oscillator::OscillatorConfig,
+    routing::{OutputsArena, ProcessContext, ProcessParams, VoiceEvent},
+    spectral_filter::SpectralFilterConfig,
+    stub::AudioEnd,
+    synth_module::SynthModule,
+    voices_handler::{DecayingVoice, PlayingVoice, PlayingVoices, VoicesHandler},
+};
 
 fn reset_event(voice_idx: usize, replaced_voice_idx: Option<usize>) -> VoiceEvent {
     VoiceEvent::Reset {
@@ -65,17 +76,24 @@ fn render_playback(
     let out = &mut out[..len];
     let mut pos = 0;
     let mut release_at = release_at.map(|at| at.min(len));
-    let segments = &env.params.segments;
+    let mut ctx = RenderCtx {
+        segments: &env.params.segments,
+        level: voice.last_level,
+        voice: &mut voice,
+        output: out,
+        phase_step,
+        audio_rate: true,
+    };
 
     while pos < len {
         let end = release_at.unwrap_or(len).max(pos);
 
-        SegmentsEnvelope::<stub::Links>::render_region(
-            segments,
-            &mut voice,
-            &mut out[pos..end],
-            phase_step,
-        );
+        while pos < end {
+            match SegmentsEnvelope::<stub::Links>::render_stage(&mut ctx, pos, end - pos) {
+                Ok(()) => break,
+                Err(written) => pos += written,
+            }
+        }
 
         pos = end;
 
@@ -83,16 +101,11 @@ fn render_playback(
             break;
         }
 
-        let level = if pos == 0 {
-            voice.last_level
-        } else {
-            out[pos - 1]
-        };
-        SegmentsEnvelope::<stub::Links>::begin_release(segments, &mut voice, level);
+        SegmentsEnvelope::<stub::Links>::begin_release(ctx.segments, ctx.voice, ctx.level);
     }
 
-    voice.last_level = out.last().copied().unwrap_or_default();
-    voice
+    ctx.voice.last_level = ctx.output.last().copied().unwrap_or_default();
+    *ctx.voice
 }
 
 fn render_stage(
@@ -642,4 +655,331 @@ fn note_off_is_stored_until_the_voice_is_reset() {
 
     assert!(matches!(env.voices.at(0, 0).release, Release::None));
     assert!(matches!(env.voices.at(1, 0).release, Release::None));
+}
+
+const SAMPLE_RATE: Smp = 4_800.0;
+const BLOCK: usize = 64;
+const SENTINEL: Smp = -7.0;
+
+fn curved_segments() -> RelSegments {
+    let mut segments =
+        RelSegments::from_points(&[(0.0, 0.15), (0.35, 0.9), (0.7, 0.4), (1.0, 0.2)], false);
+
+    segments.set_power(0, 0.8);
+    segments.set_power(1, -0.5);
+    segments.set_smooth(2, true);
+    assert!(segments.set_loop_point(Some(1)));
+    assert!(segments.set_release_point(Some(2)));
+    segments
+}
+
+fn fast_envelope() -> SegmentsEnvelope {
+    SegmentsEnvelope::from_config(&SegmentsEnvelopeConfig {
+        id: 1,
+        rate: StereoSample::new(0.01, 0.02),
+        phase_shift: StereoSample::new(0.1, 0.55),
+        segments: curved_segments(),
+        ..SegmentsEnvelopeConfig::default()
+    })
+}
+
+fn note(midi: u8) -> Note {
+    Note {
+        channel: 0,
+        note: midi,
+        velocity: 1.0,
+        host_id: None,
+    }
+}
+
+fn triggered_at(index: usize, offset: usize) -> PlayingVoice {
+    let mut handler = VoicesHandler::new(8, false, false);
+
+    for i in 0..=index {
+        handler.handle_note_on(note(60 + i as u8), offset);
+    }
+
+    let mut playing = PlayingVoices::new();
+    handler.get_playing_voices(&mut playing);
+
+    playing
+        .into_iter()
+        .find(|voice| voice.voice_idx() == index)
+        .expect("allocated voice")
+}
+
+fn release_event(voice_idx: usize, offset: usize) -> VoiceEvent {
+    VoiceEvent::Release {
+        voice_idx,
+        velocity: 0.0,
+        offset,
+    }
+}
+
+struct Rig {
+    arena: OutputsArena,
+    audio_end: AudioEnd,
+}
+
+impl Rig {
+    fn new(env: &mut SegmentsEnvelope) -> Self {
+        let mut arena = OutputsArena::new(128);
+
+        arena.allocate_slot(env);
+
+        Self {
+            arena,
+            audio_end: AudioEnd,
+        }
+    }
+
+    fn process(
+        &mut self,
+        env: &mut SegmentsEnvelope,
+        voice: PlayingVoice,
+        block: usize,
+        trigger_stage: bool,
+    ) {
+        let has_triggered_voices = voice.triggered().is_some();
+        let last_voice_idx = Some(voice.voice_idx());
+        let voices = [voice];
+        let mut ctx = ProcessContext {
+            outputs_arena: &mut self.arena,
+            audio_end: &mut self.audio_end,
+            params: ProcessParams {
+                trigger_stage,
+                has_triggered_voices,
+                samples: block,
+                sample_rate: SAMPLE_RATE,
+                timeline: HostTimeline::new(f64::from(SAMPLE_RATE), 120.0, 0.0, 0.0),
+                needs_update_ui: false,
+                smooth: SmoothedSampleParams::new(SAMPLE_RATE),
+                active_voices: &voices,
+                last_voice_idx,
+            },
+        };
+
+        env.process(&mut ctx);
+    }
+
+    fn paint(&mut self, env: &SegmentsEnvelope, value: Smp) {
+        for channel in 0..NUM_CHANNELS {
+            self.arena
+                .sample_buffer_mut(env.output_slot, channel, 0)
+                .fill(value);
+        }
+    }
+
+    fn samples(&self, env: &SegmentsEnvelope, channel: usize) -> &[Smp] {
+        self.arena.sample_buffer(env.output_slot, channel, 0)
+    }
+}
+
+struct Pair {
+    block: SegmentsEnvelope,
+    audio: SegmentsEnvelope,
+    block_rig: Rig,
+    audio_rig: Rig,
+}
+
+impl Pair {
+    fn new() -> Self {
+        let mut block = fast_envelope();
+        let mut audio = fast_envelope();
+
+        audio.set_needs_audio_rate(true);
+
+        let block_rig = Rig::new(&mut block);
+        let audio_rig = Rig::new(&mut audio);
+
+        Self {
+            block,
+            audio,
+            block_rig,
+            audio_rig,
+        }
+    }
+
+    fn events(&mut self, events: &[VoiceEvent]) {
+        self.block.process_events(events);
+        self.audio.process_events(events);
+    }
+
+    fn step(&mut self, voice: PlayingVoice, trigger: bool, offset: usize) {
+        self.block_rig.paint(&self.block, SENTINEL);
+        self.block_rig
+            .process(&mut self.block, voice, BLOCK, trigger);
+        self.audio_rig
+            .process(&mut self.audio, voice, BLOCK, trigger);
+
+        for channel in 0..NUM_CHANNELS {
+            let left = self.block.voices.at(channel, 0);
+            let right = self.audio.voices.at(channel, 0);
+
+            assert_eq!(left.stage, right.stage);
+            assert_eq!(left.release, right.release);
+            assert!((left.last_level - right.last_level).abs() < 1e-5);
+
+            let block_buf = self.block_rig.samples(&self.block, channel);
+            let audio_buf = self.audio_rig.samples(&self.audio, channel);
+
+            assert!((block_buf[offset] - audio_buf[offset]).abs() < 1e-5);
+            assert!((block_buf[BLOCK - 1] - audio_buf[BLOCK - 1]).abs() < 1e-5);
+
+            for (index, sample) in block_buf
+                .iter()
+                .enumerate()
+                .take(BLOCK - 1)
+                .skip(offset + 1)
+            {
+                assert_eq!(*sample, SENTINEL, "channel {channel} sample {index}");
+            }
+        }
+    }
+}
+
+#[test]
+fn block_rate_matches_audio_rate_at_edges() {
+    let mut pair = Pair::new();
+
+    assert!(!pair.block.needs_audio_rate);
+    assert!(pair.audio.needs_audio_rate);
+
+    pair.events(&[reset_event(0, None)]);
+    pair.step(triggered_at(0, 8), true, 8);
+    pair.events(&[release_event(0, 5)]);
+    pair.step(PlayingVoice::new(0, 60), false, 0);
+    pair.step(PlayingVoice::new(0, 60), false, 0);
+
+    pair.events(&[reset_event(0, None)]);
+    pair.step(triggered_at(0, BLOCK - 1), true, BLOCK - 1);
+
+    pair.block.set_timebase(Timebase::Hold);
+    pair.audio.set_timebase(Timebase::Hold);
+    pair.events(&[reset_event(0, None)]);
+    pair.step(triggered_at(0, 0), true, 0);
+}
+
+fn patched(modules: Vec<ModuleConfig>, links: Vec<LinkConfig>) -> SynthEngine {
+    SynthEngine::try_new(
+        &EngineConfig {
+            engine: EngineParams {
+                num_voices: 1,
+                ..EngineParams::default()
+            },
+            modules,
+            links,
+        },
+        SAMPLE_RATE,
+        false,
+    )
+    .expect("valid engine")
+}
+
+fn envelope_in(engine: &SynthEngine) -> &SegmentsEnvelope {
+    match engine.get_module(ENV_ID) {
+        Some(ModuleHandle::SegmentsEnvelope(env)) => env,
+        _ => panic!("missing segments envelope"),
+    }
+}
+
+const ENV_ID: ModuleId = 3;
+const AMP_ID: ModuleId = 4;
+const MAP_ID: ModuleId = 5;
+const FILTER_ID: ModuleId = 6;
+const OSC_ID: ModuleId = 7;
+
+#[test]
+fn needs_audio_rate_follows_paths_to_an_audio_module() {
+    let envelope = || {
+        ModuleConfig::SegmentsEnvelope(Box::new(SegmentsEnvelopeConfig {
+            id: ENV_ID,
+            ..SegmentsEnvelopeConfig::default()
+        }))
+    };
+    let dead_end = patched(
+        vec![
+            envelope(),
+            ModuleConfig::ModMap(Box::new(ModMapConfig {
+                id: MAP_ID,
+                ..ModMapConfig::default()
+            })),
+        ],
+        vec![LinkConfig::direct(ENV_ID, MAP_ID, Input::Control(0))],
+    );
+    assert!(
+        !envelope_in(&dead_end).needs_audio_rate,
+        "control_audio into a module that never reaches audio stays block-rate"
+    );
+
+    let through_map = patched(
+        vec![
+            envelope(),
+            ModuleConfig::ModMap(Box::new(ModMapConfig {
+                id: MAP_ID,
+                ..ModMapConfig::default()
+            })),
+            ModuleConfig::Amplifier(Box::new(AmplifierConfig {
+                id: AMP_ID,
+                ..AmplifierConfig::default()
+            })),
+        ],
+        vec![
+            LinkConfig::direct(ENV_ID, MAP_ID, Input::Control(0)),
+            LinkConfig::mixed(MAP_ID, AMP_ID, Input::LinLevel(0), Some(1.0.into())),
+        ],
+    );
+    assert!(envelope_in(&through_map).needs_audio_rate);
+
+    let spectral = patched(
+        vec![
+            envelope(),
+            ModuleConfig::SpectralFilter(Box::new(SpectralFilterConfig {
+                id: FILTER_ID,
+                ..SpectralFilterConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            ENV_ID,
+            FILTER_ID,
+            Input::Cutoff(0),
+            Some(1.0.into()),
+        )],
+    );
+    assert!(
+        !envelope_in(&spectral).needs_audio_rate,
+        "a spectral module is a barrier"
+    );
+
+    let modules = vec![
+        envelope(),
+        ModuleConfig::Oscillator(Box::new(OscillatorConfig {
+            id: OSC_ID,
+            ..OscillatorConfig::default()
+        })),
+    ];
+    let glide = patched(
+        modules.clone(),
+        vec![LinkConfig::mixed(
+            ENV_ID,
+            PITCH_MODULE_ID,
+            Input::Glide(0),
+            Some(1.0.into()),
+        )],
+    );
+    assert!(
+        !envelope_in(&glide).needs_audio_rate,
+        "InputMeta::control stops the audio-rate path"
+    );
+
+    let shift = patched(
+        modules,
+        vec![LinkConfig::mixed(
+            ENV_ID,
+            PITCH_MODULE_ID,
+            Input::PitchShift(0),
+            Some(1.0.into()),
+        )],
+    );
+    assert!(envelope_in(&shift).needs_audio_rate);
 }
