@@ -17,6 +17,12 @@ use std::sync::Arc;
 
 const DEFAULT_TEMPO: f64 = 120.0;
 
+/// Work deferred off the audio thread. The engine variant exists so a replaced
+/// instance is dropped on the background worker instead of inside `process`.
+pub enum BackgroundTask {
+    DeallocEngine(Box<SynthEngine<PluginLinks>>),
+}
+
 pub struct Additizer {
     addi_state: Arc<AddiState>,
     engine: Option<Box<SynthEngine<PluginLinks>>>,
@@ -53,7 +59,13 @@ impl Plugin for Additizer {
 
     type Editor = EguiEditor<PluginEditor>;
     type SysExMessage = ();
-    type BackgroundTask = ();
+    type BackgroundTask = BackgroundTask;
+
+    fn task_executor(&mut self) -> TaskExecutor<Self> {
+        Box::new(|task| match task {
+            BackgroundTask::DeallocEngine(engine) => drop(engine),
+        })
+    }
 
     fn state(&self) -> Arc<dyn PluginState> {
         self.addi_state.clone()
@@ -91,9 +103,9 @@ impl Plugin for Additizer {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         if let Some(engine) = self.addi_state.try_take_engine() {
-            nice_assert_no_alloc::permit_alloc(|| {
-                self.engine = Some(engine);
-            });
+            if let Some(old) = self.engine.replace(engine) {
+                context.execute_background(BackgroundTask::DeallocEngine(old));
+            }
         }
 
         let Some(synth) = self.engine.as_mut() else {

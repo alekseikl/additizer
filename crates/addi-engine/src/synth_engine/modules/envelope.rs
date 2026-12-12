@@ -300,7 +300,6 @@ impl<L: EnvelopeLinks> Envelope<L> {
             audio_rate: ctx.rt.audio_rate(),
             level: &mut ctx.last_level,
         };
-        let t_step = ctx.t_step;
         let ins = ctx.inputs;
         let ch = ctx.channel;
 
@@ -317,7 +316,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 &mut out,
                 position,
                 Self::time(ctx.rt.scalar(&ins.delay, ch.delay)),
-                t_step,
+                ctx.t_step,
                 ctx.start_level..ctx.start_level,
                 CurveParam::default(),
             )
@@ -327,7 +326,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 &mut out,
                 position,
                 Self::time(ctx.rt.scalar(&ins.attack, ch.attack)),
-                t_step,
+                ctx.t_step,
                 ctx.start_level..1.0,
                 Self::slope_curve(ctx.params.attack_slope),
             )
@@ -337,7 +336,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 &mut out,
                 position,
                 Self::time(ctx.rt.scalar(&ins.hold, ch.hold)),
-                t_step,
+                ctx.t_step,
                 1.0..1.0,
                 CurveParam::default(),
             )
@@ -347,7 +346,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 &mut out,
                 position,
                 Self::time(ctx.rt.scalar(&ins.decay, ch.decay)),
-                t_step,
+                ctx.t_step,
                 1.0..ctx.rt.scalar(&ins.sustain, ch.sustain).clamp_norm(),
                 Self::slope_curve(ctx.params.decay_slope),
             )
@@ -357,7 +356,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 &mut out,
                 position,
                 Self::time(ctx.rt.scalar(&ins.release, ch.release)),
-                t_step,
+                ctx.t_step,
                 level..0.0,
                 Self::slope_curve(ctx.params.release_slope),
             )
@@ -387,7 +386,6 @@ impl<L: EnvelopeLinks> Envelope<L> {
         let voice_idx = target.voice_idx;
         let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
         let voice = self.voices.at_mut(channel_idx, voice_idx);
-        let start_level = voice.start_level;
         let triggered = router.triggered();
         let mut stage = voice.stage;
 
@@ -400,7 +398,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
             .take()
             .map(|offset| router.block_to_voice_offset(offset));
         let last_level = if triggered {
-            start_level
+            voice.start_level
         } else {
             voice.next_frame_value
         };
@@ -410,7 +408,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
         let mut release_at = release_idx.map(|at| at.min(len));
         let mut ctx = StageCtx {
             t_step: router.sample_rate().recip(),
-            start_level,
+            start_level: voice.start_level,
             params: &self.params,
             inputs: &self.inputs,
             channel: &self.channel_params[channel_idx],
