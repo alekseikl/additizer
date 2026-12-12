@@ -14,7 +14,7 @@ pub use link::{
 };
 
 use addi_dsp::segments::{
-    render_segment,
+    SpanOut,
     time_segments::{MAX_POINTS, MAX_SEGMENTS, TimePoint, TimeSegments},
 };
 
@@ -100,7 +100,7 @@ impl Stage {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Release {
     None,
     Pending(usize),
@@ -206,14 +206,25 @@ pub struct MultiEnvelope<L: MultiEnvelopeLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    needs_audio_rate: bool,
     voices: VoicesLayout<Voice>,
     modulated: [PointParams; MAX_POINTS],
     inputs_meta: Vec<InputMeta>,
 }
 
-struct Ctx<'a> {
+struct CurveCtx<'a> {
     segments: &'a TimeSegments,
     modulated: &'a [PointParams; MAX_POINTS],
+}
+
+struct RenderCtx<'a> {
+    curve: CurveCtx<'a>,
+    voice: &'a mut Voice,
+    output: &'a mut [Smp],
+    level: Smp,
+    seconds_per_sample: Smp,
+    sample_rate: Smp,
+    audio_rate: bool,
 }
 
 impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
@@ -241,6 +252,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            needs_audio_rate: false,
             voices: new_voices_layout(),
             modulated: [PointParams::default(); MAX_POINTS],
             inputs_meta: Vec::with_capacity(MAX_POINTS * 2),
@@ -347,7 +359,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         }
     }
 
-    fn playhead_time(ctx: &Ctx, voice: &Voice) -> Smp {
+    fn playhead_time(ctx: &CurveCtx, voice: &Voice) -> Smp {
         match voice.stage {
             Stage::Sustain => ctx
                 .segments
@@ -361,7 +373,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         }
     }
 
-    fn playhead_level(ctx: &Ctx, voice: &Voice) -> Smp {
+    fn playhead_level(ctx: &CurveCtx, voice: &Voice) -> Smp {
         match voice.stage {
             Stage::Sustain => Self::sustain_level(ctx, voice.last_level),
             Stage::Trigger(_) | Stage::Done => Self::rest_level(ctx, voice),
@@ -377,7 +389,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
     }
 
     /// Breakpoint `index` shifted by that point's level offset. The level is clamped once it is read.
-    fn shifted_point(ctx: &Ctx, index: usize) -> TimePoint {
+    fn shifted_point(ctx: &CurveCtx, index: usize) -> TimePoint {
         let mut point = ctx.segments.point(index);
         let offset = ctx
             .modulated
@@ -390,13 +402,13 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
     }
 
     /// End point of segment `index`, shifted by that point's level offset.
-    fn segment_end(ctx: &Ctx, index: usize) -> TimePoint {
+    fn segment_end(ctx: &CurveCtx, index: usize) -> TimePoint {
         Self::shifted_point(ctx, index + 1)
     }
 
     /// Start of segment `index`. A stolen or release level is already an output value,
     /// so the offset is added only to a point taken from the curve.
-    fn segment_start(ctx: &Ctx, voice: &Voice, index: usize) -> TimePoint {
+    fn segment_start(ctx: &CurveCtx, voice: &Voice, index: usize) -> TimePoint {
         if ctx.segments.release_point_idx() == Some(index)
             && let Some(level) = voice.release.level()
         {
@@ -421,7 +433,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
     }
 
     /// Samples in one pass of the loop at the current segment durations.
-    fn loop_samples(ctx: &Ctx, sample_rate: Smp) -> usize {
+    fn loop_samples(ctx: &CurveCtx, sample_rate: Smp) -> usize {
         let Some(start) = ctx.segments.loop_point_idx() else {
             return 0;
         };
@@ -438,7 +450,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
     }
 
     /// Stage after segment `index` finishes.
-    fn next_stage(ctx: &Ctx, index: usize, note_on: bool, sample_rate: Smp) -> Stage {
+    fn next_stage(ctx: &CurveCtx, index: usize, note_on: bool, sample_rate: Smp) -> Stage {
         let next = index + 1;
         let spans = ctx.segments.num_segments();
         let looping = Self::loop_samples(ctx, sample_rate) >= MIN_LOOP_SAMPLES;
@@ -468,7 +480,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         Stage::Done
     }
 
-    fn sustain_level(ctx: &Ctx, fallback: Smp) -> Smp {
+    fn sustain_level(ctx: &CurveCtx, fallback: Smp) -> Smp {
         let Some(index) = ctx.segments.release_point_idx() else {
             return fallback;
         };
@@ -476,7 +488,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         Self::shifted_point(ctx, index).y
     }
 
-    fn rest_level(ctx: &Ctx, voice: &Voice) -> Smp {
+    fn rest_level(ctx: &CurveCtx, voice: &Voice) -> Smp {
         let last = ctx.segments.num_points() - 1;
 
         if ctx.segments.release_point_idx() == Some(last)
@@ -488,7 +500,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         Self::shifted_point(ctx, last).y
     }
 
-    fn begin_release(ctx: &Ctx, voice: &mut Voice, level: Smp) {
+    fn begin_release(ctx: &CurveCtx, voice: &mut Voice, level: Smp) {
         let Some(index) = ctx.segments.release_point_idx() else {
             voice.release = Release::None;
 
@@ -511,67 +523,70 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         }
     }
 
-    fn render_region(
-        ctx: &Ctx,
-        voice: &mut Voice,
-        out: &mut [Smp],
-        seconds_per_sample: Smp,
-        sample_rate: Smp,
-    ) {
-        let len = out.len();
-        let mut pos = 0;
+    /// `Ok` — this stage covers the rest of the region.
+    /// `Err(written)` — this stage ended after `written` samples.
+    fn render_stage(ctx: &mut RenderCtx<'_>, pos: usize, len: usize) -> Result<(), usize> {
+        let mut out = SpanOut {
+            buf: ctx.output,
+            pos,
+            len,
+            audio_rate: ctx.audio_rate,
+            level: &mut ctx.level,
+        };
 
-        while pos < len {
-            match voice.stage {
-                Stage::Sustain => {
-                    let last_level = voice.last_level;
+        match ctx.voice.stage {
+            Stage::Sustain => {
+                out.constant(Self::sustain_level(&ctx.curve, ctx.voice.last_level));
+                Ok(())
+            }
+            Stage::Done => {
+                out.constant(Self::rest_level(&ctx.curve, ctx.voice));
+                Ok(())
+            }
+            Stage::Trigger(_) => unreachable!("trigger is applied before render"),
+            Stage::Segment {
+                index,
+                position,
+                start,
+            } => {
+                let from = Self::segment_start(&ctx.curve, ctx.voice, index);
+                let to = Self::segment_end(&ctx.curve, index);
+                let duration = ctx.curve.modulated[index].duration;
+                let result = if duration > 0.0 {
+                    out.segment(
+                        position,
+                        ctx.seconds_per_sample / duration,
+                        from.y..to.y,
+                        from.curve,
+                    )
+                } else {
+                    Err(0)
+                };
 
-                    out[pos..].fill(Self::sustain_level(ctx, last_level));
-                }
-                Stage::Done => {
-                    out[pos..].fill(Self::rest_level(ctx, voice));
-                }
-                Stage::Trigger(_) => unreachable!("trigger is applied before render"),
-                Stage::Segment {
-                    index, position, ..
-                } => {
-                    let start = Self::segment_start(ctx, voice, index);
-                    let end = Self::segment_end(ctx, index);
-                    let duration = ctx.modulated[index].duration;
-                    let mut result = Err(0);
-
-                    if duration > 0.0 {
-                        result = render_segment(
-                            &mut out[pos..],
+                match result {
+                    Ok(position) => {
+                        ctx.voice.stage = Stage::Segment {
+                            index,
                             position,
-                            seconds_per_sample / duration,
-                            start.y..end.y,
-                            start.curve,
-                        );
+                            start,
+                        };
+                        Ok(())
                     }
-
-                    match result {
-                        Ok(position) => {
-                            if let Stage::Segment { position: at, .. } = &mut voice.stage {
-                                *at = position;
-                            }
-                        }
-                        Err(written) => {
-                            pos += written;
-
-                            let note_on = voice.release.note_on();
-                            voice.stage = Self::next_stage(ctx, index, note_on, sample_rate);
-                            continue;
-                        }
+                    Err(written) => {
+                        ctx.voice.stage = Self::next_stage(
+                            &ctx.curve,
+                            index,
+                            ctx.voice.release.note_on(),
+                            ctx.sample_rate,
+                        );
+                        Err(written)
                     }
                 }
             }
-
-            break;
         }
     }
 
-    fn apply_trigger(ctx: &Ctx, voice: &mut Voice, level: Option<Smp>) {
+    fn apply_trigger(ctx: &CurveCtx, voice: &mut Voice, level: Option<Smp>) {
         voice.stage = Stage::Segment {
             index: 0,
             position: 0.0,
@@ -588,9 +603,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
     ) {
         let channel_idx = target.channel_idx;
         let voice_idx = target.voice_idx;
-        let (mut router, mut voice_output) = rf.for_voice(target, outputs, true);
-        let sample_rate = router.sample_rate();
-        let seconds_per_sample = sample_rate.recip();
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
 
         let segments = &self.params.segments;
         let channel = &self.channel_params[channel_idx];
@@ -607,18 +620,19 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
             };
         }
 
-        let ctx = Ctx {
-            segments: &self.params.segments,
-            modulated: &self.modulated,
-        };
         let voice = self.voices.at_mut(channel_idx, voice_idx);
         let trigger = match voice.stage {
             Stage::Trigger(level) => Some(level),
             _ => None,
         };
 
+        let curve = CurveCtx {
+            segments: &self.params.segments,
+            modulated: &self.modulated,
+        };
+
         if let Some(level) = trigger {
-            Self::apply_trigger(&ctx, voice, level);
+            Self::apply_trigger(&curve, voice, level);
         }
 
         let release_at = match voice.release {
@@ -629,33 +643,38 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
         let len = out.len();
         let mut pos = 0;
         let mut release_at = release_at.map(|at| at.min(len));
+        let mut ctx = RenderCtx {
+            curve,
+            level: voice.last_level,
+            voice,
+            output: out,
+            seconds_per_sample: router.sample_rate().recip(),
+            sample_rate: router.sample_rate(),
+            audio_rate: router.audio_rate(),
+        };
 
         while pos < len {
             let end = release_at.unwrap_or(len).max(pos);
 
-            Self::render_region(
-                &ctx,
-                voice,
-                &mut out[pos..end],
-                seconds_per_sample,
-                sample_rate,
-            );
+            while pos < end {
+                match Self::render_stage(&mut ctx, pos, end - pos) {
+                    Ok(()) => break,
+                    Err(written) => pos += written,
+                }
+            }
 
             pos = end;
 
             if release_at.take().is_some() {
-                let last_level = voice.last_level;
-                let level = out[..pos].last().copied().unwrap_or(last_level);
-
-                Self::begin_release(&ctx, voice, level);
+                Self::begin_release(&ctx.curve, ctx.voice, ctx.level);
             }
         }
 
-        voice.last_level = out.last().copied().unwrap_or_default();
+        ctx.voice.last_level = ctx.output.last().copied().unwrap_or_default();
 
         if router.need_update_ui() {
-            let time = Self::playhead_time(&ctx, voice);
-            let level = Self::playhead_level(&ctx, voice);
+            let time = Self::playhead_time(&ctx.curve, ctx.voice);
+            let level = Self::playhead_level(&ctx.curve, ctx.voice);
 
             self.audio_end.update_phase(channel_idx, time, level);
         }
@@ -688,6 +707,10 @@ impl<L: MultiEnvelopeLinks> SynthModule for MultiEnvelope<L> {
 
     fn set_output_slot(&mut self, slot: usize) {
         self.output_slot = slot;
+    }
+
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {
+        self.needs_audio_rate = needs_audio_rate;
     }
 
     fn set_input_slots(&mut self, inputs: &[InputSlots]) {

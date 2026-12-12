@@ -2,7 +2,6 @@ use std::array;
 
 mod config;
 mod link;
-mod region_out;
 pub mod stub;
 mod timebase;
 
@@ -12,11 +11,13 @@ pub use link::{
     SegmentsEnvelopeAudioEnd, SegmentsEnvelopeLinks, SegmentsEnvelopeUiEnd, SegmentsEnvelopeUiLink,
     UiEvent,
 };
-use region_out::SpanOut;
 pub use timebase::Timebase;
 
 use addi_dsp::{
-    segments::rel_segments::{RelSegments, SegPoint},
+    segments::{
+        SpanOut,
+        rel_segments::{RelSegments, SegPoint},
+    },
     utils::sanitize,
 };
 

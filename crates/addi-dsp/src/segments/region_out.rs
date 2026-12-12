@@ -1,8 +1,7 @@
 use std::ops::Range;
 
-use addi_dsp::segments::{Curve, CurveParam, render_segment};
-
-use crate::synth_engine::Smp;
+use super::curve::{Curve, CurveParam, render_segment};
+use crate::Smp;
 
 /// One region of a voice buffer.
 ///
