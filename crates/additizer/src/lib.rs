@@ -102,10 +102,10 @@ impl Plugin for Additizer {
         _aux: &mut AuxiliaryBuffers,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        if let Some(engine) = self.addi_state.try_take_engine() {
-            if let Some(old) = self.engine.replace(engine) {
-                context.execute_background(BackgroundTask::DeallocEngine(old));
-            }
+        if let Some(engine) = self.addi_state.try_take_engine()
+            && let Some(old) = self.engine.replace(engine)
+        {
+            context.execute_background(BackgroundTask::DeallocEngine(old));
         }
 
         let Some(synth) = self.engine.as_mut() else {
