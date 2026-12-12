@@ -1657,3 +1657,57 @@ fn direct_scalar_one_sample_is_both_edges() {
 
     assert!(!rig.arena.samples[source_slot].at(0, 0).is_audio_rate());
 }
+
+#[test]
+fn copy_from_left_at_block_rate_copies_the_span_edges() {
+    let mut rig = Rig::new(vec![]);
+    let slot = rig.alloc_control();
+    let left = target(0, 0, Some(2), false);
+    let right = target(1, 0, Some(2), false);
+
+    write_block_edges(&mut rig, slot, &left, 4.0, 8.0);
+    rig.fill_samples(slot, 1, 0, 7.0);
+
+    rig.with_control_slot(slot, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, slot);
+        let (_, mut rendered) = factory.for_voice(&right, outputs, false);
+
+        rendered.copy_from_left();
+    });
+
+    let copied = rig.sample_buf(slot, 1, 0)[..SAMPLES].to_vec();
+
+    assert_eq!(&copied[..3], &[0.0, 0.0, 4.0]);
+    assert_eq!(copied[3], 7.0);
+    assert_eq!(copied[SAMPLES - 1], 8.0);
+    assert!(!rig.arena.samples[slot].at(1, 0).is_audio_rate());
+}
+
+#[test]
+fn copy_from_left_at_audio_rate_copies_the_block() {
+    let mut rig = Rig::new(vec![]);
+    let slot = rig.alloc_control();
+    let left = target(0, 0, None, false);
+    let right = target(1, 0, None, false);
+
+    rig.with_control_slot(slot, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, slot);
+        let (_, mut rendered) = factory.for_voice(&left, outputs, true);
+
+        for (index, sample) in rendered.output().iter_mut().enumerate() {
+            *sample = (index + 1) as Smp;
+        }
+    });
+    rig.fill_samples(slot, 1, 0, 7.0);
+    rig.with_control_slot(slot, |ctx, outputs| {
+        let mut factory = ctx.control(MODULE_ID, slot);
+        let (_, mut rendered) = factory.for_voice(&right, outputs, true);
+
+        rendered.copy_from_left();
+    });
+
+    assert_eq!(
+        &rig.sample_buf(slot, 1, 0)[..SAMPLES],
+        &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    );
+}

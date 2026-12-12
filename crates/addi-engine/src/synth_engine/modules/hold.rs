@@ -128,7 +128,6 @@ impl<L: HoldLinks> Hold<L> {
         if router.audio_rate() {
             output.fill(held);
         } else {
-            // Both edges match, so a block-rate reader lerps a flat hold.
             let last = output.len() - 1;
 
             output[0] = held;

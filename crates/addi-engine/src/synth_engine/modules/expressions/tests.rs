@@ -1,7 +1,14 @@
 use super::*;
 use crate::synth_engine::{
-    DataType, ExpressionEvent, HostTimeline, PlayingVoice, ProcessContext, ProcessParams,
-    SmoothedSampleParams, Units, routing::OutputsArena, stub::AudioEnd, synth_module::SynthModule,
+    DataType, EngineConfig, EngineParams, ExpressionEvent, HostTimeline, Input, LinkConfig,
+    ModuleConfig, ModuleHandle, ModuleId, Note, PlayingVoice, ProcessContext, ProcessParams,
+    SmoothedSampleParams, SynthEngine, Units,
+    amplifier::AmplifierConfig,
+    routing::OutputsArena,
+    spectral_filter::SpectralFilterConfig,
+    stub::AudioEnd,
+    synth_module::SynthModule,
+    voices_handler::{PlayingVoices, VoicesHandler},
 };
 
 const SAMPLES: usize = 8;
@@ -78,6 +85,8 @@ fn smooth_slews_toward_the_expression_value() {
         },
         SAMPLES,
     );
+    module.set_needs_audio_rate(true);
+
     let mut arena = OutputsArena::new(SAMPLES);
     arena.allocate_slot(&mut module);
 
@@ -107,4 +116,242 @@ fn sanitize_clamps_smooth() {
     config.sanitize();
 
     assert_eq!(config.smooth, MAX_SMOOTH);
+}
+
+fn pressure(offset: usize, value: Smp) -> ExpressionEvent {
+    ExpressionEvent {
+        voice_idx: 0,
+        expression: Expression::Pressure,
+        offset,
+        value,
+    }
+}
+
+fn pressure_module() -> Expressions {
+    Expressions::from_config(
+        &ExpressionsConfig {
+            id: 1,
+            expression: Expression::Pressure,
+            ..ExpressionsConfig::default()
+        },
+        SAMPLES,
+    )
+}
+
+fn assert_block_edges(block: &[Smp], audio: &[Smp]) {
+    assert_eq!(block.len(), audio.len());
+    assert_eq!(block[0], audio[0]);
+    assert_eq!(block[block.len() - 1], audio[audio.len() - 1]);
+    assert_eq!(block[1], 0.0);
+    assert_ne!(audio[1], 0.0);
+}
+
+fn render_pair(block: &mut Expressions, audio: &mut Expressions) -> (OutputsArena, OutputsArena) {
+    let mut block_arena = OutputsArena::new(SAMPLES);
+    let mut audio_arena = OutputsArena::new(SAMPLES);
+
+    block_arena.allocate_slot(block);
+    audio_arena.allocate_slot(audio);
+    render(block, &mut block_arena);
+    render(audio, &mut audio_arena);
+    (block_arena, audio_arena)
+}
+
+#[test]
+fn block_rate_matches_audio_rate_at_edges() {
+    let mut block_module = pressure_module();
+    let mut audio_module = pressure_module();
+
+    audio_module.set_needs_audio_rate(true);
+    assert!(!block_module.needs_audio_rate);
+    assert!(audio_module.needs_audio_rate);
+
+    block_module.process_expression(&pressure(0, 0.5));
+    audio_module.process_expression(&pressure(0, 0.5));
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+    let block_slot = block_module.output_slot();
+    let audio_slot = audio_module.output_slot();
+
+    assert_block_edges(
+        block_arena.sample_buffer(block_slot, 0, 0),
+        audio_arena.sample_buffer(audio_slot, 0, 0),
+    );
+    assert_eq!(block_arena.sample_buffer(block_slot, 1, 0)[0], 0.5);
+
+    block_module.process_expression(&pressure(3, 1.0));
+    audio_module.process_expression(&pressure(3, 1.0));
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+
+    assert_eq!(block_arena.sample_buffer(block_slot, 0, 0)[0], 0.5);
+    assert_eq!(
+        block_arena.sample_buffer(block_slot, 0, 0)[SAMPLES - 1],
+        1.0
+    );
+    assert_block_edges(
+        block_arena.sample_buffer(block_slot, 0, 0),
+        audio_arena.sample_buffer(audio_slot, 0, 0),
+    );
+}
+
+#[test]
+fn block_rate_skips_smoothing() {
+    let config = ExpressionsConfig {
+        id: 1,
+        expression: Expression::Pressure,
+        smooth: MAX_SMOOTH,
+        ..ExpressionsConfig::default()
+    };
+    let mut block_module = Expressions::from_config(&config, SAMPLES);
+    let mut audio_module = Expressions::from_config(&config, SAMPLES);
+
+    audio_module.set_needs_audio_rate(true);
+    block_module.process_expression(&pressure(0, 1.0));
+    audio_module.process_expression(&pressure(0, 1.0));
+
+    let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
+    let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
+    let audio_buf = audio_arena.sample_buffer(audio_module.output_slot(), 0, 0);
+
+    assert_eq!(block_buf[0], 1.0);
+    assert_eq!(block_buf[SAMPLES - 1], 1.0);
+    assert_eq!(block_buf[1], 0.0);
+    assert!(audio_buf[0] > 0.0 && audio_buf[0] < 1.0);
+    assert!(audio_buf[SAMPLES - 1] > audio_buf[0] && audio_buf[SAMPLES - 1] < 1.0);
+}
+
+#[test]
+fn block_rate_trigger_writes_the_span_edges() {
+    let mut block_module = pressure_module();
+    let mut audio_module = pressure_module();
+
+    audio_module.set_needs_audio_rate(true);
+    block_module.process_expression(&pressure(0, 0.4));
+    audio_module.process_expression(&pressure(0, 0.4));
+
+    let mut handler = VoicesHandler::new(1, false, false);
+    handler.handle_note_on(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 1.0,
+            host_id: None,
+        },
+        2,
+    );
+    let mut playing = PlayingVoices::new();
+    handler.get_playing_voices(&mut playing);
+
+    let voice = playing[0];
+    let active = [voice];
+    let mut block_arena = OutputsArena::new(SAMPLES);
+    let mut audio_arena = OutputsArena::new(SAMPLES);
+
+    block_arena.allocate_slot(&mut block_module);
+    audio_arena.allocate_slot(&mut audio_module);
+    render_triggered(&mut block_module, &mut block_arena, &active);
+    render_triggered(&mut audio_module, &mut audio_arena, &active);
+
+    let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
+    let audio_buf = audio_arena.sample_buffer(audio_module.output_slot(), 0, 0);
+
+    assert_eq!(&block_buf[..2], &[0.0, 0.0]);
+    assert_eq!(block_buf[2], audio_buf[2]);
+    assert_eq!(block_buf[SAMPLES - 1], audio_buf[SAMPLES - 1]);
+    assert_eq!(block_buf[3], 0.0);
+    assert_eq!(audio_buf[3], 0.4);
+}
+
+fn render_triggered(module: &mut Expressions, arena: &mut OutputsArena, active: &[PlayingVoice]) {
+    let mut audio_end = AudioEnd;
+    let mut ctx = ProcessContext {
+        outputs_arena: arena,
+        audio_end: &mut audio_end,
+        params: ProcessParams {
+            trigger_stage: true,
+            has_triggered_voices: true,
+            samples: SAMPLES,
+            sample_rate: 48_000.0,
+            timeline: HostTimeline::default(),
+            needs_update_ui: false,
+            smooth: SmoothedSampleParams::new(48_000.0),
+            active_voices: active,
+            last_voice_idx: Some(0),
+        },
+    };
+
+    module.process(&mut ctx);
+}
+
+fn patched(modules: Vec<ModuleConfig>, links: Vec<LinkConfig>) -> SynthEngine {
+    SynthEngine::try_new(
+        &EngineConfig {
+            engine: EngineParams {
+                num_voices: 1,
+                ..EngineParams::default()
+            },
+            modules,
+            links,
+        },
+        48_000.0,
+        false,
+    )
+    .expect("valid engine")
+}
+
+fn expressions_in(engine: &SynthEngine) -> &Expressions {
+    match engine.get_module(3) {
+        Some(ModuleHandle::Expressions(module)) => module,
+        _ => panic!("missing expressions"),
+    }
+}
+
+#[test]
+fn needs_audio_rate_follows_paths_to_an_audio_module() {
+    const EXPR_ID: ModuleId = 3;
+    const AMP_ID: ModuleId = 4;
+    const FILTER_ID: ModuleId = 5;
+
+    let expressions = || {
+        ModuleConfig::Expressions(Box::new(ExpressionsConfig {
+            id: EXPR_ID,
+            ..ExpressionsConfig::default()
+        }))
+    };
+    let through_amp = patched(
+        vec![
+            expressions(),
+            ModuleConfig::Amplifier(Box::new(AmplifierConfig {
+                id: AMP_ID,
+                ..AmplifierConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            EXPR_ID,
+            AMP_ID,
+            Input::LinLevel(0),
+            Some(1.0.into()),
+        )],
+    );
+
+    assert!(expressions_in(&through_amp).needs_audio_rate);
+
+    let spectral = patched(
+        vec![
+            expressions(),
+            ModuleConfig::SpectralFilter(Box::new(SpectralFilterConfig {
+                id: FILTER_ID,
+                ..SpectralFilterConfig::default()
+            })),
+        ],
+        vec![LinkConfig::mixed(
+            EXPR_ID,
+            FILTER_ID,
+            Input::Cutoff(0),
+            Some(1.0.into()),
+        )],
+    );
+
+    assert!(!expressions_in(&spectral).needs_audio_rate);
 }

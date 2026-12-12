@@ -791,13 +791,24 @@ impl<'v> VoiceOutput<'v, ControlRouterType> {
     }
 
     /// Copies this voice's rendered left channel into the active channel.
+    /// Block rate copies the span edges. A reader lerps them.
     pub fn copy_from_left(&mut self) {
         let samples = self.samples;
+        let offset = self.state.offset;
         let [left, right] = self.outputs.channels_at_mut(self.target.voice_idx);
         let audio_rate = left.is_audio_rate();
 
         right.set_audio_rate(audio_rate);
-        right.buffer_mut()[..samples].copy_from_slice(&left.buffer()[..samples]);
+
+        if audio_rate {
+            right.buffer_mut()[..samples].copy_from_slice(&left.buffer()[..samples]);
+        } else {
+            let (first, last) = left.edges(offset, samples);
+            let buf = right.buffer_mut();
+
+            buf[offset] = first;
+            buf[samples - 1] = last;
+        }
     }
 }
 

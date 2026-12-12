@@ -21,7 +21,7 @@ use crate::{
         },
         routing::{
             ControlRouterType, DataType, ExpressionEvent, InputMeta, ProcessContext, RouterFactory,
-            SamplesOutput, Units, VoiceEvent, VoiceTarget,
+            SamplesOutput, Units, VoiceEvent, VoiceRouter, VoiceTarget,
         },
         synth_module::SynthModule,
         voices::RIGHT_CHANNEL,
@@ -64,6 +64,7 @@ pub struct Expressions<L: ExpressionsLinks = stub::Links> {
     audio_end: L::AudioEnd,
     ui_end: Option<L::UiEnd>,
     output_slot: usize,
+    needs_audio_rate: bool,
     mono_voices: MonoVoicesLayout<Voice>,
     /// Block-aligned value. Voices are rendered one at a time.
     scratch_buff: Buffer,
@@ -95,6 +96,7 @@ impl<L: ExpressionsLinks> Expressions<L> {
             audio_end,
             ui_end,
             output_slot: usize::MAX,
+            needs_audio_rate: false,
             mono_voices: new_mono_voices_layout_with(|| Voice::new(buffer_size)),
             scratch_buff: zero_buffer(buffer_size),
             coeffs: None,
@@ -206,39 +208,81 @@ impl<L: ExpressionsLinks> Expressions<L> {
         rf: &mut RouterFactory<ControlRouterType, L::EngineEnd>,
     ) {
         let block_samples = rf.params().samples;
-        let (router, mut voice_output) = rf.for_voice(target, outputs, true);
+        let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
 
         if target.channel_idx == RIGHT_CHANNEL {
             voice_output.copy_from_left();
             return;
         }
 
-        let expression = self.params.expression;
-        let voice = &mut self.mono_voices[target.voice_idx];
+        let output = voice_output.output();
+
+        if router.audio_rate() {
+            self.process_audio_rate(&mut router, output, block_samples, target.voice_idx);
+        } else {
+            self.process_block_rate(&mut router, output, block_samples, target.voice_idx);
+        }
+    }
+
+    fn process_audio_rate<'v, 'f, 'c>(
+        &mut self,
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        output: &mut [Smp],
+        block_samples: usize,
+        voice_idx: usize,
+    ) {
+        let voice = &mut self.mono_voices[voice_idx];
         let buff = &mut self.scratch_buff[..block_samples];
 
         voice.values.read_and_reset(buff);
-        voice_output.fill_with_ext_control(buff);
 
-        let out = voice_output.output();
+        let offset = block_samples - output.len();
+
+        output.copy_from_slice(&buff[offset..block_samples]);
 
         if router.need_update_ui() {
-            self.audio_end
-                .update_value(Self::normalize_display_value(expression, out[0]));
+            self.audio_end.update_value(Self::normalize_display_value(
+                self.params.expression,
+                output[0],
+            ));
         }
 
         if let Some(coeffs) = self.coeffs {
-            let smoother = &mut self.mono_voices[target.voice_idx].smoother;
+            let smoother = &mut self.mono_voices[voice_idx].smoother;
 
             if router.triggered() {
-                smoother.reset(out[0]);
+                smoother.reset(output[0]);
             }
 
-            for sample in out {
+            for sample in output {
                 *sample = smoother.tick(coeffs.g, *sample);
             }
         }
     }
+
+    fn process_block_rate<'v, 'f, 'c>(
+        &mut self,
+        router: &mut VoiceRouter<'v, 'f, 'c, ControlRouterType, L::EngineEnd>,
+        output: &mut [Smp],
+        block_samples: usize,
+        voice_idx: usize,
+    ) {
+        let offset = block_samples - output.len();
+        let last_idx = output.len() - 1;
+        let voice = &mut self.mono_voices[voice_idx];
+        let first = voice.values.sample(offset);
+        let last = voice.values.sample(block_samples - 1);
+
+        voice.values.reset();
+        output[0] = first;
+        output[last_idx] = last;
+
+        if router.need_update_ui() {
+            self.audio_end
+                .update_value(Self::normalize_display_value(self.params.expression, first));
+        }
+    }
+
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
             .for_module(|rf| {
@@ -269,6 +313,10 @@ impl<L: ExpressionsLinks> SynthModule for Expressions<L> {
 
     fn set_output_slot(&mut self, slot: usize) {
         self.output_slot = slot;
+    }
+
+    fn set_needs_audio_rate(&mut self, needs_audio_rate: bool) {
+        self.needs_audio_rate = needs_audio_rate;
     }
 
     fn process_events(&mut self, events: &[VoiceEvent]) {
