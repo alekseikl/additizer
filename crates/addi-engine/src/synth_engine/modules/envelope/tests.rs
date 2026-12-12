@@ -1,4 +1,5 @@
-use super::stage_render::{render_curve, render_level};
+use addi_dsp::segments::{CurveParam, SpanOut};
+
 use super::*;
 use crate::synth_engine::{
     DefaultTransport, EngineConfig, EngineParams, Input, LinkConfig, ModuleConfig, ModuleHandle,
@@ -271,31 +272,32 @@ fn play(
     let t_step = times.rate.recip();
     let len = out.len();
     let mut pos = 0;
-    let mut limit = release_at.unwrap_or(len);
+    let mut release_at = release_at.map(|at| at.min(len));
 
-    loop {
-        while pos < limit {
-            stage = match step(stage, &mut out[pos..limit], times, t_step) {
+    while pos < len {
+        let end = release_at.unwrap_or(len).max(pos);
+
+        while pos < end {
+            match step(stage, &mut out[pos..end], times, t_step) {
                 Ok(next) => {
-                    pos = limit;
-                    next
+                    stage = next;
+                    break;
                 }
                 Err((next, written)) => {
+                    stage = next;
                     pos += written;
-                    next
                 }
+            }
+        }
+
+        pos = end;
+
+        if release_at.take().is_some() {
+            stage = Stage::Release {
+                position: 0.0,
+                level: pos.checked_sub(1).map(|i| out[i]).unwrap_or(*level),
             };
         }
-
-        if limit == len {
-            break;
-        }
-
-        stage = Stage::Release {
-            position: 0.0,
-            level: pos.checked_sub(1).map(|i| out[i]).unwrap_or(*level),
-        };
-        limit = len;
     }
 
     *level = out.last().copied().unwrap_or_default();
@@ -304,38 +306,79 @@ fn play(
 
 fn step(
     stage: Stage,
-    out: &mut [Smp],
+    buf: &mut [Smp],
     times: &Times,
     t_step: Smp,
 ) -> Result<Stage, (Stage, usize)> {
+    let len = buf.len();
+    let mut level = 0.0;
+    let mut out = SpanOut {
+        buf,
+        pos: 0,
+        len,
+        audio_rate: true,
+        level: &mut level,
+    };
+
     match stage {
         Stage::Sustain => {
-            out.fill(times.sustain);
+            out.constant(times.sustain);
             Ok(Stage::Sustain)
         }
         Stage::Done => {
-            out.fill(0.0);
+            out.constant(0.0);
             Ok(Stage::Done)
         }
-        Stage::Delay(position) => render_level(out, position, times.delay, t_step, 0.0)
-            .map(Stage::Delay)
-            .map_err(|n| (Stage::Attack(0.0), n)),
-        Stage::Attack(position) => render_curve(out, position, times.attack, t_step, 0.0, 1.0, 0.0)
-            .map(Stage::Attack)
-            .map_err(|n| (Stage::Hold(0.0), n)),
-        Stage::Hold(position) => render_level(out, position, times.hold, t_step, 1.0)
-            .map(Stage::Hold)
-            .map_err(|n| (Stage::Decay(0.0), n)),
-        Stage::Decay(position) => {
-            render_curve(out, position, times.decay, t_step, 1.0, times.sustain, 0.0)
-                .map(Stage::Decay)
-                .map_err(|n| (Stage::Sustain, n))
-        }
-        Stage::Release { position, level } => {
-            render_curve(out, position, times.release, t_step, level, 0.0, 0.0)
-                .map(|position| Stage::Release { position, level })
-                .map_err(|n| (Stage::Done, n))
-        }
+        Stage::Delay(position) => Envelope::<stub::Links>::span(
+            &mut out,
+            position,
+            times.delay,
+            t_step,
+            0.0..0.0,
+            CurveParam::default(),
+        )
+        .map(Stage::Delay)
+        .map_err(|n| (Stage::Attack(0.0), n)),
+        Stage::Attack(position) => Envelope::<stub::Links>::span(
+            &mut out,
+            position,
+            times.attack,
+            t_step,
+            0.0..1.0,
+            CurveParam::default(),
+        )
+        .map(Stage::Attack)
+        .map_err(|n| (Stage::Hold(0.0), n)),
+        Stage::Hold(position) => Envelope::<stub::Links>::span(
+            &mut out,
+            position,
+            times.hold,
+            t_step,
+            1.0..1.0,
+            CurveParam::default(),
+        )
+        .map(Stage::Hold)
+        .map_err(|n| (Stage::Decay(0.0), n)),
+        Stage::Decay(position) => Envelope::<stub::Links>::span(
+            &mut out,
+            position,
+            times.decay,
+            t_step,
+            1.0..times.sustain,
+            CurveParam::default(),
+        )
+        .map(Stage::Decay)
+        .map_err(|n| (Stage::Sustain, n)),
+        Stage::Release { position, level } => Envelope::<stub::Links>::span(
+            &mut out,
+            position,
+            times.release,
+            t_step,
+            level..0.0,
+            CurveParam::default(),
+        )
+        .map(|position| Stage::Release { position, level })
+        .map_err(|n| (Stage::Done, n)),
     }
 }
 
