@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     DisplayUnits, MAX_DURATION, Smp, Units, WideSmp, fast_math::fast_exp2_wide,
-    simd_utils::map_in_place, utils::sanitize,
+    simd_utils::map_in_place, utils::SmpUtils,
 };
 
 /// Lowest and highest level an automation output may target.
@@ -294,7 +294,7 @@ fn apply_rate(samples: &mut [Smp], max: Smp) {
 }
 
 fn finite(value: Smp, min: Smp, max: Smp) -> Smp {
-    let value = sanitize(value, min, max);
+    let value = value.sanitized(min, max);
     if value == 0.0 { 0.0 } else { value }
 }
 

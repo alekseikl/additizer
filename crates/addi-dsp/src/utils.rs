@@ -1,17 +1,17 @@
 use crate::Smp;
 
-/// Clamp `value` into `[min, max]`. Non-finite values become `0`.
-#[inline]
-pub fn sanitize(value: Smp, min: Smp, max: Smp) -> Smp {
-    if value.is_finite() {
-        value.clamp(min, max)
-    } else {
-        0.0
-    }
-}
+#[cfg(test)]
+mod tests;
 
-/// `self` when it is finite, otherwise `0`.
 pub trait SmpUtils {
+    /// Clamp in place to `[min, max]`. Non-finite values become `0`.
+    fn sanitize(&mut self, min: Self, max: Self);
+
+    /// Return the clamped sample, or `0` for non-finite values.
+    #[must_use]
+    fn sanitized(self, min: Self, max: Self) -> Self;
+
+    /// `self` when it is finite, otherwise `0`.
     fn finite_or_zero(self) -> Self;
 
     /// Clamp into `[0, 1]`.
@@ -22,6 +22,20 @@ pub trait SmpUtils {
 }
 
 impl SmpUtils for Smp {
+    #[inline]
+    fn sanitize(&mut self, min: Self, max: Self) {
+        *self = self.sanitized(min, max);
+    }
+
+    #[inline]
+    fn sanitized(self, min: Self, max: Self) -> Self {
+        if self.is_finite() {
+            self.clamp(min, max)
+        } else {
+            0.0
+        }
+    }
+
     #[inline]
     fn finite_or_zero(self) -> Self {
         if self.is_finite() { self } else { 0.0 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::synth_engine::{ModuleId, SPECTRAL_BUFFER_SIZE, Smp};
 
@@ -57,7 +57,7 @@ impl SpectralBandSelectConfig {
     pub fn sanitize(&mut self) {
         self.harmonic_from = self.harmonic_from.clamp(MIN_HARMONIC, MAX_HARMONIC);
         self.harmonic_to = self.harmonic_to.clamp(MIN_HARMONIC, MAX_HARMONIC_END);
-        self.freq_from = sanitize(self.freq_from, MIN_BAND_HZ, MAX_BAND_HZ);
-        self.freq_to = sanitize(self.freq_to, MIN_BAND_HZ, MAX_BAND_HZ);
+        self.freq_from.sanitize(MIN_BAND_HZ, MAX_BAND_HZ);
+        self.freq_to.sanitize(MIN_BAND_HZ, MAX_BAND_HZ);
     }
 }

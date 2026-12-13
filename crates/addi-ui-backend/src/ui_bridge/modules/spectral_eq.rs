@@ -1,4 +1,5 @@
 use super::ModuleUiBridge;
+use addi_dsp::filters::control::pre_q_from_q;
 use addi_engine::spectral_eq::{
     EqFilter, MAX_EQ_FILTERS, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
 };
@@ -62,12 +63,19 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
         }
     }
 
-    pub fn set_filter(&mut self, index: u8, filter: EqFilter) {
-        let filter = filter.sanitized();
+    fn prepare_filter(mut filter: EqFilter) -> EqFilter {
+        filter.sanitize();
+        filter.pre_q = pre_q_from_q(filter.q);
+        filter
+    }
 
-        if self.ui_end.set_filter(index, filter)
-            && let Some(slot) = self.config.filters.get_mut(index as usize)
-        {
+    pub fn set_filter(&mut self, index: u8, filter: EqFilter) {
+        let Some(slot) = self.config.filters.get_mut(index as usize) else {
+            return;
+        };
+        let filter = Self::prepare_filter(filter);
+
+        if self.ui_end.set_filter(index, filter) {
             *slot = filter;
         }
     }
@@ -77,7 +85,7 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
             return;
         }
 
-        let filter = filter.sanitized();
+        let filter = Self::prepare_filter(filter);
 
         if self.ui_end.add_filter(filter) {
             self.config.filters.push(filter);

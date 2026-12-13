@@ -275,6 +275,46 @@ fn ui_event_sets_full_fft_size() {
 }
 
 #[test]
+fn spectral_eq_recomputes_pre_q_even_when_q_is_unchanged() {
+    let mut config = SpectralEqConfig::default();
+    config.filters[0].pre_q = 0.75;
+    let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::from_config(&config);
+    let mut bridge = SpectralEqUiBridge::try_new(&mut eq).unwrap();
+
+    let mut band = bridge.config().filters[0];
+    assert_eq!(band.pre_q, 0.75);
+    band.cutoff_hz = 500.0;
+    bridge.set_filter(0, band);
+    bridge.add_filter(EqFilter::default());
+    assert_eq!(bridge.config().filters[0].pre_q, 0.5);
+    assert_eq!(bridge.config().filters[1].pre_q, 0.5);
+
+    eq.process_ui_events();
+    assert!(eq.get_config().filters == bridge.config().filters);
+}
+
+#[test]
+fn spectral_eq_caches_pre_q_before_sending_band_updates() {
+    let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::new(1);
+    let mut bridge = SpectralEqUiBridge::try_new(&mut eq).unwrap();
+    let q = addi_dsp::filters::control::q_from_resonance(0.5);
+    let band = EqFilter {
+        q: q.resonant,
+        ..EqFilter::default()
+    };
+
+    bridge.set_filter(0, band);
+    bridge.add_filter(band);
+    assert_eq!(bridge.config().filters.len(), 2);
+    for band in &bridge.config().filters {
+        assert!((band.pre_q - q.pre_stage).abs() < 1e-6);
+    }
+
+    eq.process_ui_events();
+    assert!(eq.get_config().filters == bridge.config().filters);
+}
+
+#[test]
 fn move_filter_reorders_bands() {
     let bands = [100.0, 1_000.0, 8_000.0].map(|cutoff_hz| EqFilter {
         cutoff_hz,

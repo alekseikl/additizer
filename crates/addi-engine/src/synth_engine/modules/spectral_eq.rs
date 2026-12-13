@@ -1,7 +1,5 @@
 use std::array;
 
-use smallvec::SmallVec;
-
 mod config;
 mod link;
 pub mod stub;
@@ -15,7 +13,7 @@ pub use config::{
 pub use link::{SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, SpectralEqUiLink, UiEvent};
 
 use addi_dsp::filters::{
-    control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE},
+    control::{MAX_DRIVE, MIN_DRIVE},
     spectral_filter::{FilterParams, SpectralFilter as SpectralFilterEngine},
 };
 
@@ -39,19 +37,21 @@ use crate::{
 };
 
 struct Params {
-    filters: SmallVec<[EqFilter; MAX_EQ_FILTERS]>,
+    filters: Vec<EqFilter>,
     linear_phase: bool,
     keytrack: Smp,
 }
 
 impl Params {
     fn from_config(c: &SpectralEqConfig) -> Self {
-        let filters = c
-            .filters
-            .iter()
-            .take(MAX_EQ_FILTERS)
-            .map(|filter| filter.sanitized())
-            .collect();
+        let mut filters = Vec::with_capacity(MAX_EQ_FILTERS);
+
+        filters.extend(
+            c.filters
+                .iter()
+                .take(MAX_EQ_FILTERS)
+                .map(|filter| filter.sanitized()),
+        );
 
         Self {
             filters,
@@ -278,7 +278,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
                     drive: band.drive.clamp(MIN_DRIVE, MAX_DRIVE),
                     cutoff,
                     q: band.q,
-                    pre_q: MAX_PRE_Q,
+                    pre_q: band.pre_q,
                     q_cutoff,
                     q_rolloff,
                     linear_phase,

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::{UnitsMap, from_ms, utils::sanitize};
+use addi_dsp::{UnitsMap, from_ms, utils::SmpUtils};
 
 use crate::synth_engine::{ModuleId, Smp};
 
@@ -42,8 +42,8 @@ impl AutomationConfig {
     /// Clamp the host slot, the automation value, and the slew time.
     pub fn sanitize(&mut self) {
         self.param_index = self.param_index.filter(|index| *index < NUM_EXT_PARAMS);
-        self.automation_value = sanitize(self.automation_value, 0.0, 1.0);
-        self.smooth = sanitize(self.smooth, 0.0, MAX_SMOOTH);
+        self.automation_value.sanitize(0.0, 1.0);
+        self.smooth.sanitize(0.0, MAX_SMOOTH);
         self.units_map = self.units_map.sanitized();
     }
 }

@@ -5,10 +5,7 @@ use smallvec::SmallVec;
 use crate::grid::WidgetCtx;
 use addi_dsp::{
     C4_PITCH, MAX_CUTOFF, MIN_CUTOFF, db_to_gain_fast,
-    filters::{
-        control::MAX_PRE_Q,
-        spectral_filter::{FilterParams, SpectralFilter as SpectralFilterEngine},
-    },
+    filters::spectral_filter::{FilterParams, SpectralFilter as SpectralFilterEngine},
     freq_to_c4_pitch, gain_to_db_fast,
 };
 use addi_engine::{
@@ -99,7 +96,7 @@ impl SpectralEqWidget {
                     drive: band.drive,
                     cutoff,
                     q: band.q,
-                    pre_q: MAX_PRE_Q,
+                    pre_q: band.pre_q,
                     q_cutoff,
                     q_rolloff,
                     linear_phase,

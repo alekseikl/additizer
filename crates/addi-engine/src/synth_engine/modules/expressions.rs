@@ -4,7 +4,7 @@ pub mod stub;
 
 use addi_dsp::{
     filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
-    utils::sanitize,
+    utils::SmpUtils,
 };
 
 pub use config::{ExpressionsConfig, MAX_SMOOTH};
@@ -39,7 +39,7 @@ impl Params {
         Self {
             expression: c.expression,
             use_release_velocity: c.use_release_velocity,
-            smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
         }
     }
 }
@@ -113,7 +113,7 @@ impl<L: ExpressionsLinks> Expressions<L> {
     }
 
     set_mono_param!(set_use_release_velocity, use_release_velocity, bool);
-    set_mono_param!(set_smooth, smooth, Smp, sanitize(smooth, 0.0, MAX_SMOOTH));
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
 
     pub fn set_expression(&mut self, expression: Expression) {
         if expression == self.params.expression {

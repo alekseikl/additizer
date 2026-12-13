@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::{from_ms, utils::sanitize};
+use addi_dsp::{from_ms, utils::SmpUtils};
 
 use crate::synth_engine::{Expression, ModuleId, Smp};
 
@@ -31,6 +31,6 @@ impl Default for ExpressionsConfig {
 impl ExpressionsConfig {
     /// Clamp the slew time. Expression and the release-velocity flag are already discrete.
     pub fn sanitize(&mut self) {
-        self.smooth = sanitize(self.smooth, 0.0, MAX_SMOOTH);
+        self.smooth.sanitize(0.0, MAX_SMOOTH);
     }
 }

@@ -3,7 +3,7 @@ use std::f32::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::synth_engine::{
     MAX_BANDWIDTH, MAX_LEVEL_DB, ModuleId, Smp,
@@ -70,7 +70,7 @@ impl HarmonicEditorConfig {
                     0.0
                 }
             });
-            fit_bins(phases, |phase| sanitize(phase, 0.0, 1.0));
+            fit_bins(phases, |phase| phase.sanitized(0.0, 1.0));
         }
     }
 }

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::iter::Sum;
 use std::ops::{Add, Div, Index, IndexMut, Mul, Sub};
 
-use crate::Smp;
+use crate::{Smp, utils::SmpUtils};
 
 const CHANNELS: usize = 2;
 
@@ -60,7 +60,7 @@ impl StereoSample {
     /// Clamp each channel into `[min, max]`. Non-finite channels become `0`.
     pub fn sanitize(&mut self, min: Smp, max: Smp) {
         for channel in &mut self.channels {
-            *channel = crate::utils::sanitize(*channel, min, max);
+            channel.sanitize(min, max);
         }
     }
 }

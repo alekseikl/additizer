@@ -16,7 +16,7 @@ use config::{MAX_PHASE_SHIFT, MAX_RATE, MIN_PHASE_SHIFT, MIN_RATE};
 pub use link::{LfoAudioEnd, LfoLinks, LfoUiEnd, LfoUiLink, UiEvent};
 pub use timebase::Timebase;
 
-use addi_dsp::{segments::rel_segments::RelSegments, utils::sanitize};
+use addi_dsp::{segments::rel_segments::RelSegments, utils::SmpUtils};
 
 use crate::synth_engine::{
     HostTimeline, Input, ModuleId, SmoothedSampleParams, Smp, StereoSample,
@@ -210,11 +210,11 @@ impl<L: LfoLinks> Lfo<L> {
     set_mono_param!(set_sync, sync, bool);
     set_mono_param!(set_timebase, timebase, Timebase);
 
-    set_smoothed_param!(set_rate, rate, sanitize(*rate, MIN_RATE, MAX_RATE));
+    set_smoothed_param!(set_rate, rate, rate.sanitized(MIN_RATE, MAX_RATE));
     set_smoothed_param!(
         set_phase_shift,
         phase_shift,
-        sanitize(*phase_shift, MIN_PHASE_SHIFT, MAX_PHASE_SHIFT)
+        phase_shift.sanitized(MIN_PHASE_SHIFT, MAX_PHASE_SHIFT)
     );
 
     pub fn set_segments(&mut self, mut segments: RelSegments) {

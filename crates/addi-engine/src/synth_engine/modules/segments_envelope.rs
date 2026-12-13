@@ -18,7 +18,7 @@ use addi_dsp::{
         SpanOut,
         rel_segments::{RelSegments, SegPoint},
     },
-    utils::sanitize,
+    utils::SmpUtils,
 };
 
 use crate::synth_engine::{
@@ -245,11 +245,11 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
     set_mono_param!(set_keep_voice_alive, keep_voice_alive, bool);
     set_mono_param!(set_timebase, timebase, Timebase);
 
-    set_stereo_param!(set_rate, rate, sanitize(*rate, MIN_RATE, MAX_RATE));
+    set_stereo_param!(set_rate, rate, rate.sanitized(MIN_RATE, MAX_RATE));
     set_stereo_param!(
         set_phase_shift,
         phase_shift,
-        sanitize(*phase_shift, MIN_PHASE_SHIFT, MAX_PHASE_SHIFT)
+        phase_shift.sanitized(MIN_PHASE_SHIFT, MAX_PHASE_SHIFT)
     );
 
     pub fn set_segments(&mut self, mut segments: RelSegments) {

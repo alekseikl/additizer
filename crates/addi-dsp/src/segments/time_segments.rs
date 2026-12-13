@@ -2,10 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    MAX_DURATION, Smp,
-    utils::{SmpUtils, sanitize},
-};
+use crate::{MAX_DURATION, Smp, utils::SmpUtils};
 
 use super::curve::{self, Curve, CurveParam};
 use super::rel_segments::MAX_POWER;
@@ -56,8 +53,8 @@ impl TimePoint {
     }
 
     fn clamp_shape(&mut self) {
-        self.y = sanitize(self.y, 0.0, 1.0);
-        self.curve.power = sanitize(self.curve.power, -MAX_POWER, MAX_POWER);
+        self.y.sanitize(0.0, 1.0);
+        self.curve.power.sanitize(-MAX_POWER, MAX_POWER);
     }
 }
 
@@ -217,7 +214,7 @@ impl TimeSegments {
             return;
         }
 
-        self.points[index].curve.power = sanitize(power, -MAX_POWER, MAX_POWER);
+        self.points[index].curve.power = power.sanitized(-MAX_POWER, MAX_POWER);
         self.bump();
     }
 
@@ -245,7 +242,7 @@ impl TimeSegments {
             .sum();
         let max = (MAX_DURATION - others).max(0.0);
 
-        sanitize(duration, 0.0, max)
+        duration.sanitized(0.0, max)
     }
 
     /// Clamp every breakpoint into range. Fewer than two points becomes the default curve.
@@ -269,7 +266,7 @@ impl TimeSegments {
             } else {
                 let room = (MAX_DURATION - used).max(0.0);
 
-                point.duration = sanitize(point.duration, 0.0, room);
+                point.duration.sanitize(0.0, room);
                 used += point.duration;
             }
         }
@@ -381,7 +378,9 @@ impl TimeSegments {
         } else {
             self.time(index)
         };
-        let time = sanitize(time, 0.0, MAX_DURATION).clamp(previous, next.max(previous));
+        let time = time
+            .sanitized(0.0, MAX_DURATION)
+            .clamp(previous, next.max(previous));
 
         self.points[index - 1].duration = time - previous;
         point.duration = if index == n {

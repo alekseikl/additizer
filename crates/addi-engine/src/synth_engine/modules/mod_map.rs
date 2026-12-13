@@ -15,7 +15,7 @@ pub use link::{ModMapAudioEnd, ModMapLinks, ModMapUiEnd, ModMapUiLink, UiEvent};
 use addi_dsp::{
     filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
     segments::rel_segments::RelSegments,
-    utils::{SmpUtils, sanitize},
+    utils::SmpUtils,
 };
 
 use crate::synth_engine::{
@@ -52,7 +52,7 @@ impl Params {
     fn from_config(c: &ModMapConfig) -> Self {
         Self {
             bipolar: c.bipolar,
-            smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
             segments: c.segments.clone(),
         }
     }
@@ -65,7 +65,7 @@ struct ChannelParams {
 impl ChannelParams {
     fn from_config(c: &ModMapConfig, channel_idx: usize) -> Self {
         Self {
-            amount: sanitize(c.amount[channel_idx], 0.0, 1.0).into(),
+            amount: c.amount[channel_idx].sanitized(0.0, 1.0).into(),
         }
     }
 
@@ -212,8 +212,8 @@ impl<L: ModMapLinks> ModMap<L> {
     }
 
     set_mono_param!(set_bipolar, bipolar, bool);
-    set_mono_param!(set_smooth, smooth, Smp, sanitize(smooth, 0.0, MAX_SMOOTH));
-    set_smoothed_param!(set_amount, amount, sanitize(*amount, 0.0, 1.0));
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
+    set_smoothed_param!(set_amount, amount, amount.sanitized(0.0, 1.0));
 
     pub fn set_segments(&mut self, mut segments: RelSegments) {
         segments.sanitize();

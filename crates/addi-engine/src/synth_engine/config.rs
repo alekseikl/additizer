@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::{
     synth_engine::from_ms,
@@ -202,7 +202,7 @@ impl EngineConfig {
     /// Clamp polyphony, voice kill time, output gain, and every module.
     pub fn sanitize(&mut self) {
         self.engine.num_voices = self.engine.num_voices.clamp(1, AVAILABLE_VOICES);
-        self.engine.voice_kill_time = sanitize(self.engine.voice_kill_time, 0.0, from_ms(50.0));
+        self.engine.voice_kill_time.sanitize(0.0, from_ms(50.0));
         self.engine.output_gain.sanitize(0.0, 4.0);
 
         for module in &mut self.modules {

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Smp, utils::sanitize};
+use crate::{Smp, utils::SmpUtils};
 
 use super::curve::{self, Curve, CurveParam};
 
@@ -131,9 +131,9 @@ impl RelSegments {
             return;
         }
 
-        point.x = sanitize(point.x, 0.0, 1.0);
-        point.y = sanitize(point.y, 0.0, 1.0);
-        point.curve.power = sanitize(point.curve.power, -MAX_POWER, MAX_POWER);
+        point.x.sanitize(0.0, 1.0);
+        point.y.sanitize(0.0, 1.0);
+        point.curve.power.sanitize(-MAX_POWER, MAX_POWER);
 
         if index == 0 {
             point.x = 0.0;
@@ -150,7 +150,7 @@ impl RelSegments {
             return;
         }
 
-        self.points[index].curve.power = sanitize(power, -MAX_POWER, MAX_POWER);
+        self.points[index].curve.power = power.sanitized(-MAX_POWER, MAX_POWER);
         self.bump();
     }
 
@@ -181,9 +181,9 @@ impl RelSegments {
         }
 
         for point in &mut self.points {
-            point.x = sanitize(point.x, 0.0, 1.0);
-            point.y = sanitize(point.y, 0.0, 1.0);
-            point.curve.power = sanitize(point.curve.power, -MAX_POWER, MAX_POWER);
+            point.x.sanitize(0.0, 1.0);
+            point.y.sanitize(0.0, 1.0);
+            point.curve.power.sanitize(-MAX_POWER, MAX_POWER);
         }
 
         let n = self.points.len();
@@ -308,10 +308,10 @@ impl RelSegments {
             return false;
         }
 
-        point.x = sanitize(point.x, 0.0, 1.0);
-        point.y = sanitize(point.y, 0.0, 1.0);
+        point.x.sanitize(0.0, 1.0);
+        point.y.sanitize(0.0, 1.0);
 
-        point.curve.power = sanitize(point.curve.power, -MAX_POWER, MAX_POWER);
+        point.curve.power.sanitize(-MAX_POWER, MAX_POWER);
 
         if index == 0 {
             point.x = 0.0;

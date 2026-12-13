@@ -4,7 +4,7 @@ pub mod stub;
 
 use addi_dsp::{
     filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
-    utils::sanitize,
+    utils::SmpUtils,
 };
 
 pub use addi_dsp::output_map::{
@@ -44,7 +44,7 @@ impl Params {
         Self {
             param_index: c.param_index.filter(|index| *index < NUM_EXT_PARAMS),
             automation_value: c.automation_value.clamp(0.0, 1.0),
-            smooth: sanitize(c.smooth, 0.0, MAX_SMOOTH),
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
             units_map: c.units_map.sanitized(),
         }
     }
@@ -144,7 +144,7 @@ impl<L: AutomationLinks> Automation<L> {
         units_changed
     }
 
-    set_mono_param!(set_smooth, smooth, Smp, sanitize(smooth, 0.0, MAX_SMOOTH));
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
 
     pub(crate) fn param_index(&self) -> Option<usize> {
         self.params.param_index

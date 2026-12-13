@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::{from_ms, segments::rel_segments::RelSegments, utils::sanitize};
+use addi_dsp::{from_ms, segments::rel_segments::RelSegments, utils::SmpUtils};
 
 use crate::synth_engine::{ModuleId, Smp, StereoSample};
 
@@ -43,7 +43,7 @@ impl Default for ModMapConfig {
 impl ModMapConfig {
     pub fn sanitize(&mut self) {
         self.amount.sanitize(0.0, 1.0);
-        self.smooth = sanitize(self.smooth, 0.0, MAX_SMOOTH);
+        self.smooth.sanitize(0.0, MAX_SMOOTH);
         self.segments.sanitize();
     }
 }

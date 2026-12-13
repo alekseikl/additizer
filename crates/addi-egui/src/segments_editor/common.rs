@@ -4,7 +4,7 @@ use addi_dsp::{
     Units,
     segments::rel_segments::{MAX_POWER, RelSegments},
     segments::time_segments::TimeSegments,
-    utils::sanitize,
+    utils::SmpUtils,
 };
 use addi_engine::Smp;
 use egui::{
@@ -504,7 +504,7 @@ pub fn bend_power(from_y: Smp, to_y: Smp, drag_power: Smp, delta_y: Smp) -> Opti
 
     let amount = POWER_MOUSE_MULTIPLIER * if from_y < to_y { -delta_y } else { delta_y };
 
-    Some(sanitize(drag_power + amount, -MAX_POWER, MAX_POWER))
+    Some((drag_power + amount).sanitized(-MAX_POWER, MAX_POWER))
 }
 
 /// Interior points can be removed. The ends stay.

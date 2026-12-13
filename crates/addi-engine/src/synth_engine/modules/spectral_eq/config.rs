@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use addi_dsp::filters::{
-    control::{MAX_DRIVE, MIN_DRIVE, q_from_resonance},
+    control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q},
     spectral_filter::FilterType,
 };
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::{
     synth_engine::MIN_CUTOFF,
@@ -26,7 +26,14 @@ pub struct EqFilter {
     pub filter_type: FilterType,
     pub cutoff_hz: Smp,
     pub q: Smp,
+    /// Recomputed from `q` when the UI adds or edits a band.
+    #[serde(default = "default_pre_q")]
+    pub pre_q: Smp,
     pub drive: Smp,
+}
+
+fn default_pre_q() -> Smp {
+    MAX_PRE_Q
 }
 
 impl Default for EqFilter {
@@ -34,18 +41,20 @@ impl Default for EqFilter {
         Self {
             filter_type: FilterType::LowPass12,
             cutoff_hz: 1_000.0,
-            q: q_from_resonance(0.0).resonant,
+            q: ZERO_RESONANCE_Q,
+            pre_q: default_pre_q(),
             drive: 0.0,
         }
     }
 }
 
 impl EqFilter {
-    /// Clamp cutoff, Q, and drive.
+    /// Clamp band settings without reinterpreting a preset's pre-stage Q.
     pub fn sanitize(&mut self) {
-        self.cutoff_hz = sanitize(self.cutoff_hz, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ);
-        self.q = sanitize(self.q, MIN_Q, MAX_Q);
-        self.drive = sanitize(self.drive, MIN_DRIVE, MAX_DRIVE);
+        self.cutoff_hz.sanitize(MIN_CUTOFF_HZ, MAX_CUTOFF_HZ);
+        self.q.sanitize(MIN_Q, MAX_Q);
+        self.pre_q.sanitize(MIN_PRE_Q, MAX_PRE_Q);
+        self.drive.sanitize(MIN_DRIVE, MAX_DRIVE);
     }
 
     pub fn sanitized(mut self) -> Self {
@@ -90,7 +99,7 @@ impl SpectralEqConfig {
             filter.sanitize();
         }
 
-        self.keytrack = sanitize(self.keytrack, 0.0, 1.0);
+        self.keytrack.sanitize(0.0, 1.0);
         self.q_cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
         self.q_rolloff.sanitize(MIN_Q_ROLLOFF, MAX_Q_ROLLOFF);
         self.cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);

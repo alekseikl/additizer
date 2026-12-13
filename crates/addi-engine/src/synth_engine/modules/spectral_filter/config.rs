@@ -4,7 +4,7 @@ use addi_dsp::filters::{
     control::{MAX_DRIVE, MAX_RESONANCE, MIN_DRIVE, MIN_RESONANCE},
     spectral_filter::FilterType,
 };
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::{
     synth_engine::from_st,
@@ -50,7 +50,7 @@ impl Default for SpectralFilterConfig {
 impl SpectralFilterConfig {
     /// Clamp keytrack, cutoff, resonance, drive, and the Q shelf.
     pub fn sanitize(&mut self) {
-        self.keytrack = sanitize(self.keytrack, 0.0, 1.0);
+        self.keytrack.sanitize(0.0, 1.0);
         self.q_cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
         self.q_rolloff.sanitize(MIN_Q_ROLLOFF, MAX_Q_ROLLOFF);
         self.cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);

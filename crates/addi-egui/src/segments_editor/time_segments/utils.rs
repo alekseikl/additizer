@@ -3,7 +3,7 @@ use addi_dsp::segments::{
     CurveParam,
     time_segments::{TimePoint, TimeSegments},
 };
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 use addi_engine::Smp;
 use egui::{Color32, LayerId, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
@@ -130,7 +130,7 @@ impl Ctx<'_> {
     pub fn curve_pos_at(&self, pos: Pos2, span: Smp) -> Pos2 {
         let width = self.plot.width().max(1.0);
         let height = self.plot.height().max(1.0);
-        let time = sanitize((pos.x - self.plot.left()) / width * span, 0.0, MAX_DURATION);
+        let time = ((pos.x - self.plot.left()) / width * span).sanitized(0.0, MAX_DURATION);
         let level = (self.plot.bottom() - pos.y) / height;
         let level = if level.is_finite() { level } else { 0.0 };
 
@@ -138,7 +138,7 @@ impl Ctx<'_> {
     }
 
     pub fn playhead_pos(&self, time: Smp, level: Smp) -> Pos2 {
-        self.screen_pos(sanitize(time, 0.0, MAX_DURATION), sanitize(level, 0.0, 1.0))
+        self.screen_pos(time.sanitized(0.0, MAX_DURATION), level.sanitized(0.0, 1.0))
     }
 
     pub fn is_inner(&self, index: usize) -> bool {

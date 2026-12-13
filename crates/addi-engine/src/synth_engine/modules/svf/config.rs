@@ -4,7 +4,7 @@ use addi_dsp::filters::{
     control::{MAX_DRIVE, MAX_RESONANCE, MIN_DRIVE, MIN_RESONANCE},
     svf::SvfType,
 };
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::synth_engine::{MAX_CUTOFF, MIN_CUTOFF, ModuleId, Smp, StereoSample};
 
@@ -35,7 +35,7 @@ impl Default for SvfConfig {
 impl SvfConfig {
     /// Clamp keytrack, cutoff, resonance, and drive.
     pub fn sanitize(&mut self) {
-        self.keytrack = sanitize(self.keytrack, 0.0, 1.0);
+        self.keytrack.sanitize(0.0, 1.0);
         self.cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);
         self.resonance.sanitize(MIN_RESONANCE, MAX_RESONANCE);
         self.drive.sanitize(MIN_DRIVE, MAX_DRIVE);

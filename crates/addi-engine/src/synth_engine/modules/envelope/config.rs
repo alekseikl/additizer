@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::{
     synth_engine::from_ms,
@@ -48,12 +48,12 @@ impl EnvelopeConfig {
     pub fn sanitize(&mut self) {
         self.delay.sanitize(0.0, MAX_DURATION);
         self.attack.sanitize(0.0, MAX_DURATION);
-        self.attack_slope = sanitize(self.attack_slope, -1.0, 1.0);
+        self.attack_slope.sanitize(-1.0, 1.0);
         self.hold.sanitize(0.0, MAX_DURATION);
         self.decay.sanitize(0.0, MAX_DURATION);
-        self.decay_slope = sanitize(self.decay_slope, -1.0, 1.0);
+        self.decay_slope.sanitize(-1.0, 1.0);
         self.sustain.sanitize(0.0, 1.0);
         self.release.sanitize(0.0, MAX_DURATION);
-        self.release_slope = sanitize(self.release_slope, -1.0, 1.0);
+        self.release_slope.sanitize(-1.0, 1.0);
     }
 }

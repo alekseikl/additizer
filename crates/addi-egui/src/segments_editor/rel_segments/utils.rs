@@ -3,7 +3,7 @@ use addi_dsp::{
         CurveParam,
         rel_segments::{RelSegments, SegPoint},
     },
-    utils::sanitize,
+    utils::SmpUtils,
 };
 use addi_engine::Smp;
 use addi_ui_backend::ui_bridge::tool::{Pattern, Tool};
@@ -204,8 +204,8 @@ impl Ctx<'_> {
 
     /// Screen position of the playhead at `(phase, level)`.
     pub(super) fn playhead_pos(&self, phase: Smp, level: Smp) -> Pos2 {
-        let phase = sanitize(phase, 0.0, 1.0);
-        let level = sanitize(level, 0.0, 1.0);
+        let phase = phase.sanitized(0.0, 1.0);
+        let level = level.sanitized(0.0, 1.0);
 
         self.screen_pos(pos2(phase, level))
     }

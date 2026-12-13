@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::utils::sanitize;
+use addi_dsp::utils::SmpUtils;
 
 use crate::{
     synth_engine::from_st,
@@ -115,9 +115,9 @@ impl OscillatorConfig {
     /// Clamp unison, detune, phase, and frequency shift.
     pub fn sanitize(&mut self) {
         self.unison_voices = self.unison_voices.clamp(1, MAX_UNISON_VOICES);
-        self.unison_stereo = sanitize(self.unison_stereo, 0.0, 1.0);
-        self.phase_random = sanitize(self.phase_random, 0.0, 1.0);
-        self.phase_random_stereo = sanitize(self.phase_random_stereo, 0.0, 1.0);
+        self.unison_stereo.sanitize(0.0, 1.0);
+        self.phase_random.sanitize(0.0, 1.0);
+        self.phase_random_stereo.sanitize(0.0, 1.0);
         self.detune.sanitize(0.0, from_st(1.0));
         self.detune_focus.sanitize(-1.0, 1.0);
         self.phase_shift.sanitize(-1.0, 1.0);
