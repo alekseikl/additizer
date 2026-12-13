@@ -66,6 +66,22 @@ fn lfo_view_round_trips_grid_and_tool() {
 }
 
 #[test]
+fn spectral_eq_view_defaults_to_first_frame_and_preserves_selection() {
+    let mut view = ModuleViewCfg::None;
+    view.ensure(ModuleType::SpectralEq);
+    let ModuleViewCfg::SpectralEq(eq) = &mut view else {
+        panic!("expected Spectral EQ view");
+    };
+    assert_eq!(eq.edit_frame, 0);
+    eq.edit_frame = 2;
+
+    let json = serde_json::to_string(&view).unwrap();
+    let mut restored: ModuleViewCfg = serde_json::from_str(&json).unwrap();
+    restored.ensure(ModuleType::SpectralEq);
+    assert_eq!(restored, view);
+}
+
+#[test]
 fn none_view_is_omitted() {
     let config = UiModuleConfig {
         id: 1,

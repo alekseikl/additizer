@@ -96,7 +96,6 @@ pub enum EqEdit {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(from = "StoredFilters")]
 pub struct EqFilters {
     types: SmallVec<[FilterType; MAX_EQ_FILTERS]>,
     frames: Vec<EqFrame>,
@@ -188,63 +187,21 @@ impl EqFilters {
         }
         true
     }
-}
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum StoredFilters {
-    Framed {
-        types: Vec<FilterType>,
-        frames: Vec<EqFrame>,
-    },
-    Legacy(Vec<LegacyFilter>),
-}
-
-#[derive(Deserialize)]
-struct LegacyFilter {
-    filter_type: FilterType,
-    cutoff_hz: Smp,
-    q: Smp,
-    #[serde(default = "default_pre_q")]
-    pre_q: Smp,
-    drive: Smp,
-}
-
-impl From<StoredFilters> for EqFilters {
-    fn from(stored: StoredFilters) -> Self {
-        let (types, mut frames) = match stored {
-            StoredFilters::Framed { types, frames } => (types, frames),
-            StoredFilters::Legacy(bands) => {
-                let (types, frame) = bands
-                    .into_iter()
-                    .map(|band| {
-                        (
-                            band.filter_type,
-                            EqFilter {
-                                cutoff: freq_to_c4_pitch(band.cutoff_hz),
-                                q: band.q,
-                                pre_q: band.pre_q,
-                                drive: band.drive,
-                            },
-                        )
-                    })
-                    .unzip();
-                (types, vec![frame])
-            }
-        };
-        let types: SmallVec<[_; MAX_EQ_FILTERS]> = types.into_iter().take(MAX_EQ_FILTERS).collect();
-        frames.truncate(MAX_EQ_FRAMES);
-        if frames.is_empty() {
-            frames.push(EqFrame::new());
+    fn sanitize(&mut self) {
+        self.types.truncate(MAX_EQ_FILTERS);
+        self.types.shrink_to_fit();
+        self.frames.truncate(MAX_EQ_FRAMES);
+        if self.frames.is_empty() {
+            self.frames.push(EqFrame::new());
         }
-        for frame in &mut frames {
-            frame.resize_with(types.len(), EqFilter::default);
+        for frame in &mut self.frames {
+            frame.resize_with(self.types.len(), EqFilter::default);
             frame.shrink_to_fit();
             for params in frame {
                 params.sanitize();
             }
         }
-        Self { types, frames }
     }
 }
 
@@ -252,7 +209,6 @@ impl From<StoredFilters> for EqFilters {
 pub struct SpectralEqConfig {
     pub id: ModuleId,
     pub filters: EqFilters,
-    #[serde(default)]
     pub position: StereoSample,
     pub linear_phase: bool,
     pub keytrack: Smp,
@@ -280,6 +236,7 @@ impl Default for SpectralEqConfig {
 
 impl SpectralEqConfig {
     pub fn sanitize(&mut self) {
+        self.filters.sanitize();
         self.position.sanitize(0.0, 1.0);
         self.keytrack.sanitize(0.0, 1.0);
         self.q_cutoff.sanitize(MIN_CUTOFF, MAX_CUTOFF);

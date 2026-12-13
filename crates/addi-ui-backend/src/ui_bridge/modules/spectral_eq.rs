@@ -1,9 +1,21 @@
 use super::ModuleUiBridge;
 use addi_dsp::filters::control::pre_q_from_q;
 use addi_engine::spectral_eq::{
-    EqEdit, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
+    EqEdit, MAX_EQ_FRAMES, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
 };
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpectralEqViewCfg {
+    pub edit_frame: usize,
+}
+
+impl SpectralEqViewCfg {
+    pub fn sanitize(&mut self) {
+        self.edit_frame = self.edit_frame.min(MAX_EQ_FRAMES - 1);
+    }
+}
 
 pub struct SpectralEqUiBridge<L: SpectralEqLinks = crate::links::spectral_eq::Links> {
     ui_end: L::UiEnd,

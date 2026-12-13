@@ -18,7 +18,7 @@ use addi_engine::{
     spectral_eq::{EqEdit, EqFilter, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q},
     spectral_filter::{MAX_Q_ROLLOFF, MIN_Q_ROLLOFF},
 };
-use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
+use addi_ui_backend::ui_bridge::{ModuleBridge, ModuleViewCfg, UiBridge};
 
 const DRAG_HANDLE: &str = "☰";
 const REMOVE_ICON: &str = "❌";
@@ -33,15 +33,11 @@ struct BandDrag {
 
 pub struct SpectralEqUi {
     module_id: ModuleId,
-    frame: usize,
 }
 
 impl SpectralEqUi {
     pub fn new(module_id: ModuleId) -> Self {
-        Self {
-            module_id,
-            frame: 0,
-        }
+        Self { module_id }
     }
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, eq_bridge: &mut SpectralEqUiBridge, ui: &mut Ui) {
@@ -147,10 +143,13 @@ impl SpectralEqUi {
             });
 
         ui.add_space(16.0);
-        self.frame_controls(eq_bridge, ui);
+        let Some(ModuleViewCfg::SpectralEq(view)) = bridge.view_cfg_mut(module_id) else {
+            return;
+        };
+        self.frame_controls(eq_bridge, &mut view.edit_frame, ui);
         ui.add_space(8.0);
 
-        let frame = self.frame;
+        let frame = view.edit_frame;
         let band_count = eq_bridge.config().filters.types().len();
         let mut removed = None;
         let mut rows = Vec::with_capacity(band_count);
@@ -265,35 +264,33 @@ impl SpectralEqUi {
         }
     }
 
-    fn frame_controls(&mut self, eq: &mut SpectralEqUiBridge, ui: &mut Ui) {
+    fn frame_controls(&self, eq: &mut SpectralEqUiBridge, frame: &mut usize, ui: &mut Ui) {
         let count = eq.config().filters.frames().len();
-        self.frame = self.frame.min(count - 1);
+        *frame = (*frame).min(count - 1);
         ui.horizontal_wrapped(|ui| {
             ui.label("Edit frame");
             ComboBox::from_id_salt(("eq-frame", self.module_id))
                 .width(64.0)
-                .selected_text(format!("{} / {count}", self.frame + 1))
+                .selected_text(format!("{} / {count}", *frame + 1))
                 .show_ui(ui, |ui| {
                     for i in 0..count {
-                        ui.selectable_value(&mut self.frame, i, (i + 1).to_string());
+                        ui.selectable_value(frame, i, (i + 1).to_string());
                     }
                 });
             if ui
                 .add_enabled(count < MAX_EQ_FRAMES, Button::new("Add frame"))
                 .on_hover_text("Append a copy of the selected frame")
                 .clicked()
-                && eq.edit(EqEdit::AddFrame {
-                    copy_from: self.frame,
-                })
+                && eq.edit(EqEdit::AddFrame { copy_from: *frame })
             {
-                self.frame = count;
+                *frame = count;
             }
             if ui
                 .add_enabled(count > 1, Button::new("Remove frame"))
                 .clicked()
-                && eq.edit(EqEdit::RemoveFrame(self.frame))
+                && eq.edit(EqEdit::RemoveFrame(*frame))
             {
-                self.frame = self.frame.min(count - 2);
+                *frame = (*frame).min(count - 2);
             }
             if ui
                 .add_enabled(count > 1, Button::new("Set position"))
@@ -302,7 +299,7 @@ impl SpectralEqUi {
             {
                 eq.set_param(
                     Input::Position(0),
-                    (self.frame as Smp / (count - 1) as Smp).into(),
+                    (*frame as Smp / (count - 1) as Smp).into(),
                 );
             }
         });
