@@ -5,7 +5,7 @@ use crate::synth_engine::{
     Input, InputId, ModuleId, NUM_CHANNELS, Smp, StereoSample, amplifier, automation, engine_io,
     envelope, expressions, harmonic_editor, hold, lfo, mixer, mod_map, multi_envelope, oscillator,
     pitch, routing_state::RoutingState, segments_envelope, spectral_band_select, spectral_blend,
-    spectral_eq, spectral_filter, spectral_mixer, spectral_noise, svf, wave_shaper,
+    spectral_eq, spectral_filter, spectral_mixer, spectral_noise, svf, svf_eq, wave_shaper,
 };
 
 /// Audio-thread end that drops every UI event and telemetry update.
@@ -46,6 +46,7 @@ impl engine_io::EngineLinks for StubLinks {
     type SpectralMixer = spectral_mixer::stub::Links;
     type SpectralNoise = spectral_noise::stub::Links;
     type Svf = svf::stub::Links;
+    type SvfEq = svf_eq::stub::Links;
     type WaveShaper = wave_shaper::stub::Links;
 
     fn create_link_pair() -> (Self::AudioEnd, Option<Self::UiEnd>) {

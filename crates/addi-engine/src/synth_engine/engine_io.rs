@@ -21,6 +21,7 @@ use crate::synth_engine::{
     spectral_mixer::{SpectralMixerLinks, SpectralMixerUiLink},
     spectral_noise::{SpectralNoiseLinks, SpectralNoiseUiLink},
     svf::{SvfLinks, SvfUiLink},
+    svf_eq::{SvfEqLinks, SvfEqUiLink},
     wave_shaper::{WaveShaperLinks, WaveShaperUiLink},
 };
 
@@ -102,6 +103,7 @@ pub enum ModuleUiLink<E: EngineLinks> {
     Mixer(Box<MixerUiLink<<E::Mixer as MixerLinks>::UiEnd>>),
     WaveShaper(Box<WaveShaperUiLink<<E::WaveShaper as WaveShaperLinks>::UiEnd>>),
     Svf(Box<SvfUiLink<<E::Svf as SvfLinks>::UiEnd>>),
+    SvfEq(Box<SvfEqUiLink<<E::SvfEq as SvfEqLinks>::UiEnd>>),
     SpectralFilter(Box<SpectralFilterUiLink<<E::SpectralFilter as SpectralFilterLinks>::UiEnd>>),
     SpectralEq(Box<SpectralEqUiLink<<E::SpectralEq as SpectralEqLinks>::UiEnd>>),
     SpectralBandSelect(
@@ -215,6 +217,7 @@ pub trait EngineLinks: Sized + Send {
     type SpectralMixer: SpectralMixerLinks<EngineEnd = Self::AudioEnd>;
     type SpectralNoise: SpectralNoiseLinks<EngineEnd = Self::AudioEnd>;
     type Svf: SvfLinks<EngineEnd = Self::AudioEnd>;
+    type SvfEq: SvfEqLinks<EngineEnd = Self::AudioEnd>;
     type WaveShaper: WaveShaperLinks<EngineEnd = Self::AudioEnd>;
 
     fn create_link_pair() -> (Self::AudioEnd, Option<Self::UiEnd>);

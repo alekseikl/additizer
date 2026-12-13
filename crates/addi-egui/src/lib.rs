@@ -36,7 +36,7 @@ use modules_ui::{
     AmplifierUI, AutomationUI, EnvelopeUI, ExpressionsUi, HarmonicEditorUI, HoldUi, LfoUi, MixerUi,
     ModMapUi, MultiEnvelopeUi, OscillatorUI, OutputUi, ParamsUi, PitchUi, SegmentsEnvelopeUi,
     SpectralBandSelectUi, SpectralBlendUi, SpectralEqUi, SpectralFilterUI, SpectralMixerUi,
-    SpectralNoiseUi, SvfUi, WaveShaperUI,
+    SpectralNoiseUi, SvfEqUi, SvfUi, WaveShaperUI,
 };
 
 pub(crate) trait ModuleUi {
@@ -213,6 +213,7 @@ impl ModuleTypeEditor for ModuleType {
             Self::SpectralNoise => Box::new(SpectralNoiseUi::new(id)),
             Self::SpectralFilter => Box::new(SpectralFilterUI::new(id)),
             Self::SpectralEq => Box::new(SpectralEqUi::new(id)),
+            Self::SvfEq => Box::new(SvfEqUi::new(id)),
             Self::Amplifier => Box::new(AmplifierUI::new(id)),
             Self::Mixer => Box::new(MixerUi::new(id)),
             Self::Oscillator => Box::new(OscillatorUI::new(id)),

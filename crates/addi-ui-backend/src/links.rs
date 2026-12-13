@@ -19,6 +19,7 @@ pub mod spectral_filter;
 pub mod spectral_mixer;
 pub mod spectral_noise;
 pub mod svf;
+pub mod svf_eq;
 pub mod wave_shaper;
 
 use addi_engine::engine_io::EngineLinks;
@@ -48,6 +49,7 @@ impl EngineLinks for PluginLinks {
     type SpectralMixer = spectral_mixer::Links;
     type SpectralNoise = spectral_noise::Links;
     type Svf = svf::Links;
+    type SvfEq = svf_eq::Links;
     type WaveShaper = wave_shaper::Links;
 
     fn create_link_pair() -> (Self::AudioEnd, Option<Self::UiEnd>) {

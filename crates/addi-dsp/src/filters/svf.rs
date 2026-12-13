@@ -120,6 +120,25 @@ trait SvfFilter {
             store_lanes(&mut output, index, y.to_array());
         }
     }
+
+    /// `audio` is read and written in place. Control lanes stay in lane order.
+    fn process_wide(
+        &mut self,
+        sample_rate: Smp,
+        audio: &mut [WideSmp],
+        cutoff: [&[Smp]; SIMD_LANES],
+        k: [&[Smp]; SIMD_LANES],
+        pre_k: [&[Smp]; SIMD_LANES],
+        gain: [&[Smp]; SIMD_LANES],
+    ) {
+        let freq_mult = WideSmp::splat(sample_rate.recip());
+
+        for (index, sample) in audio.iter_mut().enumerate() {
+            *sample = self.tick(&control_params(
+                freq_mult, index, cutoff, k, pre_k, gain, *sample,
+            ));
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -517,6 +536,20 @@ impl SvfState {
     ) {
         SvfFilter::process(self, sample_rate, samples, inputs, output);
     }
+
+    /// One cascade stage. `audio` stays packed so the next stage can consume it directly.
+    /// Each control lane must be at least `audio.len()` samples.
+    pub fn process_wide(
+        &mut self,
+        sample_rate: Smp,
+        audio: &mut [WideSmp],
+        cutoff: [&[Smp]; SIMD_LANES],
+        k: [&[Smp]; SIMD_LANES],
+        pre_k: [&[Smp]; SIMD_LANES],
+        gain: [&[Smp]; SIMD_LANES],
+    ) {
+        SvfFilter::process_wide(self, sample_rate, audio, cutoff, k, pre_k, gain);
+    }
 }
 
 #[inline(always)]
@@ -559,12 +592,33 @@ impl LaneInputs<'_> {
 
     #[inline(always)]
     fn params(&self, freq_mult: WideSmp, index: usize) -> LaneParams {
-        LaneParams {
-            g: Self::cutoff_to_g_x4(load_lanes(self.cutoff, index), freq_mult),
-            k: load_lanes(self.k, index),
-            pre_k: load_lanes(self.pre_k, index),
-            gain: load_lanes(self.gain, index),
-            input: load_lanes(self.audio, index),
-        }
+        control_params(
+            freq_mult,
+            index,
+            self.cutoff,
+            self.k,
+            self.pre_k,
+            self.gain,
+            load_lanes(self.audio, index),
+        )
+    }
+}
+
+#[inline(always)]
+fn control_params(
+    freq_mult: WideSmp,
+    index: usize,
+    cutoff: [&[Smp]; SIMD_LANES],
+    k: [&[Smp]; SIMD_LANES],
+    pre_k: [&[Smp]; SIMD_LANES],
+    gain: [&[Smp]; SIMD_LANES],
+    input: WideSmp,
+) -> LaneParams {
+    LaneParams {
+        g: LaneInputs::cutoff_to_g_x4(load_lanes(cutoff, index), freq_mult),
+        k: load_lanes(k, index),
+        pre_k: load_lanes(pre_k, index),
+        gain: load_lanes(gain, index),
+        input,
     }
 }

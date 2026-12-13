@@ -19,8 +19,8 @@ use crate::grid::{
         spectral_band_select_widget::SpectralBandSelectWidget,
         spectral_blend_widget::SpectralBlendWidget, spectral_eq_widget::SpectralEqWidget,
         spectral_filter_widget::SpectralFilterWidget, spectral_mixer_widget::SpectralMixerWidget,
-        spectral_noise_widget::SpectralNoiseWidget, svf_widget::SvfWidget,
-        wave_shaper_widget::WaveShaperWidget,
+        spectral_noise_widget::SpectralNoiseWidget, svf_eq_widget::SvfEqWidget,
+        svf_widget::SvfWidget, wave_shaper_widget::WaveShaperWidget,
     },
     input_mixer_popup::InputMixerPopup,
     input_tooltip,
@@ -54,6 +54,7 @@ mod spectral_eq_widget;
 mod spectral_filter_widget;
 mod spectral_mixer_widget;
 mod spectral_noise_widget;
+mod svf_eq_widget;
 mod svf_widget;
 mod wave_shaper_widget;
 
@@ -122,6 +123,7 @@ impl GridWidget {
                 ModuleType::Mixer => Box::new(MixerWidget::default()),
                 ModuleType::SpectralFilter => Box::new(SpectralFilterWidget::default()),
                 ModuleType::SpectralEq => Box::new(SpectralEqWidget::default()),
+                ModuleType::SvfEq => Box::new(SvfEqWidget::default()),
                 ModuleType::Envelope => Box::new(EnvelopeWidget {}),
                 ModuleType::Lfo => Box::new(LfoWidget::default()),
                 ModuleType::ModMap => Box::new(ModMapWidget::default()),

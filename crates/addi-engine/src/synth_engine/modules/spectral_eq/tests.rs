@@ -28,12 +28,14 @@ fn frame_and_filter_limits_hold_for_edits_and_presets() {
             .all(|f| f.len() == MAX_EQ_FILTERS && !f.spilled())
     );
 
-    let mut config = SpectralEqConfig::default();
-    config.filters = serde_json::from_value(json!({
-        "types": vec![FilterType::HighPass12; MAX_EQ_FILTERS + 2],
-        "frames": vec![vec![EqFilter::default(); MAX_EQ_FILTERS + 2]; MAX_EQ_FRAMES + 1],
-    }))
-    .unwrap();
+    let mut config = SpectralEqConfig {
+        filters: serde_json::from_value(json!({
+            "types": vec![FilterType::HighPass12; MAX_EQ_FILTERS + 2],
+            "frames": vec![vec![EqFilter::default(); MAX_EQ_FILTERS + 2]; MAX_EQ_FRAMES + 1],
+        }))
+        .unwrap(),
+        ..SpectralEqConfig::default()
+    };
     config.sanitize();
     let oversized = &config.filters;
     assert_eq!(oversized.frames().len(), MAX_EQ_FRAMES);

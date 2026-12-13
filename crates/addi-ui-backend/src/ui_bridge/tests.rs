@@ -276,6 +276,72 @@ fn ui_event_sets_full_fft_size() {
 }
 
 #[test]
+fn svf_eq_adds_edits_and_saves_the_same_frames_as_the_engine() {
+    use super::ModuleViewCfg;
+    use addi_dsp::filters::svf::SvfType;
+    use addi_engine::svf_eq::{EqEdit, EqFilter};
+
+    let mut harness = make_bridge(minimal_engine());
+    harness.add_module(ModuleType::SvfEq, GridVec::new(0, 0));
+    sync(&mut harness);
+    let id = harness.take_placed_module().unwrap();
+    harness.with_module_bridge(id, |bridge, module| {
+        let ModuleBridge::SvfEq(eq) = module else {
+            panic!("expected SVF EQ bridge");
+        };
+        let Some(ModuleViewCfg::SvfEq(view)) = bridge.view_cfg_mut(id) else {
+            panic!("expected SVF EQ view");
+        };
+        assert_eq!(view.edit_frame, 0);
+        assert!(eq.edit(EqEdit::AddFrame { copy_from: 0 }));
+        view.edit_frame = 1;
+        assert!(eq.edit(EqEdit::AddFilter(SvfType::HighShelf24, EqFilter::default())));
+        assert!(eq.edit(EqEdit::MoveFilter { from: 1, to: 0 }));
+        assert!(eq.edit(EqEdit::RemoveFilter(1)));
+        assert!(eq.edit(EqEdit::SetParams {
+            frame: 1,
+            index: 0,
+            params: EqFilter {
+                q: 2.0,
+                drive: -4.0,
+                ..Default::default()
+            },
+        }));
+        eq.set_param(Input::Position(0), StereoSample::new(0.25, 1.5));
+        eq.set_param(Input::Cutoff(0), StereoSample::new(-1.0, 1.0));
+        eq.set_keytrack(0.75);
+    });
+    sync(&mut harness);
+    let preset = harness.preset();
+    let ModuleViewCfg::SvfEq(view) = &preset.ui.modules[&id].view_cfg else {
+        panic!("missing SVF EQ view");
+    };
+    assert_eq!(view.edit_frame, 1);
+    let get_eq = |config: EngineConfig| {
+        config
+            .modules
+            .into_iter()
+            .find_map(|module| match module {
+                ModuleConfig::SvfEq(eq) if eq.id == id => Some(eq),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let saved = get_eq(preset.engine);
+    let live = get_eq(harness.engine.get_config());
+    assert_eq!(live.position, StereoSample::new(0.25, 1.0));
+    assert_eq!(live.filters.types(), &[SvfType::HighShelf24]);
+    assert_eq!(
+        live.filters.frames()[1][0].pre_q,
+        addi_dsp::filters::control::pre_q_from_q(2.0)
+    );
+    assert_eq!(
+        serde_json::to_value(live).unwrap(),
+        serde_json::to_value(saved).unwrap()
+    );
+}
+
+#[test]
 fn spectral_eq_caches_pre_q_per_frame_before_sending_edits() {
     let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::new(1);
     let mut bridge = SpectralEqUiBridge::try_new(&mut eq).unwrap();

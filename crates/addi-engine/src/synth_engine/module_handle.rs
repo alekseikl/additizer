@@ -2,7 +2,7 @@ use crate::synth_engine::{
     Amplifier, Automation, Envelope, Expressions, HarmonicEditor, Hold, Input, Lfo, Mixer, ModMap,
     ModuleConfig, ModuleId, ModuleUiLink, MultiEnvelope, Oscillator, Pitch, SegmentsEnvelope,
     SpectralBandSelect, SpectralBlend, SpectralEq, SpectralFilter, SpectralMixer, SpectralNoise,
-    StereoSample, Svf, VoiceEvent, WaveShaper,
+    StereoSample, Svf, SvfEq, VoiceEvent, WaveShaper,
     amplifier::AmplifierUiLink,
     automation::AutomationUiLink,
     engine_io::EngineLinks,
@@ -26,6 +26,7 @@ use crate::synth_engine::{
     spectral_mixer::SpectralMixerUiLink,
     spectral_noise::SpectralNoiseUiLink,
     svf::SvfUiLink,
+    svf_eq::SvfEqUiLink,
     synth_module::SynthModule,
     voices_handler::DecayingVoice,
     wave_shaper::WaveShaperUiLink,
@@ -55,6 +56,7 @@ pub enum ModuleType {
     Pitch,
     WaveShaper,
     Svf,
+    SvfEq,
     Expressions,
 }
 
@@ -82,6 +84,7 @@ impl ModuleType {
             Self::Pitch => "Pitch",
             Self::WaveShaper => "Waveshaper",
             Self::Svf => "SVF",
+            Self::SvfEq => "SVF EQ",
             Self::Expressions => "Expressions",
         }
     }
@@ -100,6 +103,7 @@ pub enum ModuleHandle<E: EngineLinks = crate::synth_engine::stub::StubLinks> {
     Amplifier(Box<Amplifier<E::Amplifier>>),
     WaveShaper(Box<WaveShaper<E::WaveShaper>>),
     Svf(Box<Svf<E::Svf>>),
+    SvfEq(Box<SvfEq<E::SvfEq>>),
     Mixer(Box<Mixer<E::Mixer>>),
     SpectralFilter(Box<SpectralFilter<E::SpectralFilter>>),
     SpectralEq(Box<SpectralEq<E::SpectralEq>>),
@@ -127,6 +131,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::Amplifier(m) => m.process(ctx),
             Self::WaveShaper(m) => m.process(ctx),
             Self::Svf(m) => m.process(ctx),
+            Self::SvfEq(m) => m.process(ctx),
             Self::Mixer(m) => m.process(ctx),
             Self::SpectralFilter(m) => m.process(ctx),
             Self::SpectralEq(m) => m.process(ctx),
@@ -156,6 +161,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::Mixer(_) => ModuleType::Mixer,
             Self::WaveShaper(_) => ModuleType::WaveShaper,
             Self::Svf(_) => ModuleType::Svf,
+            Self::SvfEq(_) => ModuleType::SvfEq,
             Self::SpectralFilter(_) => ModuleType::SpectralFilter,
             Self::SpectralEq(_) => ModuleType::SpectralEq,
             Self::SpectralBandSelect(_) => ModuleType::SpectralBandSelect,
@@ -185,6 +191,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             ModuleType::Mixer => Self::Mixer(Box::new(Mixer::new(id, buffer_size))),
             ModuleType::WaveShaper => Self::WaveShaper(Box::new(WaveShaper::new(id, buffer_size))),
             ModuleType::Svf => Self::Svf(Box::new(Svf::new(id, buffer_size))),
+            ModuleType::SvfEq => Self::SvfEq(Box::new(SvfEq::new(id, buffer_size))),
             ModuleType::SpectralFilter => Self::SpectralFilter(Box::new(SpectralFilter::new(id))),
             ModuleType::SpectralEq => Self::SpectralEq(Box::new(SpectralEq::new(id))),
             ModuleType::SpectralBandSelect => {
@@ -227,6 +234,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
                 Self::WaveShaper(Box::new(WaveShaper::from_config(cfg, buffer_size)))
             }
             ModuleConfig::Svf(cfg) => Self::Svf(Box::new(Svf::from_config(cfg, buffer_size))),
+            ModuleConfig::SvfEq(cfg) => Self::SvfEq(Box::new(SvfEq::from_config(cfg, buffer_size))),
             ModuleConfig::SpectralFilter(cfg) => {
                 Self::SpectralFilter(Box::new(SpectralFilter::from_config(cfg)))
             }
@@ -274,6 +282,7 @@ impl<E: EngineLinks> ModuleHandle<E> {
             Self::Mixer(m) => Some(ModuleConfig::Mixer(Box::new(m.get_config()))),
             Self::WaveShaper(m) => Some(ModuleConfig::WaveShaper(Box::new(m.get_config()))),
             Self::Svf(m) => Some(ModuleConfig::Svf(Box::new(m.get_config()))),
+            Self::SvfEq(m) => Some(ModuleConfig::SvfEq(Box::new(m.get_config()))),
             Self::SpectralFilter(m) => Some(ModuleConfig::SpectralFilter(Box::new(m.get_config()))),
             Self::SpectralEq(m) => Some(ModuleConfig::SpectralEq(Box::new(m.get_config()))),
             Self::SpectralBandSelect(m) => {
@@ -341,6 +350,10 @@ impl<E: EngineLinks> ModuleHandle<E> {
                 config: m.get_config(),
             }))),
             Self::Svf(m) => Some(ModuleUiLink::Svf(Box::new(SvfUiLink {
+                ui_end: m.take_ui_end()?,
+                config: m.get_config(),
+            }))),
+            Self::SvfEq(m) => Some(ModuleUiLink::SvfEq(Box::new(SvfEqUiLink {
                 ui_end: m.take_ui_end()?,
                 config: m.get_config(),
             }))),

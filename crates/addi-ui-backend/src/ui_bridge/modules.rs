@@ -18,6 +18,7 @@ pub mod spectral_filter;
 pub mod spectral_mixer;
 pub mod spectral_noise;
 pub mod svf;
+pub mod svf_eq;
 pub mod wave_shaper;
 
 use enum_dispatch::enum_dispatch;
@@ -44,6 +45,7 @@ use spectral_filter::SpectralFilterUiBridge;
 use spectral_mixer::SpectralMixerUiBridge;
 use spectral_noise::SpectralNoiseUiBridge;
 use svf::SvfUiBridge;
+use svf_eq::SvfEqUiBridge;
 use wave_shaper::WaveShaperUiBridge;
 
 pub fn module_default_label(module_type: ModuleType) -> &'static str {
@@ -69,6 +71,7 @@ pub fn module_default_label(module_type: ModuleType) -> &'static str {
         ModuleType::Pitch => "Pitch",
         ModuleType::WaveShaper => "Waveshaper",
         ModuleType::Svf => "SVF",
+        ModuleType::SvfEq => "SVF EQ",
         ModuleType::Expressions => "Expressions",
     }
 }
@@ -87,6 +90,7 @@ pub enum ModuleBridge<E: EngineLinks = crate::links::PluginLinks> {
     Mixer(Box<MixerUiBridge<E::Mixer>>),
     WaveShaper(Box<WaveShaperUiBridge<E::WaveShaper>>),
     Svf(Box<SvfUiBridge<E::Svf>>),
+    SvfEq(Box<SvfEqUiBridge<E::SvfEq>>),
     SpectralFilter(Box<SpectralFilterUiBridge<E::SpectralFilter>>),
     SpectralEq(Box<SpectralEqUiBridge<E::SpectralEq>>),
     SpectralBandSelect(Box<SpectralBandSelectUiBridge<E::SpectralBandSelect>>),
@@ -137,6 +141,9 @@ impl<E: EngineLinks> ModuleBridge<E> {
             ModuleUiLink::Svf(link) => {
                 Self::Svf(Box::new(SvfUiBridge::new(link.ui_end, link.config)))
             }
+            ModuleUiLink::SvfEq(link) => {
+                Self::SvfEq(Box::new(SvfEqUiBridge::new(link.ui_end, link.config)))
+            }
             ModuleUiLink::SpectralFilter(link) => Self::SpectralFilter(Box::new(
                 SpectralFilterUiBridge::new(link.ui_end, link.config),
             )),
@@ -185,6 +192,7 @@ impl<E: EngineLinks> ModuleBridge<E> {
             Self::Mixer(module) => ModuleConfig::Mixer(Box::new(module.config().clone())),
             Self::WaveShaper(module) => ModuleConfig::WaveShaper(Box::new(module.config().clone())),
             Self::Svf(module) => ModuleConfig::Svf(Box::new(module.config().clone())),
+            Self::SvfEq(module) => ModuleConfig::SvfEq(Box::new(module.config().clone())),
             Self::SpectralFilter(module) => {
                 ModuleConfig::SpectralFilter(Box::new(module.config().clone()))
             }

@@ -19,6 +19,7 @@ pub mod spectral_filter;
 pub mod spectral_mixer;
 pub mod spectral_noise;
 pub mod svf;
+pub mod svf_eq;
 pub mod wave_shaper;
 
 pub use amplifier::Amplifier;
@@ -40,4 +41,5 @@ pub use spectral_eq::SpectralEq;
 pub use spectral_filter::SpectralFilter;
 pub use spectral_mixer::SpectralMixer;
 pub use svf::Svf;
+pub use svf_eq::SvfEq;
 pub use wave_shaper::{ShaperType, WaveShaper};

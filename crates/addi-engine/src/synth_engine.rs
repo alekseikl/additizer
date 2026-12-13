@@ -20,7 +20,7 @@ pub use module_handle::ModuleType;
 pub use modules::{
     Amplifier, Automation, Envelope, Expressions, Hold, Lfo, Mixer, ModMap, MultiEnvelope,
     Oscillator, Pitch, SegmentsEnvelope, ShaperType, SpectralBandSelect, SpectralBlend, SpectralEq,
-    SpectralFilter, SpectralMixer, Svf, WaveShaper,
+    SpectralFilter, SpectralMixer, Svf, SvfEq, WaveShaper,
     amplifier::{self},
     automation::{self},
     envelope::{self},
@@ -41,6 +41,7 @@ pub use modules::{
     spectral_mixer::{self},
     spectral_noise::{self, SpectralNoise},
     svf::{self},
+    svf_eq::{self},
     wave_shaper::{self},
 };
 pub(crate) use nth_element::NthElement;

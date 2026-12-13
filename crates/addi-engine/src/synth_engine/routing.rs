@@ -73,7 +73,7 @@ pub enum Input {
     PhasesBlend(u8),
     LevelsBlend(u8),
     Rate(u8),
-    /// Octaves. Spectral EQ adds this offset to each band.
+    /// Octaves. Each EQ adds this offset to each band.
     Cutoff(u8),
     Resonance(u8),
     /// dB

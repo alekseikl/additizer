@@ -6,7 +6,7 @@ use egui::{
 
 use addi_engine::ModuleType;
 
-const ADDABLE_MODULES: [ModuleType; 21] = [
+const ADDABLE_MODULES: [ModuleType; 22] = [
     ModuleType::HarmonicEditor,
     ModuleType::SpectralNoise,
     ModuleType::Oscillator,
@@ -26,6 +26,7 @@ const ADDABLE_MODULES: [ModuleType; 21] = [
     ModuleType::Expressions,
     ModuleType::WaveShaper,
     ModuleType::Svf,
+    ModuleType::SvfEq,
     ModuleType::Amplifier,
     ModuleType::Mixer,
 ];

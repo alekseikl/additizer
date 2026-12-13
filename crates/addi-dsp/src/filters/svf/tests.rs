@@ -101,6 +101,53 @@ fn process_lanes_match_one_sample_at_a_time() {
     }
 }
 
+#[test]
+fn process_wide_matches_lane_process() {
+    let n = 7;
+    let lanes: [[Smp; 7]; SIMD_LANES] =
+        std::array::from_fn(|lane| std::array::from_fn(|i| ((i + lane) as Smp * 0.37).sin()));
+    let cutoff = [-2.0, 0.5, 2.0, 4.0, 6.0, 6.8, 9.0];
+    let k = [0.5, 0.2, 1.0, 0.05, 2.0, 0.7, 0.3];
+    let pre_k = [2.0, 1.0, 2.0, 1.5, 2.0, 0.8, 1.2];
+    let gain = [0.25, 1.0, 4.0, 1e-8, 0.01, 2.5, 0.5];
+
+    for filter_type in SvfType::ALL {
+        let mut wide_state = SvfState::new(filter_type);
+        let mut lane_state = SvfState::new(filter_type);
+        let mut wide: Vec<WideSmp> = (0..n)
+            .map(|i| WideSmp::new(std::array::from_fn(|lane| lanes[lane][i])))
+            .collect();
+        let mut outputs = std::array::from_fn(|_| vec![0.0; n]);
+
+        wide_state.process_wide(
+            SAMPLE_RATE,
+            &mut wide,
+            [&cutoff; SIMD_LANES],
+            [&k; SIMD_LANES],
+            [&pre_k; SIMD_LANES],
+            [&gain; SIMD_LANES],
+        );
+        lane_state.process(
+            SAMPLE_RATE,
+            n,
+            LaneInputs {
+                audio: std::array::from_fn(|lane| &lanes[lane][..]),
+                cutoff: [&cutoff; SIMD_LANES],
+                k: [&k; SIMD_LANES],
+                pre_k: [&pre_k; SIMD_LANES],
+                gain: [&gain; SIMD_LANES],
+            },
+            outputs.each_mut().map(|lane| lane.as_mut_slice()),
+        );
+
+        for (index, sample) in wide.iter().enumerate() {
+            let got = sample.to_array();
+            let expected: [Smp; SIMD_LANES] = std::array::from_fn(|lane| outputs[lane][index]);
+            assert_eq!(got, expected, "{filter_type:?} sample {index}");
+        }
+    }
+}
+
 /// Lane 0 carries `head`. Every other lane is `rest`.
 fn with_rest<'a>(head: &'a [Smp], rest: &'a [Smp]) -> [&'a [Smp]; SIMD_LANES] {
     std::array::from_fn(|lane| if lane == 0 { head } else { rest })

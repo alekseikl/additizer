@@ -82,6 +82,21 @@ fn spectral_eq_view_defaults_to_first_frame_and_preserves_selection() {
 }
 
 #[test]
+fn svf_eq_view_preserves_its_frame_and_resets_when_switching_eq_types() {
+    let mut view: ModuleViewCfg = serde_json::from_str(r#"{"SvfEq":{"edit_frame":3}}"#).unwrap();
+    view.ensure(ModuleType::SvfEq);
+    assert_eq!(
+        view,
+        ModuleViewCfg::SvfEq(Box::new(SvfEqViewCfg { edit_frame: 3 }))
+    );
+
+    view.ensure(ModuleType::SpectralEq);
+    assert_eq!(view, ModuleViewCfg::SpectralEq(Box::default()));
+    view.ensure(ModuleType::SvfEq);
+    assert_eq!(view, ModuleViewCfg::SvfEq(Box::default()));
+}
+
+#[test]
 fn none_view_is_omitted() {
     let config = UiModuleConfig {
         id: 1,

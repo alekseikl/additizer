@@ -1,0 +1,452 @@
+use std::array;
+
+use addi_dsp::{
+    filters::svf::SvfState,
+    simd_utils::{load_lanes, store_lanes},
+};
+
+use crate::synth_engine::{
+    C4_PITCH, MAX_CUTOFF, MIN_CUTOFF, SIMD_LANES, Smp, StereoSample, WideSmp,
+    buffer::{Buffer, VoicesLayout, zero_buffer},
+    db_to_gain_fast, db_to_gain_fast_wide, map_in_place,
+    routing::{
+        AudioRouterType, DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId,
+        ProcessContext, RouterFactory, SamplesOutput, VoiceEvent, VoiceTarget, VoicesBlock,
+    },
+    smooth::SmoothedSample,
+    synth_module::SynthModule,
+    voices::{NUM_CHANNELS, VOICE_BLOCK_LEN, VOICE_BLOCKS},
+};
+
+mod config;
+mod link;
+pub mod stub;
+
+#[cfg(test)]
+mod tests;
+
+pub use config::{
+    EqEdit, EqFilter, EqFilters, EqFrame, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q, SvfEqConfig,
+};
+pub use link::{SvfEqAudioEnd, SvfEqLinks, SvfEqUiEnd, SvfEqUiLink, UiEvent};
+
+struct Params {
+    filters: EqFilters,
+    keytrack: Smp,
+}
+
+struct ChannelParams {
+    position: SmoothedSample,
+    cutoff: SmoothedSample,
+}
+
+struct Inputs {
+    audio: Option<usize>,
+    pitch: Option<usize>,
+    position: MixedSlots,
+    cutoff: MixedSlots,
+}
+
+impl Default for Inputs {
+    fn default() -> Self {
+        Self {
+            audio: None,
+            pitch: None,
+            position: MixedSlots::new(Input::Position(0)),
+            cutoff: MixedSlots::new(Input::Cutoff(0)),
+        }
+    }
+}
+
+impl Inputs {
+    fn mixed(&mut self, input: Input) -> Option<&mut MixedSlots> {
+        match input {
+            Input::Position(0) => Some(&mut self.position),
+            Input::Cutoff(0) => Some(&mut self.cutoff),
+            _ => None,
+        }
+    }
+}
+
+type Lanes = [Buffer; SIMD_LANES];
+
+struct BandLanes {
+    cutoff: Lanes,
+    k: Lanes,
+    pre_k: Lanes,
+    gain: Lanes,
+}
+
+impl BandLanes {
+    fn new(buffer_size: usize) -> Self {
+        let lanes = || array::from_fn(|_| zero_buffer(buffer_size));
+        Self {
+            cutoff: lanes(),
+            k: lanes(),
+            pre_k: lanes(),
+            gain: lanes(),
+        }
+    }
+}
+
+struct Buffers {
+    audio: Lanes,
+    // Packed audio for the cascade. Bands read and write it in place.
+    wide: Box<[WideSmp]>,
+    position: Lanes,
+    stationary_position: [Option<Smp>; SIMD_LANES],
+    offset: Lanes,
+    // One set per band, filled in `prepare_voice` before the cascade runs.
+    bands: [BandLanes; MAX_EQ_FILTERS],
+}
+
+impl Buffers {
+    fn new(buffer_size: usize) -> Self {
+        let lanes = || array::from_fn(|_| zero_buffer(buffer_size));
+        Self {
+            audio: lanes(),
+            wide: vec![WideSmp::ZERO; buffer_size].into_boxed_slice(),
+            position: lanes(),
+            stationary_position: [None; SIMD_LANES],
+            offset: lanes(),
+            bands: array::from_fn(|_| BandLanes::new(buffer_size)),
+        }
+    }
+
+    fn lane_refs(lanes: &Lanes) -> [&[Smp]; SIMD_LANES] {
+        lanes.each_ref().map(|lane| &lane[..])
+    }
+
+    /// Every band of one lane. Slots `prepare_voice` skips keep their previous coefficients.
+    fn prepare_lane(&mut self, filters: &EqFilters, lane: usize, samples: usize) {
+        let Buffers {
+            position,
+            stationary_position,
+            offset,
+            bands,
+            ..
+        } = self;
+        let stationary = stationary_position[lane];
+        let offset = &offset[lane][..samples];
+        let position = &position[lane][..samples];
+
+        for (index, band) in bands.iter_mut().enumerate().take(filters.types().len()) {
+            let cutoff = &mut band.cutoff[lane][..samples];
+            let k = &mut band.k[lane][..samples];
+            let pre_k = &mut band.pre_k[lane][..samples];
+            let gain = &mut band.gain[lane][..samples];
+            if let Some(position) = stationary {
+                let params = filters.band_at(index, position);
+                for (cutoff, offset) in cutoff.iter_mut().zip(offset) {
+                    *cutoff = params.cutoff + offset;
+                }
+                k.fill(params.q.recip());
+                pre_k.fill(params.pre_q.recip());
+                gain.fill(db_to_gain_fast(params.drive));
+            } else {
+                for i in 0..samples {
+                    let params = filters.band_at(index, position[i]);
+                    cutoff[i] = params.cutoff + offset[i];
+                    k[i] = params.q.recip();
+                    pre_k[i] = params.pre_q.recip();
+                    gain[i] = params.drive;
+                }
+                map_in_place(gain, db_to_gain_fast_wide);
+            }
+        }
+    }
+
+    fn load_wide(&mut self, samples: usize) {
+        let Buffers { audio, wide, .. } = self;
+        let lanes = audio.each_ref().map(|lane| &lane[..]);
+
+        for (index, sample) in wide[..samples].iter_mut().enumerate() {
+            *sample = load_lanes(lanes, index);
+        }
+    }
+
+    fn store_wide(&self, samples: usize, lanes: [&mut [Smp]; SIMD_LANES]) {
+        let mut lanes = lanes.map(|lane| &mut lane[..samples]);
+
+        for (index, sample) in self.wide[..samples].iter().enumerate() {
+            store_lanes(&mut lanes, index, sample.to_array());
+        }
+    }
+
+    /// One band over the packed buffer. The cascade calls this without leaving `WideSmp`.
+    fn filter_wide(
+        &mut self,
+        state: &mut SvfState,
+        index: usize,
+        sample_rate: Smp,
+        samples: usize,
+    ) {
+        let Buffers { wide, bands, .. } = self;
+        let band = &bands[index];
+
+        state.process_wide(
+            sample_rate,
+            &mut wide[..samples],
+            Self::lane_refs(&band.cutoff),
+            Self::lane_refs(&band.k),
+            Self::lane_refs(&band.pre_k),
+            Self::lane_refs(&band.gain),
+        );
+    }
+}
+
+pub struct SvfEq<L: SvfEqLinks = stub::Links> {
+    id: ModuleId,
+    params: Params,
+    channel_params: [ChannelParams; NUM_CHANNELS],
+    buffers: Buffers,
+    // Each band owns one SIMD state per voice block. Reserve all bands before playback.
+    states: Vec<[SvfState; VOICE_BLOCKS]>,
+    audio_end: L::AudioEnd,
+    ui_end: Option<L::UiEnd>,
+    inputs: Inputs,
+    output_slot: usize,
+}
+
+impl<L: SvfEqLinks> SvfEq<L> {
+    pub fn take_ui_end(&mut self) -> Option<L::UiEnd> {
+        self.ui_end.take()
+    }
+
+    pub fn new(id: ModuleId, buffer_size: usize) -> Self {
+        Self::from_config(
+            &SvfEqConfig {
+                id,
+                ..Default::default()
+            },
+            buffer_size,
+        )
+    }
+
+    pub fn from_config(config: &SvfEqConfig, buffer_size: usize) -> Self {
+        let (audio_end, ui_end) = L::create_link_pair();
+        let filters = config.filters.for_audio();
+        debug_assert!(
+            !filters.types().is_empty(),
+            "svf eq config has no bands; sanitize it before building the module"
+        );
+        let mut states = Vec::with_capacity(MAX_EQ_FILTERS);
+        for &kind in filters.types() {
+            states.push([SvfState::new(kind); VOICE_BLOCKS]);
+        }
+
+        Self {
+            id: config.id,
+            params: Params {
+                filters,
+                keytrack: config.keytrack.clamp(0.0, 1.0),
+            },
+            channel_params: array::from_fn(|ch| ChannelParams {
+                position: config.position[ch].clamp(0.0, 1.0).into(),
+                cutoff: config.cutoff[ch].clamp(MIN_CUTOFF, MAX_CUTOFF).into(),
+            }),
+            buffers: Buffers::new(buffer_size),
+            states,
+            audio_end,
+            ui_end,
+            inputs: Inputs::default(),
+            output_slot: usize::MAX,
+        }
+    }
+
+    pub fn get_config(&self) -> SvfEqConfig {
+        SvfEqConfig {
+            id: self.id,
+            filters: self.params.filters.clone(),
+            position: get_smoothed_param!(self, position),
+            keytrack: self.params.keytrack,
+            cutoff: get_smoothed_param!(self, cutoff),
+        }
+    }
+
+    set_mono_param!(set_keytrack, keytrack, Smp, keytrack.clamp(0.0, 1.0));
+    set_smoothed_param!(set_position, position, position.clamp(0.0, 1.0));
+    set_smoothed_param!(set_cutoff, cutoff, cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF));
+
+    fn edit(&mut self, edit: EqEdit) {
+        if !self.params.filters.apply(edit) {
+            return;
+        }
+        // Keep history attached to the band, even when adjacent bands have the same type.
+        match edit {
+            EqEdit::SetType { index, filter_type } => {
+                for state in &mut self.states[index] {
+                    state.set_type(filter_type);
+                }
+            }
+            EqEdit::AddFilter(kind, _) => self.states.push([SvfState::new(kind); VOICE_BLOCKS]),
+            EqEdit::RemoveFilter(index) => {
+                self.states.remove(index);
+            }
+            EqEdit::MoveFilter { from, to } => {
+                let band = self.states.remove(from);
+                self.states.insert(to, band);
+            }
+            EqEdit::SetParams { .. } | EqEdit::AddFrame { .. } | EqEdit::RemoveFrame(_) => {}
+        }
+        debug_assert!(!self.states.is_empty());
+        debug_assert_eq!(self.states.len(), self.params.filters.types().len());
+    }
+
+    fn prepare_voice(
+        &mut self,
+        rf: &mut RouterFactory<AudioRouterType, L::EngineEnd>,
+        target: &VoiceTarget,
+        lane_idx: usize,
+    ) {
+        let samples = rf.params().samples;
+        let mut router = rf.router(target);
+        let lane = router.lane(lane_idx);
+        let channel = &self.channel_params[target.channel_idx];
+        let b = &mut self.buffers;
+        let inputs = &self.inputs;
+        let position = router.param_stationary(&inputs.position, &channel.position);
+        if position.is_none() {
+            router.param(
+                &inputs.position,
+                &channel.position,
+                lane.buff(&mut b.position),
+            );
+        }
+        b.stationary_position[lane_idx] = if self.params.filters.frames().len() == 1 {
+            Some(0.0)
+        } else {
+            position
+        };
+
+        let offset = lane.buff(&mut b.offset);
+        router.param(&inputs.cutoff, &channel.cutoff, offset);
+        let pitch = inputs.pitch.map(|slot| router.direct(Some(slot)));
+        let note = target.note_pitch();
+        if router.need_update_ui_mono() {
+            self.audio_end.update_pitch(pitch.map_or(note, |p| p[0]));
+        }
+        for (i, cutoff) in offset.iter_mut().enumerate() {
+            let pitch = pitch.map_or(note, |p| p[i]);
+            *cutoff =
+                cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF) + self.params.keytrack * (pitch - C4_PITCH);
+        }
+        lane.buff(&mut b.audio)
+            .copy_from_slice(router.direct(inputs.audio));
+        b.prepare_lane(&self.params.filters, lane_idx, samples);
+    }
+
+    fn process_block(
+        &mut self,
+        rf: &mut RouterFactory<AudioRouterType, L::EngineEnd>,
+        block: &VoicesBlock,
+        outputs: &mut VoicesLayout<SamplesOutput>,
+    ) {
+        let params = rf.params();
+        let samples = params.samples;
+        // Transpose at the boundary only. Each band overwrites `wide` for the next one.
+        self.buffers.load_wide(samples);
+        for (index, states) in self.states.iter_mut().enumerate() {
+            self.buffers.filter_wide(
+                &mut states[block.block_idx],
+                index,
+                params.sample_rate,
+                samples,
+            );
+        }
+        self.buffers
+            .store_wide(samples, outputs.buffers_block_mut(block.block_idx));
+    }
+
+    pub fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
+        ctx.audio(self.id, self.output_slot)
+            .for_lanes(self, Self::prepare_voice, Self::process_block)
+            .advance(|rf| {
+                let params = rf.params();
+                for ch in &mut self.channel_params {
+                    ch.position.advance(&params.smooth, params.samples);
+                    ch.cutoff.advance(&params.smooth, params.samples);
+                }
+            });
+    }
+}
+
+impl<L: SvfEqLinks> SynthModule for SvfEq<L> {
+    fn id(&self) -> ModuleId {
+        self.id
+    }
+
+    fn inputs(&self) -> &'static [InputMeta] {
+        static INPUTS: &[InputMeta] = &[
+            InputMeta::direct_audio(Input::Audio(0)),
+            InputMeta::direct_control_audio(Input::Pitch(0)),
+            InputMeta::control_audio(Input::Position(0)),
+            InputMeta::control_audio(Input::Cutoff(0)),
+        ];
+        INPUTS
+    }
+
+    fn output_type(&self) -> DataType {
+        DataType::Audio
+    }
+
+    fn output_slot(&self) -> usize {
+        self.output_slot
+    }
+
+    fn set_output_slot(&mut self, slot: usize) {
+        self.output_slot = slot;
+    }
+
+    fn set_input_slots(&mut self, inputs: &[InputSlots]) {
+        self.inputs = Inputs::default();
+        for input in inputs {
+            match input {
+                InputSlots::Direct {
+                    input_type: Input::Audio(0),
+                    slot,
+                } => self.inputs.audio = Some(*slot),
+                InputSlots::Direct {
+                    input_type: Input::Pitch(0),
+                    slot,
+                } => self.inputs.pitch = Some(*slot),
+                InputSlots::Mixed(input) => {
+                    if let Some(slots) = self.inputs.mixed(input.input_type) {
+                        *slots = input.clone();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn update_input_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
+        if let Some(input) = self.inputs.mixed(input_type) {
+            input.update_amount(src_slot, amount);
+        }
+    }
+
+    fn process_events(&mut self, events: &[VoiceEvent]) {
+        for event in events {
+            if let VoiceEvent::Reset { voice_idx, .. } = *event {
+                for states in &mut self.states {
+                    states[voice_idx / VOICE_BLOCK_LEN].reset(voice_idx % VOICE_BLOCK_LEN);
+                }
+            }
+        }
+    }
+
+    fn process_ui_events(&mut self) {
+        while let Some(event) = self.audio_end.pop_event() {
+            match event {
+                UiEvent::InputParam { input, value } => match input {
+                    Input::Position(0) => self.set_position(value),
+                    Input::Cutoff(0) => self.set_cutoff(value),
+                    _ => {}
+                },
+                UiEvent::Keytrack(value) => self.set_keytrack(value),
+                UiEvent::Edit(edit) => self.edit(edit),
+            }
+        }
+    }
+}

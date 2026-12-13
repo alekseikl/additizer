@@ -2251,6 +2251,128 @@ fn refreshing_routing_drops_automation_links_the_new_unit_cannot_feed() {
 
 const SVF_ID: ModuleId = 3;
 
+#[test]
+fn svf_eq_matches_a_chain_of_svfs_across_voice_blocks_and_stereo_frames() {
+    use filters::{control::q_from_resonance, svf::SvfType};
+    use svf_eq::{EqEdit, EqFilter, SvfEqConfig};
+
+    let mut config = minimal_engine_config(
+        EngineParams {
+            num_voices: 6,
+            ..Default::default()
+        },
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..Default::default()
+        },
+    );
+    config.links[1] = link(OSCILLATOR_ID, SVF_ID, Input::Audio(0));
+    let mut reference = config.clone();
+    let mut eq = SvfEqConfig {
+        id: SVF_ID,
+        keytrack: 0.5,
+        position: 0.5.into(),
+        cutoff: StereoSample::new(0.25, -0.25),
+        ..Default::default()
+    };
+    eq.filters.apply(EqEdit::AddFrame { copy_from: 0 });
+    for (index, (kind, cutoff, resonance, drive)) in [
+        (SvfType::LowPass24, 1.0, 0.3, -3.0),
+        (SvfType::Peaking, 0.0, 0.5, 6.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let q = q_from_resonance(resonance);
+        let band = EqFilter {
+            cutoff,
+            q: q.resonant,
+            pre_q: q.pre_stage,
+            drive,
+        };
+        if index == 0 {
+            eq.filters.apply(EqEdit::SetType {
+                index: 0,
+                filter_type: kind,
+            });
+            eq.filters.apply(EqEdit::SetParams {
+                frame: 0,
+                index: 0,
+                params: band,
+            });
+        } else {
+            eq.filters.apply(EqEdit::AddFilter(kind, band));
+        }
+        eq.filters.apply(EqEdit::SetParams {
+            frame: 1,
+            index,
+            params: EqFilter {
+                cutoff: cutoff + 1.0,
+                ..band
+            },
+        });
+        let id = SVF_ID + index as ModuleId;
+        reference
+            .modules
+            .push(ModuleConfig::Svf(Box::new(SvfConfig {
+                id,
+                filter_type: kind,
+                cutoff: StereoSample::new(cutoff + 0.25, cutoff + 0.75),
+                resonance: resonance.into(),
+                drive: drive.into(),
+                keytrack: eq.keytrack,
+            })));
+    }
+    reference
+        .links
+        .push(link(SVF_ID, SVF_ID + 1, Input::Audio(0)));
+    reference
+        .links
+        .push(link(SVF_ID + 1, OUTPUT_MODULE_ID, Input::Audio(0)));
+    config.modules.push(ModuleConfig::SvfEq(Box::new(eq)));
+    config
+        .modules
+        .push(ModuleConfig::Expressions(Box::new(ExpressionsConfig {
+            id: EXPRESSIONS_ID,
+            ..Default::default()
+        })));
+    config.links.push(LinkConfig::mixed(
+        EXPRESSIONS_ID,
+        SVF_ID,
+        Input::Position(0),
+        Some(StereoSample::new(-0.5, 0.5)),
+    ));
+    config
+        .links
+        .push(link(SVF_ID, OUTPUT_MODULE_ID, Input::Audio(0)));
+
+    let mut actual = <SynthEngine>::try_new(&config, SAMPLE_RATE, false).unwrap();
+    let mut expected = <SynthEngine>::try_new(&reference, SAMPLE_RATE, false).unwrap();
+    for (note, offset) in [(60, 0), (64, 11), (67, 23), (72, 3), (48, 16)] {
+        for engine in [&mut actual, &mut expected] {
+            engine.handle_note_on(
+                Note {
+                    channel: 0,
+                    note,
+                    velocity: 1.0,
+                    host_id: None,
+                },
+                offset,
+            );
+        }
+        let (left, right) = process_block(&mut actual, 63);
+        let (ref_left, ref_right) = process_block(&mut expected, 63);
+        assert!(rms(&ref_left) > 1e-5);
+        for (a, b) in left
+            .iter()
+            .chain(&right)
+            .zip(ref_left.iter().chain(&ref_right))
+        {
+            assert!((a - b).abs() < 1e-5, "note {note}: {a} vs {b}");
+        }
+    }
+}
+
 fn svf_engine(svf: SvfConfig) -> SynthEngine {
     let config = EngineConfig {
         engine: EngineParams::default(),

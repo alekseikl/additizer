@@ -13,6 +13,7 @@ use super::modules::mod_map::ModMapViewCfg;
 use super::modules::multi_envelope::MultiEnvelopeViewCfg;
 use super::modules::segments_envelope::SegmentsEnvelopeViewCfg;
 use super::modules::spectral_eq::SpectralEqViewCfg;
+use super::modules::svf_eq::SvfEqViewCfg;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct GridVec {
@@ -72,6 +73,7 @@ pub enum ModuleViewCfg {
     MultiEnvelope(Box<MultiEnvelopeViewCfg>),
     HarmonicEditor(Box<HarmonicEditorViewCfg>),
     SpectralEq(Box<SpectralEqViewCfg>),
+    SvfEq(Box<SvfEqViewCfg>),
 }
 
 impl ModuleViewCfg {
@@ -87,6 +89,7 @@ impl ModuleViewCfg {
             ModuleType::ModMap => Self::ModMap(Box::default()),
             ModuleType::MultiEnvelope => Self::MultiEnvelope(Box::default()),
             ModuleType::HarmonicEditor => Self::HarmonicEditor(Box::default()),
+            ModuleType::SvfEq => Self::SvfEq(Box::default()),
             ModuleType::SpectralEq => Self::SpectralEq(Box::default()),
             ModuleType::Output
             | ModuleType::Envelope
@@ -126,6 +129,7 @@ impl ModuleViewCfg {
             Self::MultiEnvelope(view_cfg) => view_cfg.sanitize(),
             Self::HarmonicEditor(view_cfg) => view_cfg.sanitize(),
             Self::SpectralEq(view_cfg) => view_cfg.sanitize(),
+            Self::SvfEq(view_cfg) => view_cfg.sanitize(),
         }
     }
 
@@ -137,6 +141,7 @@ impl ModuleViewCfg {
                 | ModuleType::ModMap
                 | ModuleType::MultiEnvelope
                 | ModuleType::HarmonicEditor
+                | ModuleType::SvfEq
                 | ModuleType::SpectralEq
         )
     }
@@ -148,6 +153,7 @@ impl ModuleViewCfg {
             | (Self::ModMap(_), ModuleType::ModMap)
             | (Self::MultiEnvelope(_), ModuleType::MultiEnvelope)
             | (Self::HarmonicEditor(_), ModuleType::HarmonicEditor)
+            | (Self::SvfEq(_), ModuleType::SvfEq)
             | (Self::SpectralEq(_), ModuleType::SpectralEq) => true,
             (Self::None, module_type) => !Self::stores_view(module_type),
             _ => false,
