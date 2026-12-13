@@ -509,6 +509,23 @@ fn audio_for_voices_panics_when_the_slot_is_freed() {
 }
 
 #[test]
+fn lane_indices_skip_empty_slots() {
+    let mut voices = [None; VOICE_BLOCK_LEN];
+    voices[VOICE_BLOCK_LEN - 1] = Some(PlayingVoice::new(1, 64));
+    let block = VoicesBlock {
+        block_idx: 0,
+        voices,
+        last_voice_idx: None,
+    };
+    let start = (VOICE_BLOCK_LEN - 1) * NUM_CHANNELS;
+
+    assert_eq!(
+        block.lane_indices().collect::<Vec<_>>(),
+        (start..start + NUM_CHANNELS).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn for_lanes_keeps_each_voice_in_its_pair_slot() {
     let mut rig = Rig::new(vec![PlayingVoice::new(1, 64), PlayingVoice::new(0, 60)]);
     rig.last_voice_idx = Some(0);

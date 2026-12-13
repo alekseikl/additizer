@@ -96,13 +96,13 @@ fn moving_and_removing_bands_preserves_history_and_reset_only_clears_one_voice()
     // Excite only the first of several identical bands.
     let b = &mut eq.buffers;
     for lane in 0..SIMD_LANES {
-        b.prepare_lane(&eq.params.filters, lane, 16);
+        b.prepare_lane(&eq.params.filters, lane, 0, 16);
     }
     for input in &mut b.audio {
         input.fill(1.0);
     }
     b.load_wide(16);
-    b.filter_wide(&mut eq.states[0][0], 0, 48_000.0, 16);
+    b.filter_wide(&mut eq.states[0][0], 48_000.0, 16);
     eq.edit(EqEdit::MoveFilter { from: 0, to: 2 });
     eq.edit(EqEdit::RemoveFilter(0));
     eq.process_events(&[VoiceEvent::Reset {
@@ -118,7 +118,7 @@ fn moving_and_removing_bands_preserves_history_and_reset_only_clears_one_voice()
         input.fill(0.0);
     }
     b.load_wide(16);
-    b.filter_wide(&mut eq.states[1][0], 1, 48_000.0, 16);
+    b.filter_wide(&mut eq.states[1][0], 48_000.0, 16);
     for lane in 0..SIMD_LANES {
         let ringing = b.wide[..16]
             .iter()
@@ -130,8 +130,8 @@ fn moving_and_removing_bands_preserves_history_and_reset_only_clears_one_voice()
 #[test]
 fn prepare_lane_writes_only_the_lane_it_is_given() {
     let mut b = Buffers::new(3);
-    b.prepare_lane(&EqFilters::default(), NUM_CHANNELS, 3);
-    for (lane, gain) in b.bands[0].gain.iter().enumerate() {
+    b.prepare_lane(&EqFilters::default(), NUM_CHANNELS, 0, 3);
+    for (lane, gain) in b.band.gain.iter().enumerate() {
         let expected = if lane == NUM_CHANNELS {
             db_to_gain_fast(0.0)
         } else {
@@ -175,8 +175,8 @@ fn modulated_position_interpolates_q_and_drive_per_sample() {
         assert_eq!(filters.band_at(0, position), band);
     }
     b.offset[0].fill(1.0);
-    b.prepare_lane(&filters, 0, 3);
-    let band = &b.bands[0];
+    b.prepare_lane(&filters, 0, 0, 3);
+    let band = &b.band;
     assert_eq!(&*band.cutoff[0], &[0.0, 2.0, 4.0]);
     assert_eq!(&*band.k[0], &[1.0, 1.0 / 3.0, 0.2]);
     assert_eq!(&*band.pre_k[0], &[2.0, 1.0 / 0.75, 1.0]);

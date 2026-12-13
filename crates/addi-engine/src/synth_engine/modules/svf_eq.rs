@@ -72,12 +72,15 @@ impl Inputs {
 type Lanes = [Buffer; SIMD_LANES];
 
 /// One sample's adjacent frames and blend. Every band of that sample uses it.
-#[derive(Clone, Copy)]
+/// Frame indexes fit in a byte.
+#[derive(Clone, Copy, Default)]
 struct FrameCursor {
-    left: usize,
-    right: usize,
+    left: u8,
+    right: u8,
     t: Smp,
 }
+
+const _: () = assert!(MAX_EQ_FRAMES <= u8::MAX as usize);
 
 struct BandLanes {
     cutoff: Lanes,
@@ -105,10 +108,10 @@ struct Buffers {
     position: Lanes,
     stationary_position: [Option<Smp>; SIMD_LANES],
     offset: Lanes,
-    // One cursor per sample, shared by every band in `prepare_lane`.
-    cursors: Box<[FrameCursor]>,
-    // One set per band, filled in `prepare_voice` before the cascade runs.
-    bands: [BandLanes; MAX_EQ_FILTERS],
+    // One cursor per sample per lane. The first band fills it; later bands reuse it.
+    cursors: [Box<[FrameCursor]>; SIMD_LANES],
+    // Coefficients for the band about to run. Each cascade step overwrites them.
+    band: BandLanes,
 }
 
 impl Buffers {
@@ -120,16 +123,11 @@ impl Buffers {
             position: lanes(),
             stationary_position: [None; SIMD_LANES],
             offset: lanes(),
-            cursors: vec![
-                FrameCursor {
-                    left: 0,
-                    right: 0,
-                    t: 0.0,
-                };
-                buffer_size
-            ]
-            .into_boxed_slice(),
-            bands: array::from_fn(|_| BandLanes::new(buffer_size)),
+            cursors: array::from_fn(|_| {
+                vec![FrameCursor::default(); buffer_size]
+                .into_boxed_slice()
+            }),
+            band: BandLanes::new(buffer_size),
         }
     }
 
@@ -145,71 +143,68 @@ impl Buffers {
         column[index & (MAX_EQ_FRAMES - 1)]
     }
 
-    /// Every band of one lane. Slots `prepare_voice` skips keep their previous coefficients.
-    fn prepare_lane(&mut self, filters: &EqFilters, lane: usize, samples: usize) {
+    /// One band of one lane, written into the shared coefficient buffers.
+    /// Slots `process_block` skips keep their previous coefficients.
+    fn prepare_lane(&mut self, filters: &EqFilters, lane: usize, index: usize, samples: usize) {
         let stationary = self.stationary_position[lane];
-        if stationary.is_none() {
+        if index == 0 && stationary.is_none() {
             let position = &self.position[lane][..samples];
 
-            for (cursor, &position) in self.cursors[..samples].iter_mut().zip(position) {
+            for (cursor, &position) in self.cursors[lane][..samples].iter_mut().zip(position) {
                 let (left, right, t) = filters.frame_at(position);
+                debug_assert!(left < MAX_EQ_FRAMES && right < MAX_EQ_FRAMES);
 
-                *cursor = FrameCursor { left, right, t };
+                *cursor = FrameCursor {
+                    left: left as u8,
+                    right: right as u8,
+                    t,
+                };
             }
         }
 
         let shared = stationary.map(|position| filters.frame_at(position));
-        let Buffers {
-            offset,
-            cursors,
-            bands,
-            ..
-        } = self;
-        let offset = &offset[lane][..samples];
-        let cursors = &cursors[..samples];
+        let offset = &self.offset[lane][..samples];
+        let cursors = &self.cursors[lane][..samples];
+        let cutoff = &mut self.band.cutoff[lane][..samples];
+        let k = &mut self.band.k[lane][..samples];
+        let pre_k = &mut self.band.pre_k[lane][..samples];
+        let gain = &mut self.band.gain[lane][..samples];
 
-        for (index, band) in bands.iter_mut().enumerate().take(filters.types().len()) {
-            let cutoff = &mut band.cutoff[lane][..samples];
-            let k = &mut band.k[lane][..samples];
-            let pre_k = &mut band.pre_k[lane][..samples];
-            let gain = &mut band.gain[lane][..samples];
+        if let Some((left, right, t)) = shared {
+            let params = filters.band_between(index, left, right, t);
 
-            if let Some((left, right, t)) = shared {
-                let params = filters.band_between(index, left, right, t);
-
-                for (cutoff, offset) in cutoff.iter_mut().zip(offset) {
-                    *cutoff = params.cutoff + offset;
-                }
-                k.fill(params.q.recip());
-                pre_k.fill(params.pre_q.recip());
-                gain.fill(db_to_gain_fast(params.drive));
-            } else {
-                // This band's filter in every frame. Slots past the live frame
-                // count stay default. The sample loop then lerps by cursor.
-                let mut column = [EqFilter::default(); MAX_EQ_FRAMES];
-
-                for (slot, frame) in column.iter_mut().zip(filters.frames()) {
-                    *slot = frame[index];
-                }
-
-                for (&cursor, cutoff, k, pre_k, gain, &offset) in izip!(
-                    cursors,
-                    cutoff.iter_mut(),
-                    k.iter_mut(),
-                    pre_k.iter_mut(),
-                    gain.iter_mut(),
-                    offset,
-                ) {
-                    let params = Self::column_at(&column, cursor.left)
-                        .lerp(Self::column_at(&column, cursor.right), cursor.t);
-
-                    *cutoff = params.cutoff + offset;
-                    *k = params.q.recip();
-                    *pre_k = params.pre_q.recip();
-                    *gain = params.drive;
-                }
-                map_in_place(gain, db_to_gain_fast_wide);
+            for (cutoff, offset) in cutoff.iter_mut().zip(offset) {
+                *cutoff = params.cutoff + offset;
             }
+            k.fill(params.q.recip());
+            pre_k.fill(params.pre_q.recip());
+            gain.fill(db_to_gain_fast(params.drive));
+        } else {
+            // This band's filter in every frame. Slots past the live frame
+            // count stay default. The sample loop then lerps by cursor.
+            let mut column = [EqFilter::default(); MAX_EQ_FRAMES];
+
+            for (slot, frame) in column.iter_mut().zip(filters.frames()) {
+                *slot = frame[index];
+            }
+
+            for (&cursor, cutoff, k, pre_k, gain, &offset) in izip!(
+                cursors,
+                cutoff.iter_mut(),
+                k.iter_mut(),
+                pre_k.iter_mut(),
+                gain.iter_mut(),
+                offset,
+            ) {
+                let params = Self::column_at(&column, cursor.left as usize)
+                    .lerp(Self::column_at(&column, cursor.right as usize), cursor.t);
+
+                *cutoff = params.cutoff + offset;
+                *k = params.q.recip();
+                *pre_k = params.pre_q.recip();
+                *gain = params.drive;
+            }
+            map_in_place(gain, db_to_gain_fast_wide);
         }
     }
 
@@ -231,15 +226,8 @@ impl Buffers {
     }
 
     /// One band over the packed buffer. The cascade calls this without leaving `WideSmp`.
-    fn filter_wide(
-        &mut self,
-        state: &mut SvfState,
-        index: usize,
-        sample_rate: Smp,
-        samples: usize,
-    ) {
-        let Buffers { wide, bands, .. } = self;
-        let band = &bands[index];
+    fn filter_wide(&mut self, state: &mut SvfState, sample_rate: Smp, samples: usize) {
+        let Buffers { wide, band, .. } = self;
 
         state.process_wide(
             sample_rate,
@@ -356,7 +344,6 @@ impl<L: SvfEqLinks> SvfEq<L> {
         target: &VoiceTarget,
         lane_idx: usize,
     ) {
-        let samples = rf.params().samples;
         let mut router = rf.router(target);
         let lane = router.lane(lane_idx);
         let channel = &self.channel_params[target.channel_idx];
@@ -397,7 +384,6 @@ impl<L: SvfEqLinks> SvfEq<L> {
         }
         lane.buff(&mut b.audio)
             .copy_from_slice(router.direct(inputs.audio));
-        b.prepare_lane(&self.params.filters, lane_idx, samples);
     }
 
     fn process_block(
@@ -411,12 +397,12 @@ impl<L: SvfEqLinks> SvfEq<L> {
         // Transpose at the boundary only. Each band overwrites `wide` for the next one.
         self.buffers.load_wide(samples);
         for (index, states) in self.states.iter_mut().enumerate() {
-            self.buffers.filter_wide(
-                &mut states[block.block_idx],
-                index,
-                params.sample_rate,
-                samples,
-            );
+            for lane_idx in block.lane_indices() {
+                self.buffers
+                    .prepare_lane(&self.params.filters, lane_idx, index, samples);
+            }
+            self.buffers
+                .filter_wide(&mut states[block.block_idx], params.sample_rate, samples);
         }
         self.buffers
             .store_wide(samples, outputs.buffers_block_mut(block.block_idx));
