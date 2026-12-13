@@ -4,6 +4,7 @@ use addi_dsp::{
     filters::svf::SvfState,
     simd_utils::{load_lanes, store_lanes},
 };
+use itertools::izip;
 
 use crate::synth_engine::{
     C4_PITCH, MAX_CUTOFF, MIN_CUTOFF, SIMD_LANES, Smp, StereoSample, WideSmp,
@@ -136,6 +137,14 @@ impl Buffers {
         lanes.each_ref().map(|lane| &lane[..])
     }
 
+    /// `index` comes from `frame_at`, so it sits below `MAX_EQ_FRAMES`.
+    #[inline(always)]
+    fn column_at(column: &[EqFilter; MAX_EQ_FRAMES], index: usize) -> EqFilter {
+        const _: () = assert!(MAX_EQ_FRAMES.is_power_of_two());
+        debug_assert!(index < MAX_EQ_FRAMES);
+        column[index & (MAX_EQ_FRAMES - 1)]
+    }
+
     /// Every band of one lane. Slots `prepare_voice` skips keep their previous coefficients.
     fn prepare_lane(&mut self, filters: &EqFilters, lane: usize, samples: usize) {
         let stationary = self.stationary_position[lane];
@@ -157,12 +166,14 @@ impl Buffers {
             ..
         } = self;
         let offset = &offset[lane][..samples];
+        let cursors = &cursors[..samples];
 
         for (index, band) in bands.iter_mut().enumerate().take(filters.types().len()) {
             let cutoff = &mut band.cutoff[lane][..samples];
             let k = &mut band.k[lane][..samples];
             let pre_k = &mut band.pre_k[lane][..samples];
             let gain = &mut band.gain[lane][..samples];
+
             if let Some((left, right, t)) = shared {
                 let params = filters.band_between(index, left, right, t);
 
@@ -173,14 +184,29 @@ impl Buffers {
                 pre_k.fill(params.pre_q.recip());
                 gain.fill(db_to_gain_fast(params.drive));
             } else {
-                for i in 0..samples {
-                    let cursor = cursors[i];
-                    let params = filters.band_between(index, cursor.left, cursor.right, cursor.t);
+                // This band's filter in every frame. Slots past the live frame
+                // count stay default. The sample loop then lerps by cursor.
+                let mut column = [EqFilter::default(); MAX_EQ_FRAMES];
 
-                    cutoff[i] = params.cutoff + offset[i];
-                    k[i] = params.q.recip();
-                    pre_k[i] = params.pre_q.recip();
-                    gain[i] = params.drive;
+                for (slot, frame) in column.iter_mut().zip(filters.frames()) {
+                    *slot = frame[index];
+                }
+
+                for (&cursor, cutoff, k, pre_k, gain, &offset) in izip!(
+                    cursors,
+                    cutoff.iter_mut(),
+                    k.iter_mut(),
+                    pre_k.iter_mut(),
+                    gain.iter_mut(),
+                    offset,
+                ) {
+                    let params = Self::column_at(&column, cursor.left)
+                        .lerp(Self::column_at(&column, cursor.right), cursor.t);
+
+                    *cutoff = params.cutoff + offset;
+                    *k = params.q.recip();
+                    *pre_k = params.pre_q.recip();
+                    *gain = params.drive;
                 }
                 map_in_place(gain, db_to_gain_fast_wide);
             }
@@ -189,7 +215,7 @@ impl Buffers {
 
     fn load_wide(&mut self, samples: usize) {
         let Buffers { audio, wide, .. } = self;
-        let lanes = audio.each_ref().map(|lane| &lane[..]);
+        let lanes = audio.each_ref().map(|lane| &lane[..samples]);
 
         for (index, sample) in wide[..samples].iter_mut().enumerate() {
             *sample = load_lanes(lanes, index);
@@ -357,10 +383,17 @@ impl<L: SvfEqLinks> SvfEq<L> {
         if router.need_update_ui_mono() {
             self.audio_end.update_pitch(pitch.map_or(note, |p| p[0]));
         }
-        for (i, cutoff) in offset.iter_mut().enumerate() {
-            let pitch = pitch.map_or(note, |p| p[i]);
-            *cutoff =
-                cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF) + self.params.keytrack * (pitch - C4_PITCH);
+        let keytrack = self.params.keytrack;
+        if let Some(pitch) = pitch {
+            assert_eq!(pitch.len(), offset.len());
+            for (cutoff, &pitch) in izip!(offset.iter_mut(), pitch) {
+                *cutoff = cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF) + keytrack * (pitch - C4_PITCH);
+            }
+        } else {
+            let tracked = keytrack * (note - C4_PITCH);
+            for cutoff in offset.iter_mut() {
+                *cutoff = cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF) + tracked;
+            }
         }
         lane.buff(&mut b.audio)
             .copy_from_slice(router.direct(inputs.audio));

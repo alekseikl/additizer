@@ -75,13 +75,7 @@ pub struct Curve<'a> {
 impl Curve<'_> {
     /// Fill `out` along a segment. Sample `i` is read at progress `t + i * t_step`.
     /// `t` is 0 at `level.start` and 1 at `level.end`.
-    pub fn render(
-        out: &mut [Smp],
-        t: Smp,
-        t_step: Smp,
-        level: Range<Smp>,
-        param: CurveParam,
-    ) {
+    pub fn render(out: &mut [Smp], t: Smp, t_step: Smp, level: Range<Smp>, param: CurveParam) {
         let t_step = WideSmp::splat(t_step);
         let mut curve = Curve {
             out,

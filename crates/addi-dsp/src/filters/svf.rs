@@ -132,6 +132,13 @@ trait SvfFilter {
         gain: [&[Smp]; SIMD_LANES],
     ) {
         let freq_mult = WideSmp::splat(sample_rate.recip());
+        // Slice once per lane. Equal lengths are what let `load_lanes` drop
+        // its per-sample bounds checks inside the loop below.
+        let samples = audio.len();
+        let cutoff = take_lanes(cutoff, samples);
+        let k = take_lanes(k, samples);
+        let pre_k = take_lanes(pre_k, samples);
+        let gain = take_lanes(gain, samples);
 
         for (index, sample) in audio.iter_mut().enumerate() {
             *sample = self.tick(&control_params(
@@ -552,6 +559,13 @@ impl SvfState {
     }
 }
 
+/// Keeps the first `samples` of every lane. A short lane panics here, once,
+/// instead of on every later index.
+#[inline(always)]
+fn take_lanes(lanes: [&[Smp]; SIMD_LANES], samples: usize) -> [&[Smp]; SIMD_LANES] {
+    lanes.map(|lane| &lane[..samples])
+}
+
 #[inline(always)]
 fn take_lanes_mut(lanes: [&mut [Smp]; SIMD_LANES], samples: usize) -> [&mut [Smp]; SIMD_LANES] {
     lanes.map(|lane| &mut lane[..samples])
@@ -570,11 +584,11 @@ impl LaneInputs<'_> {
     #[inline(always)]
     fn take(&self, samples: usize) -> Self {
         Self {
-            audio: self.audio.map(|lane| &lane[..samples]),
-            cutoff: self.cutoff.map(|lane| &lane[..samples]),
-            k: self.k.map(|lane| &lane[..samples]),
-            pre_k: self.pre_k.map(|lane| &lane[..samples]),
-            gain: self.gain.map(|lane| &lane[..samples]),
+            audio: take_lanes(self.audio, samples),
+            cutoff: take_lanes(self.cutoff, samples),
+            k: take_lanes(self.k, samples),
+            pre_k: take_lanes(self.pre_k, samples),
+            gain: take_lanes(self.gain, samples),
         }
     }
 

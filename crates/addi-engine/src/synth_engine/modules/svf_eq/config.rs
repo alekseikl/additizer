@@ -55,7 +55,7 @@ impl EqFilter {
         self
     }
 
-    fn lerp(self, other: Self, t: Smp) -> Self {
+    pub(super) fn lerp(self, other: Self, t: Smp) -> Self {
         let a = f32x4::new([self.cutoff, self.q, self.pre_q, self.drive]);
         let b = f32x4::new([other.cutoff, other.q, other.pre_q, other.drive]);
         let [cutoff, q, pre_q, drive] = (a + (b - a) * f32x4::splat(t)).to_array();

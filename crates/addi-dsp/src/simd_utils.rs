@@ -151,10 +151,24 @@ pub fn map_in_place(samples: &mut [Smp], mut map: impl FnMut(WideSmp) -> WideSmp
 
 /// Read one sample from each lane at `index`.
 ///
-/// Every lane must be longer than `index`. This is the read side of [`store_lanes`].
+/// Every lane must have the same length, and that length must be greater than
+/// `index`. This is the read side of [`store_lanes`].
 #[inline(always)]
 pub fn load_lanes(lanes: [&[Smp]; SIMD_LANES], index: usize) -> WideSmp {
-    WideSmp::new(std::array::from_fn(|lane| lanes[lane][index]))
+    let len = lanes[0].len();
+    // These hold after the caller slices every lane to the same length, so
+    // they compile away. They are the fact that drops the per-sample bounds
+    // check on the load below; without them that check comes back in the loop.
+    assert!(index < len);
+
+    let mut values = [0.0; SIMD_LANES];
+
+    for lane in 0..SIMD_LANES {
+        assert_eq!(lanes[lane].len(), len);
+        values[lane] = lanes[lane][index];
+    }
+
+    WideSmp::new(values)
 }
 
 /// Write one sample of `values` into each lane at `index`.
