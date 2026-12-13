@@ -42,12 +42,15 @@ pub struct VoicesBlock {
 impl VoicesBlock {
     /// Lane index of each channel of each occupied voice, in slot order.
     pub fn lane_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        self.voices.iter().enumerate().flat_map(|(voice_slot, voice)| {
-            let start = voice_slot * NUM_CHANNELS;
-            let count = if voice.is_some() { NUM_CHANNELS } else { 0 };
+        self.voices
+            .iter()
+            .enumerate()
+            .flat_map(|(voice_slot, voice)| {
+                let start = voice_slot * NUM_CHANNELS;
+                let count = if voice.is_some() { NUM_CHANNELS } else { 0 };
 
-            start..start + count
-        })
+                start..start + count
+            })
     }
 }
 

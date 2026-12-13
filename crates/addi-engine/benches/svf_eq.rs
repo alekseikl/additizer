@@ -1,8 +1,9 @@
 //! `SvfEq::process` for four 12 dB low-pass bands, two voices, 256 samples.
 //!
-//! Two frames and a position ramp keep every sample on the interpolated path,
-//! where each band looks up its frame pair. Audio and position are written
-//! once; only `SvfEq::process` is timed.
+//! `lowpass12_x4` ramps position across two frames, so every sample takes the
+//! interpolated path. `lowpass12_x4_one_frame` is that patch with a single
+//! frame: position stays wired, and each band copies its filter. Audio and
+//! position are written once; only `SvfEq::process` is timed.
 
 use std::{f32::consts::TAU, hint::black_box};
 
@@ -47,15 +48,11 @@ fn voices() -> [PlayingVoice; VOICES] {
     std::array::from_fn(|i| PlayingVoice::new(i as u8, 60 + i as u8))
 }
 
-fn filters() -> addi_engine::svf_eq::EqFilters {
+fn filters(frames: usize) -> addi_engine::svf_eq::EqFilters {
     let near = EqFilter {
         cutoff: CUTOFF_OCTAVES,
         q: Q,
         ..EqFilter::default()
-    };
-    let far = EqFilter {
-        cutoff: 0.0,
-        ..near
     };
     let mut filters = addi_engine::svf_eq::EqFilters::default();
 
@@ -67,13 +64,20 @@ fn filters() -> addi_engine::svf_eq::EqFilters {
     for _ in 1..BANDS {
         filters.apply(EqEdit::AddFilter(SvfType::LowPass12, near));
     }
-    filters.apply(EqEdit::AddFrame { copy_from: 0 });
-    for index in 0..BANDS {
-        filters.apply(EqEdit::SetParams {
-            frame: 1,
-            index,
-            params: far,
-        });
+    if frames > 1 {
+        let far = EqFilter {
+            cutoff: 0.0,
+            ..near
+        };
+
+        filters.apply(EqEdit::AddFrame { copy_from: 0 });
+        for index in 0..BANDS {
+            filters.apply(EqEdit::SetParams {
+                frame: 1,
+                index,
+                params: far,
+            });
+        }
     }
 
     filters
@@ -111,11 +115,16 @@ fn ctx<'a>(
     }
 }
 
-fn svf_eq(audio_slot: usize, position_slot: usize, arena: &mut OutputsArena) -> SvfEq {
+fn svf_eq(
+    frames: usize,
+    audio_slot: usize,
+    position_slot: usize,
+    arena: &mut OutputsArena,
+) -> SvfEq {
     let mut eq = SvfEq::from_config(
         &SvfEqConfig {
             id: 2,
-            filters: filters(),
+            filters: filters(frames),
             ..SvfEqConfig::default()
         },
         BUFFER_SIZE,
@@ -171,13 +180,22 @@ fn bench_svf_eq(c: &mut Criterion) {
         smooth_params,
     ));
 
-    let mut eq = svf_eq(audio.output_slot(), position.output_slot(), &mut arena);
+    let mut eq = svf_eq(2, audio.output_slot(), position.output_slot(), &mut arena);
+    let mut one_frame = svf_eq(1, audio.output_slot(), position.output_slot(), &mut arena);
 
     group.bench_function("lowpass12_x4", |b| {
         b.iter(|| {
             let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
 
             eq.process(black_box(&mut ctx));
+            black_box(&ctx);
+        });
+    });
+    group.bench_function("lowpass12_x4_one_frame", |b| {
+        b.iter(|| {
+            let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
+
+            one_frame.process(black_box(&mut ctx));
             black_box(&ctx);
         });
     });

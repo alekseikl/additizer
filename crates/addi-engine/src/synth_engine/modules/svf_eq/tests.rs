@@ -128,6 +128,34 @@ fn moving_and_removing_bands_preserves_history_and_reset_only_clears_one_voice()
 }
 
 #[test]
+fn one_frame_copies_its_filter_and_ignores_position() {
+    let mut filters = EqFilters::default();
+    filters.apply(EqEdit::SetParams {
+        frame: 0,
+        index: 0,
+        params: EqFilter {
+            cutoff: 2.0,
+            q: 4.0,
+            pre_q: 0.5,
+            drive: 6.0,
+        },
+    });
+    let mut b = Buffers::new(3);
+    b.position[0].copy_from_slice(&[0.0, 0.5, 1.0]);
+    b.offset[0].copy_from_slice(&[0.0, -1.0, 0.25]);
+    b.stationary_position[0] = None;
+    b.prepare_lane(&filters, 0, 0, 3);
+
+    assert_eq!(&*b.band.cutoff[0], &[2.0, 1.0, 2.25]);
+    assert_eq!(&*b.band.k[0], &[0.25; 3]);
+    assert_eq!(&*b.band.pre_k[0], &[2.0; 3]);
+    let gain = db_to_gain_fast(6.0);
+    for sample in &b.band.gain[0][..3] {
+        assert!((sample - gain).abs() < 1e-4);
+    }
+}
+
+#[test]
 fn prepare_lane_writes_only_the_lane_it_is_given() {
     let mut b = Buffers::new(3);
     b.prepare_lane(&EqFilters::default(), NUM_CHANNELS, 0, 3);
