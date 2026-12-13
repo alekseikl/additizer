@@ -37,6 +37,10 @@ name = "svf"
 harness = false
 
 [[bench]]
+name = "svf_eq"
+harness = false
+
+[[bench]]
 name = "oscillator"
 harness = false
 

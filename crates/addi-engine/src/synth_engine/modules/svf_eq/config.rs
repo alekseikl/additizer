@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use smallvec::{SmallVec, smallvec};
+use wide::f32x4;
 
 use addi_dsp::filters::{
     control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q},
@@ -55,12 +56,15 @@ impl EqFilter {
     }
 
     fn lerp(self, other: Self, t: Smp) -> Self {
-        let mix = |a: Smp, b: Smp| a + (b - a) * t;
+        let a = f32x4::new([self.cutoff, self.q, self.pre_q, self.drive]);
+        let b = f32x4::new([other.cutoff, other.q, other.pre_q, other.drive]);
+        let [cutoff, q, pre_q, drive] = (a + (b - a) * f32x4::splat(t)).to_array();
+
         Self {
-            cutoff: mix(self.cutoff, other.cutoff),
-            q: mix(self.q, other.q),
-            pre_q: mix(self.pre_q, other.pre_q),
-            drive: mix(self.drive, other.drive),
+            cutoff,
+            q,
+            pre_q,
+            drive,
         }
     }
 }
@@ -125,14 +129,24 @@ impl EqFilters {
         }
     }
 
-    fn frame_pair(&self, position: Smp) -> (&EqFrame, &EqFrame, Smp) {
+    /// Adjacent frame indexes and blend for `position` in `0..=1`.
+    /// The same pair applies to every band at that position.
+    pub(super) fn frame_at(&self, position: Smp) -> (usize, usize, Smp) {
         let last = self.frames.len() - 1;
         let pos = position.sanitized(0.0, 1.0) * last as Smp;
         let left = pos as usize;
-        let t = pos - left as Smp;
-        let a = &self.frames[left];
-        let b = &self.frames[(left + 1).min(last)];
-        (a, b, t)
+
+        (left, (left + 1).min(last), pos - left as Smp)
+    }
+
+    pub(super) fn band_between(&self, index: usize, left: usize, right: usize, t: Smp) -> EqFilter {
+        self.frames[left][index].lerp(self.frames[right][index], t)
+    }
+
+    fn frame_pair(&self, position: Smp) -> (&EqFrame, &EqFrame, Smp) {
+        let (left, right, t) = self.frame_at(position);
+
+        (&self.frames[left], &self.frames[right], t)
     }
 
     pub fn band_at(&self, index: usize, position: Smp) -> EqFilter {

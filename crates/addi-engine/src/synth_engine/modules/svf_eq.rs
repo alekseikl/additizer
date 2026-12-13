@@ -70,6 +70,14 @@ impl Inputs {
 
 type Lanes = [Buffer; SIMD_LANES];
 
+/// One sample's adjacent frames and blend. Every band of that sample uses it.
+#[derive(Clone, Copy)]
+struct FrameCursor {
+    left: usize,
+    right: usize,
+    t: Smp,
+}
+
 struct BandLanes {
     cutoff: Lanes,
     k: Lanes,
@@ -96,6 +104,8 @@ struct Buffers {
     position: Lanes,
     stationary_position: [Option<Smp>; SIMD_LANES],
     offset: Lanes,
+    // One cursor per sample, shared by every band in `prepare_lane`.
+    cursors: Box<[FrameCursor]>,
     // One set per band, filled in `prepare_voice` before the cascade runs.
     bands: [BandLanes; MAX_EQ_FILTERS],
 }
@@ -109,6 +119,15 @@ impl Buffers {
             position: lanes(),
             stationary_position: [None; SIMD_LANES],
             offset: lanes(),
+            cursors: vec![
+                FrameCursor {
+                    left: 0,
+                    right: 0,
+                    t: 0.0,
+                };
+                buffer_size
+            ]
+            .into_boxed_slice(),
             bands: array::from_fn(|_| BandLanes::new(buffer_size)),
         }
     }
@@ -119,24 +138,34 @@ impl Buffers {
 
     /// Every band of one lane. Slots `prepare_voice` skips keep their previous coefficients.
     fn prepare_lane(&mut self, filters: &EqFilters, lane: usize, samples: usize) {
+        let stationary = self.stationary_position[lane];
+        if stationary.is_none() {
+            let position = &self.position[lane][..samples];
+
+            for (cursor, &position) in self.cursors[..samples].iter_mut().zip(position) {
+                let (left, right, t) = filters.frame_at(position);
+
+                *cursor = FrameCursor { left, right, t };
+            }
+        }
+
+        let shared = stationary.map(|position| filters.frame_at(position));
         let Buffers {
-            position,
-            stationary_position,
             offset,
+            cursors,
             bands,
             ..
         } = self;
-        let stationary = stationary_position[lane];
         let offset = &offset[lane][..samples];
-        let position = &position[lane][..samples];
 
         for (index, band) in bands.iter_mut().enumerate().take(filters.types().len()) {
             let cutoff = &mut band.cutoff[lane][..samples];
             let k = &mut band.k[lane][..samples];
             let pre_k = &mut band.pre_k[lane][..samples];
             let gain = &mut band.gain[lane][..samples];
-            if let Some(position) = stationary {
-                let params = filters.band_at(index, position);
+            if let Some((left, right, t)) = shared {
+                let params = filters.band_between(index, left, right, t);
+
                 for (cutoff, offset) in cutoff.iter_mut().zip(offset) {
                     *cutoff = params.cutoff + offset;
                 }
@@ -145,7 +174,9 @@ impl Buffers {
                 gain.fill(db_to_gain_fast(params.drive));
             } else {
                 for i in 0..samples {
-                    let params = filters.band_at(index, position[i]);
+                    let cursor = cursors[i];
+                    let params = filters.band_between(index, cursor.left, cursor.right, cursor.t);
+
                     cutoff[i] = params.cutoff + offset[i];
                     k[i] = params.q.recip();
                     pre_k[i] = params.pre_q.recip();
