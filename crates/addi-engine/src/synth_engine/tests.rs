@@ -198,6 +198,64 @@ fn make_full_patch_engine(engine: EngineParams) -> SynthEngine {
     <SynthEngine>::try_new(&config, SAMPLE_RATE, false).expect("valid full patch config")
 }
 
+#[test]
+fn spectral_eq_position_modulates_the_rendered_spectrum_per_channel() {
+    use spectral_eq::{EqEdit, EqFilter, SpectralEqConfig};
+
+    let mut config = minimal_engine_config(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..Default::default()
+        },
+    );
+    let mut eq = SpectralEqConfig {
+        id: SPECTRAL_FILTER_ID,
+        position: 0.5.into(),
+        ..Default::default()
+    };
+    eq.filters.apply(EqEdit::AddFrame { copy_from: 0 });
+    for (frame, cutoff) in [-3.0, 3.0].into_iter().enumerate() {
+        eq.filters.apply(EqEdit::SetParams {
+            frame,
+            index: 0,
+            params: EqFilter {
+                cutoff,
+                ..Default::default()
+            },
+        });
+    }
+    config.modules.push(ModuleConfig::SpectralEq(Box::new(eq)));
+    config
+        .modules
+        .push(ModuleConfig::Expressions(Box::new(ExpressionsConfig {
+            id: EXPRESSIONS_ID,
+            ..Default::default()
+        })));
+    config.links[0] = link(HARMONIC_EDITOR_ID, SPECTRAL_FILTER_ID, Input::Spectrum(0));
+    config
+        .links
+        .push(link(SPECTRAL_FILTER_ID, OSCILLATOR_ID, Input::Spectrum(0)));
+    config.links.push(LinkConfig::mixed(
+        EXPRESSIONS_ID,
+        SPECTRAL_FILTER_ID,
+        Input::Position(0),
+        Some(StereoSample::new(-0.5, 0.5)),
+    ));
+    let mut engine = <SynthEngine>::try_new(&config, SAMPLE_RATE, false).unwrap();
+    engine.handle_note_on(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 1.0,
+            host_id: None,
+        },
+        0,
+    );
+    let (left, right) = process_block(&mut engine, 64);
+    assert!(rms(&right) > 10.0 * rms(&left));
+}
+
 // ---- Construction ----
 
 #[test]

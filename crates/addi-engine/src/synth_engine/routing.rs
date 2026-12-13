@@ -89,6 +89,8 @@ pub enum Input {
     /// Seconds added to one Multi Envelope point. The index is the point.
     /// A duration on the last point is ignored.
     Duration(u8),
+    /// Normalized frame position, from the first frame (0) to the last (1).
+    Position(u8),
 }
 
 impl Input {
@@ -126,6 +128,7 @@ impl Input {
             | Self::Sustain(index)
             | Self::Release(index)
             | Self::Amount(index)
+            | Self::Position(index)
             | Self::Duration(index) => index,
         }
     }
@@ -166,6 +169,7 @@ impl Input {
             | Self::LevelsBlend(_)
             | Self::Resonance(_)
             | Self::Sustain(_)
+            | Self::Position(_)
             | Self::Amount(_) => Units::Normalized,
         }
     }

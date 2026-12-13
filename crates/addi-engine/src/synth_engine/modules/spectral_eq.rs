@@ -8,20 +8,15 @@ pub mod stub;
 mod tests;
 
 pub use config::{
-    EqFilter, MAX_CUTOFF_HZ, MAX_EQ_FILTERS, MAX_Q, MIN_CUTOFF_HZ, MIN_Q, SpectralEqConfig,
+    EqEdit, EqFilter, EqFilters, EqFrame, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q,
+    SpectralEqConfig,
 };
 pub use link::{SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, SpectralEqUiLink, UiEvent};
 
-use addi_dsp::filters::{
-    control::{MAX_DRIVE, MIN_DRIVE},
-    spectral_filter::{FilterParams, SpectralFilter as SpectralFilterEngine},
-};
+use addi_dsp::filters::spectral_filter::{FilterParams, SpectralFilter as SpectralFilterEngine};
 
 use crate::{
-    synth_engine::{
-        C4_PITCH, MAX_CUTOFF, MAX_LEVEL_DB, MIN_CUTOFF, MIN_LEVEL_DB, db_to_gain_fast,
-        freq_to_c4_pitch,
-    },
+    synth_engine::{C4_PITCH, MAX_CUTOFF, MAX_LEVEL_DB, MIN_CUTOFF, MIN_LEVEL_DB, db_to_gain_fast},
     synth_engine::{
         StereoSample,
         buffer::VoicesLayout,
@@ -37,24 +32,15 @@ use crate::{
 };
 
 struct Params {
-    filters: Vec<EqFilter>,
+    filters: EqFilters,
     linear_phase: bool,
     keytrack: Smp,
 }
 
 impl Params {
     fn from_config(c: &SpectralEqConfig) -> Self {
-        let mut filters = Vec::with_capacity(MAX_EQ_FILTERS);
-
-        filters.extend(
-            c.filters
-                .iter()
-                .take(MAX_EQ_FILTERS)
-                .map(|filter| filter.sanitized()),
-        );
-
         Self {
-            filters,
+            filters: c.filters.for_audio(),
             linear_phase: c.linear_phase,
             keytrack: c.keytrack.clamp(0.0, 1.0),
         }
@@ -62,6 +48,7 @@ impl Params {
 }
 
 struct ChannelParams {
+    position: Smp,
     cutoff: Smp,
     q_cutoff: Smp,
     q_rolloff: Smp,
@@ -71,6 +58,7 @@ struct ChannelParams {
 impl ChannelParams {
     fn from_config(c: &SpectralEqConfig, channel_idx: usize) -> Self {
         Self {
+            position: c.position[channel_idx].clamp(0.0, 1.0),
             cutoff: c.cutoff[channel_idx],
             q_cutoff: c.q_cutoff[channel_idx],
             q_rolloff: c.q_rolloff[channel_idx].clamp(MIN_Q_ROLLOFF, MAX_Q_ROLLOFF),
@@ -82,6 +70,7 @@ impl ChannelParams {
 pub struct Inputs {
     spectrum: Option<usize>,
     pitch: Option<usize>,
+    position: MixedSlots,
     cutoff: MixedSlots,
     output_level: MixedSlots,
 }
@@ -91,6 +80,7 @@ impl Default for Inputs {
         Self {
             spectrum: None,
             pitch: None,
+            position: MixedSlots::new(Input::Position(0)),
             cutoff: MixedSlots::new(Input::Cutoff(0)),
             output_level: MixedSlots::new(Input::Level(0)),
         }
@@ -114,6 +104,7 @@ impl Inputs {
                     }
                 }
                 InputSlots::Mixed(input) => match input.input_type {
+                    Input::Position(0) => result.position = input.clone(),
                     Input::Cutoff(0) => result.cutoff = input.clone(),
                     Input::Level(0) => result.output_level = input.clone(),
                     _ => (),
@@ -126,6 +117,7 @@ impl Inputs {
 
     fn update_amount(&mut self, input_type: Input, src_slot: usize, amount: StereoSample) {
         match input_type {
+            Input::Position(0) => self.position.update_amount(src_slot, amount),
             Input::Cutoff(0) => self.cutoff.update_amount(src_slot, amount),
             Input::Level(0) => self.output_level.update_amount(src_slot, amount),
             _ => (),
@@ -174,7 +166,8 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
     pub fn get_config(&self) -> SpectralEqConfig {
         SpectralEqConfig {
             id: self.id,
-            filters: self.params.filters.to_vec(),
+            filters: self.params.filters.clone(),
+            position: get_stereo_param!(self, position),
             linear_phase: self.params.linear_phase,
             keytrack: self.params.keytrack,
             q_cutoff: get_stereo_param!(self, q_cutoff),
@@ -187,6 +180,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
     set_mono_param!(set_linear_phase, linear_phase, bool);
     set_mono_param!(set_keytrack, keytrack, Smp, keytrack.clamp(0.0, 1.0));
 
+    set_stereo_param!(set_position, position, position.clamp(0.0, 1.0));
     set_stereo_param!(set_cutoff, cutoff, cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF));
     set_stereo_param!(
         set_q_cutoff,
@@ -204,37 +198,6 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
         output_level.clamp(MIN_LEVEL_DB, MAX_LEVEL_DB)
     );
 
-    fn set_filter(&mut self, index: usize, filter: EqFilter) {
-        if let Some(slot) = self.params.filters.get_mut(index) {
-            *slot = filter.sanitized();
-        }
-    }
-
-    fn add_filter(&mut self, filter: EqFilter) {
-        if self.params.filters.len() >= MAX_EQ_FILTERS {
-            return;
-        }
-
-        self.params.filters.push(filter.sanitized());
-    }
-
-    fn remove_filter(&mut self, index: usize) {
-        if index < self.params.filters.len() {
-            self.params.filters.remove(index);
-        }
-    }
-
-    fn move_filter(&mut self, from: usize, to: usize) {
-        let len = self.params.filters.len();
-
-        if from >= len || to >= len || from == to {
-            return;
-        }
-
-        let filter = self.params.filters.remove(from);
-        self.params.filters.insert(to, filter);
-    }
-
     fn process_voice(
         &mut self,
         target: &VoiceTarget,
@@ -245,6 +208,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
         let inputs = &self.inputs;
         let channel = &self.channel_params[target.channel_idx];
 
+        let position = router.scalar(&inputs.position, channel.position);
         let cutoff_offset = router
             .scalar(&inputs.cutoff, channel.cutoff)
             .clamp(MIN_CUTOFF, MAX_CUTOFF);
@@ -270,12 +234,12 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
 
         output.copy_from_slice(&input[..output.len()]);
 
-        for band in &self.params.filters {
-            let cutoff = freq_to_c4_pitch(band.cutoff_hz) + cutoff_offset + keytrack_offset;
+        for (filter_type, band) in self.params.filters.interpolated(position) {
+            let cutoff = band.cutoff + cutoff_offset + keytrack_offset;
             let filter = SpectralFilterEngine::new(
-                band.filter_type,
+                filter_type,
                 FilterParams {
-                    drive: band.drive.clamp(MIN_DRIVE, MAX_DRIVE),
+                    drive: band.drive,
                     cutoff,
                     q: band.q,
                     pre_q: band.pre_q,
@@ -313,6 +277,7 @@ impl<L: SpectralEqLinks> SynthModule for SpectralEq<L> {
         static INPUTS: &[InputMeta] = &[
             InputMeta::spectral(Input::Spectrum(0)),
             InputMeta::direct_control(Input::Pitch(0)),
+            InputMeta::control(Input::Position(0)),
             InputMeta::control(Input::Cutoff(0)),
             InputMeta::control(Input::Level(0)),
         ];
@@ -344,6 +309,7 @@ impl<L: SpectralEqLinks> SynthModule for SpectralEq<L> {
         while let Some(event) = self.audio_end.pop_event() {
             match event {
                 UiEvent::InputParam { input, value } => match input {
+                    Input::Position(0) => self.set_position(value),
                     Input::Cutoff(0) => self.set_cutoff(value),
                     Input::Level(0) => self.set_output_level(value),
                     _ => (),
@@ -352,10 +318,9 @@ impl<L: SpectralEqLinks> SynthModule for SpectralEq<L> {
                 UiEvent::Keytrack(value) => self.set_keytrack(value),
                 UiEvent::QCutoff(value) => self.set_q_cutoff(value),
                 UiEvent::QRolloff(value) => self.set_q_rolloff(value),
-                UiEvent::SetFilter { index, filter } => self.set_filter(index as usize, filter),
-                UiEvent::AddFilter(filter) => self.add_filter(filter),
-                UiEvent::RemoveFilter(index) => self.remove_filter(index as usize),
-                UiEvent::MoveFilter { from, to } => self.move_filter(from as usize, to as usize),
+                UiEvent::Edit(edit) => {
+                    self.params.filters.apply(edit);
+                }
             }
         }
     }

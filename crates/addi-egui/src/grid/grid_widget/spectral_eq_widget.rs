@@ -6,7 +6,7 @@ use crate::grid::WidgetCtx;
 use addi_dsp::{
     C4_PITCH, MAX_CUTOFF, MIN_CUTOFF, db_to_gain_fast,
     filters::spectral_filter::{FilterParams, SpectralFilter as SpectralFilterEngine},
-    freq_to_c4_pitch, gain_to_db_fast,
+    gain_to_db_fast,
 };
 use addi_engine::{
     ComplexSample, Input, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, Smp, spectral_eq::MAX_EQ_FILTERS,
@@ -56,30 +56,35 @@ impl SpectralEqWidget {
             return;
         }
 
-        let mut config = eq_bridge.config().clone();
         let has_voices = bridge.has_active_voices();
+        let pitch = if has_voices {
+            eq_bridge.pitch()
+        } else {
+            C4_PITCH
+        };
+        let config = eq_bridge.config();
+        let mut position = config.position;
+        let mut cutoff = config.cutoff;
+        let mut output_level = config.output_level;
 
         if has_voices {
-            bridge.apply_modulation(module_id, Input::Cutoff(0), &mut config.cutoff);
+            bridge.apply_modulation(module_id, Input::Position(0), &mut position);
+            bridge.apply_modulation(module_id, Input::Cutoff(0), &mut cutoff);
         }
-        bridge.apply_modulation(module_id, Input::Level(0), &mut config.output_level);
+        bridge.apply_modulation(module_id, Input::Level(0), &mut output_level);
 
-        let shift = if has_voices {
-            (eq_bridge.pitch() - C4_PITCH) * config.keytrack
-        } else {
-            0.0
-        };
+        let shift = (pitch - C4_PITCH) * config.keytrack;
         let q_cutoff = config.q_cutoff[0] + shift;
         let q_rolloff = config.q_rolloff[0];
         let linear_phase = config.linear_phase;
-        let gain = db_to_gain_fast(config.output_level[0]);
-        let cutoff_offset = config.cutoff[0];
+        let gain = db_to_gain_fast(output_level[0]);
+        let cutoff_offset = cutoff[0].clamp(MIN_CUTOFF, MAX_CUTOFF);
 
-        let cutoffs: SmallVec<[Smp; MAX_EQ_FILTERS]> = config
-            .filters
+        let bands: SmallVec<[_; MAX_EQ_FILTERS]> =
+            config.filters.interpolated(position[0]).collect();
+        let cutoffs: SmallVec<[Smp; MAX_EQ_FILTERS]> = bands
             .iter()
-            .take(MAX_EQ_FILTERS)
-            .map(|band| freq_to_c4_pitch(band.cutoff_hz) + cutoff_offset + shift)
+            .map(|(_, band)| band.cutoff + cutoff_offset + shift)
             .collect();
 
         self.sample_curve(&cutoffs);
@@ -89,9 +94,9 @@ impl SpectralEqWidget {
         self.band_responses
             .resize(self.freqs.len(), ComplexSample::ZERO);
 
-        for (band, &cutoff) in config.filters.iter().zip(&cutoffs) {
+        for ((filter_type, band), &cutoff) in bands.into_iter().zip(&cutoffs) {
             let filter = SpectralFilterEngine::new(
-                band.filter_type,
+                filter_type,
                 FilterParams {
                     drive: band.drive,
                     cutoff,

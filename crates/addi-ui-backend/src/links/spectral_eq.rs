@@ -2,9 +2,9 @@ use triple_buffer::triple_buffer;
 
 use addi_engine::{Input, Smp, StereoSample, UI_TO_AUDIO_RING_CAPACITY};
 
-use addi_engine::spectral_eq::EqFilter;
-
-use addi_engine::spectral_eq::{SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent};
+use addi_engine::spectral_eq::{
+    EqEdit, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent,
+};
 
 pub struct UiEnd {
     tx: rtrb::Producer<UiEvent>,
@@ -36,20 +36,8 @@ impl UiEnd {
         self.tx.push(UiEvent::QRolloff(value)).is_ok()
     }
 
-    pub fn set_filter(&mut self, index: u8, filter: EqFilter) -> bool {
-        self.tx.push(UiEvent::SetFilter { index, filter }).is_ok()
-    }
-
-    pub fn add_filter(&mut self, filter: EqFilter) -> bool {
-        self.tx.push(UiEvent::AddFilter(filter)).is_ok()
-    }
-
-    pub fn remove_filter(&mut self, index: u8) -> bool {
-        self.tx.push(UiEvent::RemoveFilter(index)).is_ok()
-    }
-
-    pub fn move_filter(&mut self, from: u8, to: u8) -> bool {
-        self.tx.push(UiEvent::MoveFilter { from, to }).is_ok()
+    pub fn edit(&mut self, edit: EqEdit) -> bool {
+        self.tx.push(UiEvent::Edit(edit)).is_ok()
     }
 }
 
@@ -112,17 +100,8 @@ impl SpectralEqUiEnd for UiEnd {
     fn set_q_rolloff(&mut self, value: StereoSample) -> bool {
         UiEnd::set_q_rolloff(self, value)
     }
-    fn set_filter(&mut self, index: u8, filter: EqFilter) -> bool {
-        UiEnd::set_filter(self, index, filter)
-    }
-    fn add_filter(&mut self, filter: EqFilter) -> bool {
-        UiEnd::add_filter(self, filter)
-    }
-    fn remove_filter(&mut self, index: u8) -> bool {
-        UiEnd::remove_filter(self, index)
-    }
-    fn move_filter(&mut self, from: u8, to: u8) -> bool {
-        UiEnd::move_filter(self, from, to)
+    fn edit(&mut self, edit: EqEdit) -> bool {
+        UiEnd::edit(self, edit)
     }
 }
 

@@ -52,6 +52,7 @@ impl InputUi for Input {
             Self::Spectrum(_) => "Spectrum",
             Self::SpectrumTo(_) => "Spectrum To",
             Self::Blend(_) => "Blend",
+            Self::Position(_) => "Position",
             Self::PhasesBlend(_) => "Phases Blend",
             Self::LevelsBlend(_) => "Levels Blend",
             Self::Rate(_) => "Rate",
@@ -98,6 +99,7 @@ impl InputUi for Input {
             Self::Spectrum(_) => (0.86, 0.012),
             Self::SpectrumTo(_) => (0.83, 0.0),
             Self::Blend(_) => (0.42, 0.0),
+            Self::Position(_) => (0.41, 0.0),
             Self::PhasesBlend(_) => (0.39, 0.0),
             Self::LevelsBlend(_) => (0.45, 0.0),
             Self::Rate(_) => (0.30, 0.0),
@@ -146,7 +148,9 @@ impl InputUi for Input {
             Self::Distortion(_) => Slider::stereo(amount, 0.0..=48.0, Some(-48.0))
                 .default(0.0)
                 .units(Units::Db),
-            Self::Blend(_) | Self::LevelsBlend(_) | Self::PhasesBlend(_) => bipolar(amount),
+            Self::Blend(_) | Self::Position(_) | Self::LevelsBlend(_) | Self::PhasesBlend(_) => {
+                bipolar(amount)
+            }
             Self::Cutoff(_) => Slider::stereo(amount, 0.0..=10.0, Some(-10.0))
                 .default(0.0)
                 .units(Units::Octaves)
@@ -216,7 +220,7 @@ impl InputUi for Input {
             Self::Distortion(_) => Slider::stereo(value, 0.0..=40.0, None)
                 .default(0.0)
                 .units(Units::Db),
-            Self::Blend(_) | Self::PhasesBlend(_) => {
+            Self::Blend(_) | Self::Position(_) | Self::PhasesBlend(_) => {
                 Slider::stereo(value, 0.0..=1.0, None).default(0.0)
             }
             Self::LevelsBlend(_) => Slider::stereo(value, 0.0..=1.0, None).default(0.8),

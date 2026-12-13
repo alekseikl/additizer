@@ -1,7 +1,7 @@
 use super::ModuleUiBridge;
 use addi_dsp::filters::control::pre_q_from_q;
 use addi_engine::spectral_eq::{
-    EqFilter, MAX_EQ_FILTERS, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
+    EqEdit, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
 };
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
@@ -27,12 +27,16 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
         self.ui_end.pitch()
     }
 
-    pub fn set_param(&mut self, input: Input, value: StereoSample) {
+    pub fn set_param(&mut self, input: Input, mut value: StereoSample) {
+        if input == Input::Position(0) {
+            value.sanitize(0.0, 1.0);
+        }
         if !self.ui_end.set_param(input, value) {
             return;
         }
 
         match input {
+            Input::Position(0) => self.config.position = value,
             Input::Cutoff(0) => self.config.cutoff = value,
             Input::Level(0) => self.config.output_level = value,
             _ => (),
@@ -63,58 +67,13 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
         }
     }
 
-    fn prepare_filter(mut filter: EqFilter) -> EqFilter {
-        filter.sanitize();
-        filter.pre_q = pre_q_from_q(filter.q);
-        filter
-    }
-
-    pub fn set_filter(&mut self, index: u8, filter: EqFilter) {
-        let Some(slot) = self.config.filters.get_mut(index as usize) else {
-            return;
-        };
-        let filter = Self::prepare_filter(filter);
-
-        if self.ui_end.set_filter(index, filter) {
-            *slot = filter;
+    pub fn edit(&mut self, mut edit: EqEdit) -> bool {
+        // Cache pre-Q on the UI thread so playback only interpolates stored values.
+        if let EqEdit::SetParams { params, .. } | EqEdit::AddFilter(_, params) = &mut edit {
+            params.sanitize();
+            params.pre_q = pre_q_from_q(params.q);
         }
-    }
-
-    pub fn add_filter(&mut self, filter: EqFilter) {
-        if self.config.filters.len() >= MAX_EQ_FILTERS {
-            return;
-        }
-
-        let filter = Self::prepare_filter(filter);
-
-        if self.ui_end.add_filter(filter) {
-            self.config.filters.push(filter);
-        }
-    }
-
-    pub fn remove_filter(&mut self, index: u8) {
-        if self.ui_end.remove_filter(index) {
-            let index = index as usize;
-
-            if index < self.config.filters.len() {
-                self.config.filters.remove(index);
-            }
-        }
-    }
-
-    pub fn move_filter(&mut self, from: u8, to: u8) {
-        let from_index = from as usize;
-        let to_index = to as usize;
-        let len = self.config.filters.len();
-
-        if from_index >= len || to_index >= len || from_index == to_index {
-            return;
-        }
-
-        if self.ui_end.move_filter(from, to) {
-            let filter = self.config.filters.remove(from_index);
-            self.config.filters.insert(to_index, filter);
-        }
+        self.ui_end.edit(edit) && self.config.filters.apply(edit)
     }
 }
 

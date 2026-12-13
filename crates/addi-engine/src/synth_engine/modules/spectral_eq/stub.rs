@@ -1,4 +1,4 @@
-use super::{EqFilter, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent};
+use super::{EqEdit, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent};
 
 use crate::synth_engine::{Input, Smp, StereoSample};
 
@@ -57,19 +57,7 @@ impl SpectralEqUiEnd for NoUi {
         self.diverge()
     }
 
-    fn set_filter(&mut self, _index: u8, _filter: EqFilter) -> bool {
-        self.diverge()
-    }
-
-    fn add_filter(&mut self, _filter: EqFilter) -> bool {
-        self.diverge()
-    }
-
-    fn remove_filter(&mut self, _index: u8) -> bool {
-        self.diverge()
-    }
-
-    fn move_filter(&mut self, _from: u8, _to: u8) -> bool {
+    fn edit(&mut self, _edit: EqEdit) -> bool {
         self.diverge()
     }
 }

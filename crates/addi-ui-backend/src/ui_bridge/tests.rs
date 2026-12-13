@@ -1,12 +1,13 @@
 use std::ops::{Deref, DerefMut};
 
+use addi_dsp::filters::spectral_filter::FilterType;
 use addi_engine::{
     EngineConfig, EngineParams, Input, InputId, LinkConfig, ModuleConfig, ModuleId, ModuleType,
     OUTPUT_MODULE_ID, Smp, StereoSample, SynthEngine,
     automation::{AutomationConfig, NUM_EXT_PARAMS, UnitsMap},
     harmonic_editor::HarmonicEditorConfig,
     oscillator::{Oscillator, OscillatorConfig},
-    spectral_eq::{EqFilter, SpectralEq, SpectralEqConfig},
+    spectral_eq::{EqEdit, EqFilter, SpectralEq},
     synth_module::SynthModule,
 };
 
@@ -275,70 +276,100 @@ fn ui_event_sets_full_fft_size() {
 }
 
 #[test]
-fn spectral_eq_recomputes_pre_q_even_when_q_is_unchanged() {
-    let mut config = SpectralEqConfig::default();
-    config.filters[0].pre_q = 0.75;
-    let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::from_config(&config);
-    let mut bridge = SpectralEqUiBridge::try_new(&mut eq).unwrap();
-
-    let mut band = bridge.config().filters[0];
-    assert_eq!(band.pre_q, 0.75);
-    band.cutoff_hz = 500.0;
-    bridge.set_filter(0, band);
-    bridge.add_filter(EqFilter::default());
-    assert_eq!(bridge.config().filters[0].pre_q, 0.5);
-    assert_eq!(bridge.config().filters[1].pre_q, 0.5);
-
-    eq.process_ui_events();
-    assert!(eq.get_config().filters == bridge.config().filters);
-}
-
-#[test]
-fn spectral_eq_caches_pre_q_before_sending_band_updates() {
+fn spectral_eq_caches_pre_q_per_frame_before_sending_edits() {
     let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::new(1);
     let mut bridge = SpectralEqUiBridge::try_new(&mut eq).unwrap();
-    let q = addi_dsp::filters::control::q_from_resonance(0.5);
-    let band = EqFilter {
-        q: q.resonant,
+
+    let mut first = EqFilter {
+        cutoff: 1.0,
         ..EqFilter::default()
     };
-
-    bridge.set_filter(0, band);
-    bridge.add_filter(band);
-    assert_eq!(bridge.config().filters.len(), 2);
-    for band in &bridge.config().filters {
-        assert!((band.pre_q - q.pre_stage).abs() < 1e-6);
-    }
+    bridge.edit(EqEdit::SetParams {
+        frame: 0,
+        index: 0,
+        params: first,
+    });
+    // Even a cutoff-only edit refreshes the cached pre-Q.
+    first.pre_q = 0.5;
+    assert_eq!(bridge.config().filters.frames()[0][0], first);
+    bridge.edit(EqEdit::AddFrame { copy_from: 0 });
+    assert_eq!(bridge.config().filters.frames()[1][0], first);
+    let q = addi_dsp::filters::control::q_from_resonance(0.5);
+    let mut second = EqFilter {
+        q: q.resonant,
+        ..first
+    };
+    bridge.edit(EqEdit::SetParams {
+        frame: 1,
+        index: 0,
+        params: second,
+    });
+    second.pre_q = q.pre_stage;
+    assert_eq!(bridge.config().filters.frames()[1][0], second);
+    bridge.edit(EqEdit::SetType {
+        index: 0,
+        filter_type: FilterType::HighPass12,
+    });
+    bridge.set_param(Input::Position(0), StereoSample::new(0.25, 1.5));
 
     eq.process_ui_events();
-    assert!(eq.get_config().filters == bridge.config().filters);
+    let config = eq.get_config();
+    assert_eq!(config.position, StereoSample::new(0.25, 1.0));
+    assert_eq!(config.position, bridge.config().position);
+    assert_eq!(config.filters, bridge.config().filters);
+    assert_eq!(
+        config.filters.interpolated(0.0).next(),
+        Some((FilterType::HighPass12, first))
+    );
+    assert_eq!(
+        config.filters.interpolated(1.0).next(),
+        Some((FilterType::HighPass12, second))
+    );
 }
 
 #[test]
-fn move_filter_reorders_bands() {
-    let bands = [100.0, 1_000.0, 8_000.0].map(|cutoff_hz| EqFilter {
-        cutoff_hz,
-        ..EqFilter::default()
-    });
-    let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::from_config(&SpectralEqConfig {
-        filters: bands.to_vec(),
-        ..SpectralEqConfig::default()
-    });
+fn spectral_eq_band_edits_keep_all_frames_aligned() {
+    let mut eq = SpectralEq::<crate::links::spectral_eq::Links>::new(1);
     let mut bridge = SpectralEqUiBridge::try_new(&mut eq).unwrap();
-
-    bridge.move_filter(0, 0);
-    bridge.move_filter(3, 0);
+    let first = EqFilter::default();
+    let second = EqFilter {
+        cutoff: -1.0,
+        pre_q: 0.5,
+        ..first
+    };
+    let mut added = EqFilter {
+        cutoff: 2.0,
+        ..first
+    };
+    bridge.edit(EqEdit::AddFrame { copy_from: 0 });
+    bridge.edit(EqEdit::SetParams {
+        frame: 1,
+        index: 0,
+        params: second,
+    });
+    bridge.edit(EqEdit::AddFilter(FilterType::HighPass12, added));
+    added.pre_q = 0.5;
+    assert!(!bridge.edit(EqEdit::MoveFilter { from: 3, to: 0 }));
+    bridge.edit(EqEdit::MoveFilter { from: 1, to: 0 });
     eq.process_ui_events();
-    assert_eq!(cutoffs(&eq.get_config().filters), [100.0, 1_000.0, 8_000.0]);
+    let filters = eq.get_config().filters;
+    assert_eq!(filters, bridge.config().filters);
+    assert_eq!(
+        filters.types(),
+        &[FilterType::HighPass12, FilterType::LowPass12]
+    );
+    assert_eq!(filters.frames()[0].as_slice(), &[added, first]);
+    assert_eq!(filters.frames()[1].as_slice(), &[added, second]);
 
-    bridge.move_filter(2, 0);
+    bridge.edit(EqEdit::MoveFilter { from: 0, to: 1 });
+    bridge.edit(EqEdit::RemoveFilter(1));
+    bridge.edit(EqEdit::RemoveFrame(0));
     eq.process_ui_events();
-    assert_eq!(cutoffs(&bridge.config().filters), [8_000.0, 100.0, 1_000.0]);
-    assert_eq!(cutoffs(&eq.get_config().filters), [8_000.0, 100.0, 1_000.0]);
-
-    bridge.move_filter(0, 1);
-    eq.process_ui_events();
-    assert_eq!(cutoffs(&eq.get_config().filters), [100.0, 8_000.0, 1_000.0]);
+    let filters = eq.get_config().filters;
+    assert_eq!(filters, bridge.config().filters);
+    assert_eq!(filters.types(), &[FilterType::LowPass12]);
+    assert_eq!(filters.frames().len(), 1);
+    assert_eq!(filters.frames()[0].as_slice(), &[second]);
 }
 
 #[test]
@@ -583,12 +614,4 @@ fn freed_slot_is_allocated_to_a_pending_automation() {
     sync(&mut harness);
 
     assert_eq!(harness.host_param_binding(0).unwrap().name, "Extra");
-}
-
-fn cutoffs(filters: &[EqFilter]) -> [f32; 3] {
-    [
-        filters[0].cutoff_hz,
-        filters[1].cutoff_hz,
-        filters[2].cutoff_hz,
-    ]
 }

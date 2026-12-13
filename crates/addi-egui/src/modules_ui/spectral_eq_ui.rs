@@ -15,7 +15,7 @@ use addi_dsp::{
 };
 use addi_engine::{
     Input, ModuleId, ModuleType, Smp,
-    spectral_eq::{EqFilter, MAX_CUTOFF_HZ, MAX_EQ_FILTERS, MAX_Q, MIN_CUTOFF_HZ, MIN_Q},
+    spectral_eq::{EqEdit, EqFilter, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q},
     spectral_filter::{MAX_Q_ROLLOFF, MIN_Q_ROLLOFF},
 };
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -33,17 +33,19 @@ struct BandDrag {
 
 pub struct SpectralEqUi {
     module_id: ModuleId,
+    frame: usize,
 }
 
 impl SpectralEqUi {
     pub fn new(module_id: ModuleId) -> Self {
-        Self { module_id }
+        Self {
+            module_id,
+            frame: 0,
+        }
     }
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, eq_bridge: &mut SpectralEqUiBridge, ui: &mut Ui) {
         let module_id = self.module_id;
-        let mut config = eq_bridge.config().clone();
-
         ui.add(ModuleLabel::new(module_id, ModuleType::SpectralEq, bridge));
 
         ui.add_space(16.0);
@@ -52,83 +54,106 @@ impl SpectralEqUi {
             .num_columns(4)
             .spacing([8.0, 8.0])
             .show(ui, |ui| {
+                ui.label("Position");
+                let mut position = eq_bridge.config().position;
+                if ui
+                    .add(StereoInput::new(
+                        Input::Position(0),
+                        module_id,
+                        &mut position,
+                        bridge,
+                    ))
+                    .changed()
+                {
+                    eq_bridge.set_param(Input::Position(0), position);
+                }
+
+                ui.label("Linear");
+                let mut linear_phase = eq_bridge.config().linear_phase;
+                if ui.add(Checkbox::without_text(&mut linear_phase)).changed() {
+                    eq_bridge.set_linear_phase(linear_phase);
+                }
+                ui.end_row();
+
                 ui.label("Cutoff");
+                let mut cutoff = eq_bridge.config().cutoff;
                 if ui
                     .add(
-                        StereoInput::new(Input::Cutoff(0), module_id, &mut config.cutoff, bridge)
-                            .slider(|slider| {
+                        StereoInput::new(Input::Cutoff(0), module_id, &mut cutoff, bridge).slider(
+                            |slider| {
                                 slider
                                     .units(Units::Octaves)
                                     .display_units(DisplayUnits::Semitones)
-                            }),
+                            },
+                        ),
                     )
                     .changed()
                 {
-                    eq_bridge.set_param(Input::Cutoff(0), config.cutoff);
+                    eq_bridge.set_param(Input::Cutoff(0), cutoff);
                 }
 
+                ui.label("Keytrack");
+                let mut keytrack = eq_bridge.config().keytrack;
+                if ui
+                    .add(Slider::mono(&mut keytrack, 0.0..=1.0, None).default(0.0))
+                    .changed()
+                {
+                    eq_bridge.set_keytrack(keytrack);
+                }
+                ui.end_row();
+
                 ui.label("Q Cutoff");
+                let mut q_cutoff = eq_bridge.config().q_cutoff;
                 if ui
                     .add(
-                        Slider::stereo(&mut config.q_cutoff, MIN_CUTOFF..=MAX_CUTOFF, None)
+                        Slider::stereo(&mut q_cutoff, MIN_CUTOFF..=MAX_CUTOFF, None)
                             .default(from_st(12.0))
                             .units(Units::Octaves)
                             .display_units(DisplayUnits::Frequency),
                     )
                     .changed()
                 {
-                    eq_bridge.set_q_cutoff(config.q_cutoff);
+                    eq_bridge.set_q_cutoff(q_cutoff);
                 }
-                ui.end_row();
 
                 ui.label("Q Rolloff");
+                let mut q_rolloff = eq_bridge.config().q_rolloff;
                 if ui
                     .add(
-                        Slider::stereo(&mut config.q_rolloff, MIN_Q_ROLLOFF..=MAX_Q_ROLLOFF, None)
+                        Slider::stereo(&mut q_rolloff, MIN_Q_ROLLOFF..=MAX_Q_ROLLOFF, None)
                             .default((MIN_Q_ROLLOFF + MAX_Q_ROLLOFF) * 0.5)
                             .units(Units::Rolloff),
                     )
                     .changed()
                 {
-                    eq_bridge.set_q_rolloff(config.q_rolloff);
-                }
-
-                ui.label("Linear");
-                if ui
-                    .add(Checkbox::without_text(&mut config.linear_phase))
-                    .changed()
-                {
-                    eq_bridge.set_linear_phase(config.linear_phase);
+                    eq_bridge.set_q_rolloff(q_rolloff);
                 }
                 ui.end_row();
 
-                ui.label("Keytrack");
-                if ui
-                    .add(Slider::mono(&mut config.keytrack, 0.0..=1.0, None).default(0.0))
-                    .changed()
-                {
-                    eq_bridge.set_keytrack(config.keytrack);
-                }
-
                 ui.label("Output");
+                let mut output_level = eq_bridge.config().output_level;
                 if ui
                     .add(StereoInput::new(
                         Input::Level(0),
                         module_id,
-                        &mut config.output_level,
+                        &mut output_level,
                         bridge,
                     ))
                     .changed()
                 {
-                    eq_bridge.set_param(Input::Level(0), config.output_level);
+                    eq_bridge.set_param(Input::Level(0), output_level);
                 }
                 ui.end_row();
             });
 
         ui.add_space(16.0);
+        self.frame_controls(eq_bridge, ui);
+        ui.add_space(8.0);
 
+        let frame = self.frame;
+        let band_count = eq_bridge.config().filters.types().len();
         let mut removed = None;
-        let mut rows = Vec::with_capacity(config.filters.len());
+        let mut rows = Vec::with_capacity(band_count);
 
         Grid::new("spectral_eq_filters")
             .num_columns(6)
@@ -136,15 +161,17 @@ impl SpectralEqUi {
             .spacing([8.0, 6.0])
             .show(ui, |ui| {
                 ui.label("");
-                ui.label("Type");
+                ui.label("Type").on_hover_text("Shared by all frames");
                 ui.label("Cutoff");
                 ui.label("Q");
                 ui.label("Drive");
                 ui.label("");
                 ui.end_row();
 
-                for (index, band) in config.filters.iter_mut().enumerate() {
-                    let mut changed = false;
+                for index in 0..band_count {
+                    let filters = &eq_bridge.config().filters;
+                    let mut kind = filters.types()[index];
+                    let mut band = filters.frames()[frame][index];
                     let drag_id = Id::unique(("eq-band-drag", module_id, index));
 
                     let handle = ui
@@ -157,30 +184,34 @@ impl SpectralEqUi {
 
                     let filter_type =
                         ComboBox::from_id_salt(format!("eq-filter-type-{module_id}-{index}"))
-                            .selected_text(band.filter_type.label())
+                            .selected_text(kind.label())
                             .width(120.0)
                             .show_ui(ui, |ui| {
                                 for filter_type in FilterType::ALL {
-                                    changed |= ui
-                                        .selectable_value(
-                                            &mut band.filter_type,
-                                            filter_type,
-                                            filter_type.label(),
-                                        )
-                                        .changed();
+                                    ui.selectable_value(
+                                        &mut kind,
+                                        filter_type,
+                                        filter_type.label(),
+                                    );
                                 }
                             })
                             .response;
 
-                    let cutoff = ui.add(Self::cutoff_drag(&mut band.cutoff_hz));
+                    if kind != filters.types()[index] {
+                        eq_bridge.edit(EqEdit::SetType {
+                            index,
+                            filter_type: kind,
+                        });
+                    }
+
+                    let cutoff = ui.add(Self::cutoff_drag(&mut band.cutoff));
                     let q = ui.add(Self::q_drag(&mut band.q));
                     let drive = ui.add(Self::drive_drag(&mut band.drive));
-                    changed |= cutoff.changed() || q.changed() || drive.changed();
 
                     let remove = ui.button(RichText::new(REMOVE_ICON).color(REMOVE_TINT));
 
                     if remove.clicked() {
-                        removed = Some(index as u8);
+                        removed = Some(index);
                     }
 
                     let row_rect = handle
@@ -203,8 +234,12 @@ impl SpectralEqUi {
                     rows.push((index, row_rect));
                     ui.end_row();
 
-                    if changed {
-                        eq_bridge.set_filter(index as u8, *band);
+                    if cutoff.changed() || q.changed() || drive.changed() {
+                        eq_bridge.edit(EqEdit::SetParams {
+                            frame,
+                            index,
+                            params: band,
+                        });
                     }
                 }
             });
@@ -212,22 +247,72 @@ impl SpectralEqUi {
         let moved = Self::dropped_band(ui, module_id, &rows);
 
         if let Some(index) = removed {
-            eq_bridge.remove_filter(index);
+            eq_bridge.edit(EqEdit::RemoveFilter(index));
         } else if let Some((from, to)) = moved {
-            eq_bridge.move_filter(from, to);
+            eq_bridge.edit(EqEdit::MoveFilter { from, to });
         }
 
         ui.add_space(8.0);
 
         if ui
-            .add_enabled(config.filters.len() < MAX_EQ_FILTERS, Button::new("Add"))
+            .add_enabled(band_count < MAX_EQ_FILTERS, Button::new("Add filter"))
             .clicked()
         {
-            eq_bridge.add_filter(EqFilter::default());
+            eq_bridge.edit(EqEdit::AddFilter(
+                FilterType::default(),
+                EqFilter::default(),
+            ));
         }
     }
 
-    fn dropped_band(ui: &Ui, module_id: ModuleId, rows: &[(usize, Rect)]) -> Option<(u8, u8)> {
+    fn frame_controls(&mut self, eq: &mut SpectralEqUiBridge, ui: &mut Ui) {
+        let count = eq.config().filters.frames().len();
+        self.frame = self.frame.min(count - 1);
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Edit frame");
+            ComboBox::from_id_salt(("eq-frame", self.module_id))
+                .width(64.0)
+                .selected_text(format!("{} / {count}", self.frame + 1))
+                .show_ui(ui, |ui| {
+                    for i in 0..count {
+                        ui.selectable_value(&mut self.frame, i, (i + 1).to_string());
+                    }
+                });
+            if ui
+                .add_enabled(count < MAX_EQ_FRAMES, Button::new("Add frame"))
+                .on_hover_text("Append a copy of the selected frame")
+                .clicked()
+                && eq.edit(EqEdit::AddFrame {
+                    copy_from: self.frame,
+                })
+            {
+                self.frame = count;
+            }
+            if ui
+                .add_enabled(count > 1, Button::new("Remove frame"))
+                .clicked()
+                && eq.edit(EqEdit::RemoveFrame(self.frame))
+            {
+                self.frame = self.frame.min(count - 2);
+            }
+            if ui
+                .add_enabled(count > 1, Button::new("Set position"))
+                .on_hover_text("Set both channels to the selected frame")
+                .clicked()
+            {
+                eq.set_param(
+                    Input::Position(0),
+                    (self.frame as Smp / (count - 1) as Smp).into(),
+                );
+            }
+        });
+    }
+
+    fn dropped_band(
+        ui: &Ui,
+        module_id: ModuleId,
+        rows: &[(usize, Rect)],
+    ) -> Option<(usize, usize)> {
         let drag = DragAndDrop::payload::<BandDrag>(ui.ctx())?;
 
         if drag.module_id != module_id {
@@ -250,7 +335,7 @@ impl SpectralEqUi {
             insert_at
         };
 
-        (drag.index != to).then_some((drag.index as u8, to as u8))
+        (drag.index != to).then_some((drag.index, to))
     }
 
     fn insertion(rows: &[(usize, Rect)], pointer: Pos2) -> Option<(usize, f32, Rangef)> {
@@ -279,18 +364,16 @@ impl SpectralEqUi {
         Some((index + 1, rect.bottom(), bounds.x_range()))
     }
 
-    fn cutoff_drag(cutoff_hz: &mut Smp) -> DragValue<'_> {
-        let speed = (cutoff_hz.abs() * 0.002).max(0.05);
-
-        DragValue::new(cutoff_hz)
-            .range(MIN_CUTOFF_HZ..=MAX_CUTOFF_HZ)
-            .speed(speed)
+    fn cutoff_drag(cutoff: &mut Smp) -> DragValue<'_> {
+        DragValue::new(cutoff)
+            .range(MIN_CUTOFF..=MAX_CUTOFF)
+            .speed(0.003)
             .custom_formatter(|value, _| {
-                Units::Frequency.format(value as Smp, DisplayUnits::default())
+                Units::Octaves.format(value as Smp, DisplayUnits::Frequency)
             })
             .custom_parser(|text| {
-                Units::Frequency
-                    .parse(text, false, DisplayUnits::default())
+                Units::Octaves
+                    .parse(text, false, DisplayUnits::Frequency)
                     .map(|value| value.left() as f64)
             })
     }
