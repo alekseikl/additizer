@@ -19,14 +19,15 @@ use super::utils::hsva;
 const BG_COLOR: Hsva = hsva(0.115, 0.05, 0.01, 1.0);
 const BORDER_COLOR: Hsva = hsva(0.115, 0.05, 0.2, 1.0);
 
-const LEVEL_COLOR: Hsva = hsva(0.1, 0.8, 0.15, 1.0);
-const LEVEL_TIP_COLOR: Hsva = hsva(0.1, 0.8, 0.4, 1.0);
+/// SVF response orange: solid tip, same color at 40% opacity for the bar.
+const LEVEL_TIP_COLOR: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x3a);
+const LEVEL_COLOR: Color32 = Color32::from_rgba_unmultiplied_const(0xe0, 0x8a, 0x3a, 0x66);
 
-const INVERSE_LEVEL_COLOR: Hsva = hsva(0.06, 0.8, 0.15, 1.0);
-const INVERSE_LEVEL_TIP_COLOR: Hsva = hsva(0.06, 0.8, 0.5, 1.0);
+const INVERSE_LEVEL_TIP_COLOR: Color32 = Color32::from_rgb(0xe0, 0x62, 0x3a);
+const INVERSE_LEVEL_COLOR: Color32 = Color32::from_rgba_unmultiplied_const(0xe0, 0x62, 0x3a, 0x66);
 
-const OVER_COLOR: Hsva = hsva(0.03, 0.8, 0.15, 1.0);
-const OVER_TIP_COLOR: Hsva = hsva(0.03, 0.8, 0.5, 1.0);
+const OVER_TIP_COLOR: Color32 = Color32::from_rgb(0xe0, 0x44, 0x3a);
+const OVER_COLOR: Color32 = Color32::from_rgba_unmultiplied_const(0xe0, 0x44, 0x3a, 0x66);
 
 const CORNER_RADIUS: f32 = 2.0;
 
@@ -719,31 +720,17 @@ impl<'a> Slider<'a> {
         }
     }
 
-    fn bar_color(&self, norm_value: Smp) -> Color32 {
-        if norm_value < 0.0 {
-            Color32::from(INVERSE_LEVEL_COLOR)
-        } else if self
-            .over_from
-            .map(|over_from| self.value_to_normalized(over_from))
-            .is_some_and(|over| norm_value > over)
-        {
-            Color32::from(OVER_COLOR)
-        } else {
-            Color32::from(LEVEL_COLOR)
-        }
-    }
-
     fn tip_color(&self, norm_value: Smp) -> Color32 {
         if norm_value < 0.0 {
-            Color32::from(INVERSE_LEVEL_TIP_COLOR)
+            INVERSE_LEVEL_TIP_COLOR
         } else if self
             .over_from
             .map(|over_from| self.value_to_normalized(over_from))
             .is_some_and(|over| norm_value > over)
         {
-            Color32::from(OVER_TIP_COLOR)
+            OVER_TIP_COLOR
         } else {
-            Color32::from(LEVEL_TIP_COLOR)
+            LEVEL_TIP_COLOR
         }
     }
 
@@ -799,7 +786,8 @@ impl<'a> Slider<'a> {
         }
     }
 
-    /// Appends the body fill `[start_norm, end_norm]` (and its `over`-zone repaint) to `mesh`.
+    /// Appends the body fill `[start_norm, end_norm]`, splitting the `over` zone so the
+    /// translucent fills do not stack.
     fn append_bar_part(
         &self,
         mesh: &mut Mesh,
@@ -814,31 +802,37 @@ impl<'a> Slider<'a> {
             return;
         }
 
-        let (position, body_color) = if end_norm < 0.0 {
-            (
-                span - start_norm.abs().max(end_norm.abs()) * span,
-                Color32::from(INVERSE_LEVEL_COLOR),
-            )
-        } else {
-            (start_norm.abs() * span, self.bar_color(end_norm))
+        if end_norm < 0.0 {
+            let position = span - start_norm.abs().max(end_norm.abs()) * span;
+            self.append_segment(mesh, rect, rounded, position, length, INVERSE_LEVEL_COLOR);
+            return;
+        }
+
+        let position = start_norm.abs() * span;
+        let over_pos = self
+            .over_from
+            .map(|value| self.value_to_normalized(value) * span)
+            .filter(|&over| end_norm * span > over)
+            .map(|over| over.max(position));
+
+        let Some(over_pos) = over_pos else {
+            self.append_segment(mesh, rect, rounded, position, length, LEVEL_COLOR);
+            return;
         };
 
-        self.append_segment(mesh, rect, rounded, position, length, body_color);
-
-        if end_norm >= 0.0
-            && let Some(over_norm) = self
-                .over_from
-                .map(|v| self.value_to_normalized(v))
-                .filter(|&over| end_norm > over)
-        {
-            let over_pos = (over_norm * span).max(position);
+        let level_len = (over_pos - position).min(length);
+        if level_len > 0.0 {
+            self.append_segment(mesh, rect, rounded, position, level_len, LEVEL_COLOR);
+        }
+        let over_len = length - level_len;
+        if over_len > 0.0 {
             self.append_segment(
                 mesh,
                 rect,
                 rounded,
-                position,
-                (over_pos - position).min(length),
-                Color32::from(LEVEL_COLOR),
+                position + level_len,
+                over_len,
+                OVER_COLOR,
             );
         }
     }
