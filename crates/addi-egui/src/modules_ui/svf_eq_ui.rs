@@ -1,9 +1,16 @@
 use egui::{
     Button, Color32, ComboBox, DragAndDrop, DragValue, Grid, Id, Label, Pos2, Rangef, Rect,
-    RichText, Stroke, StrokeKind, Ui,
+    RichText, Sense, Stroke, StrokeKind, Ui, vec2,
 };
 
-use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use crate::{
+    ModuleUi,
+    grid::{SVF_EQ_STROKE_COLOR, svf_eq_fill_color},
+    module_label::ModuleLabel,
+    slider::Slider,
+    stereo_input::StereoInput,
+    svf_eq_plot::SvfEqPlot,
+};
 use addi_dsp::{
     DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units,
     filters::{
@@ -23,6 +30,8 @@ const DRAG_HANDLE: &str = "☰";
 const REMOVE_ICON: &str = "❌";
 const REMOVE_TINT: Color32 = Color32::from_rgb(0xe0, 0x6a, 0x6a);
 const BAND_DRAG_TINT: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
+const RESPONSE_MIN_HEIGHT: f32 = 160.0;
+const RESPONSE_PADDING: f32 = 4.0;
 
 #[derive(Clone, Copy)]
 struct BandDrag {
@@ -32,11 +41,15 @@ struct BandDrag {
 
 pub struct SvfEqUi {
     module_id: ModuleId,
+    plot: SvfEqPlot,
 }
 
 impl SvfEqUi {
     pub fn new(module_id: ModuleId) -> Self {
-        Self { module_id }
+        Self {
+            module_id,
+            plot: SvfEqPlot::new(SVF_EQ_STROKE_COLOR, svf_eq_fill_color()),
+        }
     }
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, eq_bridge: &mut SvfEqUiBridge, ui: &mut Ui) {
@@ -104,97 +117,121 @@ impl SvfEqUi {
         let mut removed = None;
         let mut rows = Vec::with_capacity(band_count);
 
-        Grid::new(("svf_eq_filters", module_id))
-            .num_columns(6)
-            .min_col_width(0.0)
-            .spacing([8.0, 6.0])
-            .show(ui, |ui| {
-                ui.label("");
-                ui.label("Type").on_hover_text("Shared by all frames");
-                ui.label("Cutoff");
-                ui.label("Q");
-                ui.label("Drive");
-                ui.label("");
-                ui.end_row();
+        ui.horizontal_top(|ui| {
+            let grid_response = Grid::new(("svf_eq_filters", module_id))
+                .num_columns(6)
+                .min_col_width(0.0)
+                .spacing([8.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label("");
+                    ui.label("Type").on_hover_text("Shared by all frames");
+                    ui.label("Cutoff");
+                    ui.label("Q");
+                    ui.label("Drive");
+                    ui.label("");
+                    ui.end_row();
 
-                for index in 0..band_count {
-                    let filters = &eq_bridge.config().filters;
-                    let mut kind = filters.types()[index];
-                    let mut band = filters.frames()[frame][index];
-                    let drag_id = Id::unique(("svf-eq-band-drag", module_id, index));
+                    for index in 0..band_count {
+                        let filters = &eq_bridge.config().filters;
+                        let mut kind = filters.types()[index];
+                        let mut band = filters.frames()[frame][index];
+                        let drag_id = Id::unique(("svf-eq-band-drag", module_id, index));
 
-                    let handle = ui
-                        .dnd_drag_source(drag_id, BandDrag { module_id, index }, |ui| {
-                            // The drag source is a scope, which otherwise fills the grid cell.
-                            ui.set_max_width(ui.spacing().interact_size.y);
-                            ui.add(Label::new(DRAG_HANDLE).selectable(false));
-                        })
-                        .response;
-
-                    let filter_type =
-                        ComboBox::from_id_salt(("svf-eq-filter-type", module_id, index))
-                            .selected_text(kind.label())
-                            .width(120.0)
-                            .show_ui(ui, |ui| {
-                                for filter_type in SvfType::ALL {
-                                    ui.selectable_value(
-                                        &mut kind,
-                                        filter_type,
-                                        filter_type.label(),
-                                    );
-                                }
+                        let handle = ui
+                            .dnd_drag_source(drag_id, BandDrag { module_id, index }, |ui| {
+                                // The drag source is a scope, which otherwise fills the grid cell.
+                                ui.set_max_width(ui.spacing().interact_size.y);
+                                ui.add(Label::new(DRAG_HANDLE).selectable(false));
                             })
                             .response;
 
-                    if kind != filters.types()[index] {
-                        eq_bridge.edit(EqEdit::SetType {
-                            index,
-                            filter_type: kind,
-                        });
-                    }
+                        let filter_type =
+                            ComboBox::from_id_salt(("svf-eq-filter-type", module_id, index))
+                                .selected_text(kind.label())
+                                .width(120.0)
+                                .show_ui(ui, |ui| {
+                                    for filter_type in SvfType::ALL {
+                                        ui.selectable_value(
+                                            &mut kind,
+                                            filter_type,
+                                            filter_type.label(),
+                                        );
+                                    }
+                                })
+                                .response;
 
-                    let cutoff = ui.add(Self::cutoff_drag(&mut band.cutoff));
-                    let q = ui.add(Self::q_drag(&mut band.q));
-                    let drive = ui.add(Self::drive_drag(&mut band.drive));
+                        if kind != filters.types()[index] {
+                            eq_bridge.edit(EqEdit::SetType {
+                                index,
+                                filter_type: kind,
+                            });
+                        }
 
-                    let remove = ui.add_enabled(
-                        band_count > 1,
-                        Button::new(RichText::new(REMOVE_ICON).color(REMOVE_TINT)),
-                    );
+                        let cutoff = ui.add(Self::cutoff_drag(&mut band.cutoff));
+                        let q = ui.add(Self::q_drag(&mut band.q));
+                        let drive = ui.add(Self::drive_drag(&mut band.drive));
 
-                    if remove.clicked() {
-                        removed = Some(index);
-                    }
-
-                    let row_rect = handle
-                        .rect
-                        .union(filter_type.rect)
-                        .union(cutoff.rect)
-                        .union(q.rect)
-                        .union(drive.rect)
-                        .union(remove.rect);
-
-                    if ui.ctx().is_being_dragged(drag_id) {
-                        ui.painter().rect_stroke(
-                            row_rect,
-                            2.0,
-                            Stroke::new(1.0, BAND_DRAG_TINT),
-                            StrokeKind::Outside,
+                        let remove = ui.add_enabled(
+                            band_count > 1,
+                            Button::new(RichText::new(REMOVE_ICON).color(REMOVE_TINT)),
                         );
-                    }
 
-                    rows.push((index, row_rect));
-                    ui.end_row();
+                        if remove.clicked() {
+                            removed = Some(index);
+                        }
 
-                    if cutoff.changed() || q.changed() || drive.changed() {
-                        eq_bridge.edit(EqEdit::SetParams {
-                            frame,
-                            index,
-                            params: band,
-                        });
+                        let row_rect = handle
+                            .rect
+                            .union(filter_type.rect)
+                            .union(cutoff.rect)
+                            .union(q.rect)
+                            .union(drive.rect)
+                            .union(remove.rect);
+
+                        if ui.ctx().is_being_dragged(drag_id) {
+                            ui.painter().rect_stroke(
+                                row_rect,
+                                2.0,
+                                Stroke::new(1.0, BAND_DRAG_TINT),
+                                StrokeKind::Outside,
+                            );
+                        }
+
+                        rows.push((index, row_rect));
+                        ui.end_row();
+
+                        if cutoff.changed() || q.changed() || drive.changed() {
+                            eq_bridge.edit(EqEdit::SetParams {
+                                frame,
+                                index,
+                                params: band,
+                            });
+                        }
                     }
+                })
+                .response;
+
+            ui.add_space(8.0);
+
+            let height = grid_response.rect.height().max(RESPONSE_MIN_HEIGHT);
+            let width = ui.available_width();
+            if width > 0.0 {
+                let (response, painter) = ui.allocate_painter(vec2(width, height), Sense::hover());
+                let rect = response.rect.shrink2(vec2(0.0, RESPONSE_PADDING));
+                if rect.is_positive() && ui.is_rect_visible(rect) {
+                    let filters = &eq_bridge.config().filters;
+                    self.plot.paint_bands(
+                        &painter,
+                        rect,
+                        filters
+                            .types()
+                            .iter()
+                            .copied()
+                            .zip(filters.frames()[frame].iter().copied()),
+                    );
                 }
-            });
+            }
+        });
 
         let moved = Self::dropped_band(ui, module_id, &rows);
 
@@ -210,7 +247,7 @@ impl SvfEqUi {
             .add_enabled(band_count < MAX_EQ_FILTERS, Button::new("Add filter"))
             .clicked()
         {
-            eq_bridge.edit(EqEdit::AddFilter(SvfType::default(), EqFilter::default()));
+            eq_bridge.edit(EqEdit::AddFilter(SvfType::Peaking, EqFilter::default()));
         }
     }
 

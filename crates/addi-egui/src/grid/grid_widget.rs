@@ -55,6 +55,9 @@ mod spectral_filter_widget;
 mod spectral_mixer_widget;
 mod spectral_noise_widget;
 mod svf_eq_widget;
+
+pub(crate) use svf_eq_widget::STROKE_COLOR as SVF_EQ_STROKE_COLOR;
+pub(crate) use svf_eq_widget::fill_color as svf_eq_fill_color;
 mod svf_widget;
 mod wave_shaper_widget;
 

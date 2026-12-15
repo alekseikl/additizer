@@ -20,12 +20,15 @@ mod frequency_bins;
 mod grid;
 mod module_label;
 mod modules_ui;
+mod response_axis;
 mod routing_ui_ext;
 #[cfg(test)]
 mod segment_presets;
 mod segments_editor;
 mod slider;
+mod spectral_eq_plot;
 mod stereo_input;
+mod svf_eq_plot;
 mod utils;
 mod value_entry;
 mod volume_meter;

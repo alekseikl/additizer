@@ -16,6 +16,8 @@ use addi_ui_backend::ui_bridge::{GridVec, UiBridge};
 
 mod add_module_popup;
 mod grid_widget;
+
+pub(crate) use grid_widget::{SVF_EQ_STROKE_COLOR, svf_eq_fill_color};
 pub(super) mod input_mixer_popup;
 pub(super) mod input_tooltip;
 mod link_amount_popup;

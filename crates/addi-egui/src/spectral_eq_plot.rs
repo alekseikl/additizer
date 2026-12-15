@@ -1,0 +1,129 @@
+use egui::{Color32, Painter, Rect};
+use smallvec::SmallVec;
+
+use crate::response_axis::{self, COLUMNS};
+use addi_dsp::{
+    MIN_CUTOFF,
+    filters::spectral_filter::{FilterParams, FilterType, SpectralFilter},
+};
+use addi_engine::{
+    ComplexSample, Smp,
+    spectral_eq::{EqFilter, MAX_EQ_FILTERS},
+};
+
+const STROKE_COLOR: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
+
+fn fill_color() -> Color32 {
+    Color32::from_rgba_unmultiplied(0xff, 0xb0, 0x00, 0x66)
+}
+const MAX_POINTS: usize = COLUMNS + MAX_EQ_FILTERS;
+
+/// Magnitude curve shared by the spectral EQ grid tile and the detail panel.
+pub(crate) struct SpectralEqPlot {
+    cols: Vec<f32>,
+    freqs: Vec<Smp>,
+    responses: Vec<ComplexSample>,
+    band_responses: Vec<ComplexSample>,
+}
+
+impl Default for SpectralEqPlot {
+    fn default() -> Self {
+        Self {
+            cols: Vec::with_capacity(MAX_POINTS),
+            freqs: Vec::with_capacity(MAX_POINTS),
+            responses: Vec::with_capacity(MAX_POINTS),
+            band_responses: Vec::with_capacity(MAX_POINTS),
+        }
+    }
+}
+
+impl SpectralEqPlot {
+    /// Response of the given bands. Each cutoff is used as stored.
+    pub(crate) fn paint(
+        &mut self,
+        painter: &Painter,
+        rect: Rect,
+        bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
+        q_cutoff: Smp,
+        q_rolloff: Smp,
+        linear_phase: bool,
+        gain: Smp,
+    ) {
+        if !rect.is_positive() {
+            return;
+        }
+
+        self.compute(bands, q_cutoff, q_rolloff, linear_phase, gain);
+        self.paint_response(painter, rect);
+    }
+
+    /// Selected-frame rows only: stored cutoff, Q, and drive, with no Q rolloff or output gain.
+    pub(crate) fn paint_bands(
+        &mut self,
+        painter: &Painter,
+        rect: Rect,
+        bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
+    ) {
+        if !rect.is_positive() {
+            return;
+        }
+
+        // `cutoff >= q_cutoff` leaves Q untouched, so the curve matches the table.
+        self.compute(bands, MIN_CUTOFF, 0.0, false, 1.0);
+        response_axis::paint_grid(painter, rect);
+        self.paint_response(painter, rect);
+        response_axis::paint_labels(painter, rect);
+        response_axis::paint_pointer_readout(painter, rect);
+    }
+
+    fn compute(
+        &mut self,
+        bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
+        q_cutoff: Smp,
+        q_rolloff: Smp,
+        linear_phase: bool,
+        gain: Smp,
+    ) {
+        let bands: SmallVec<[_; MAX_EQ_FILTERS]> = bands.into_iter().collect();
+        let cutoffs: SmallVec<[Smp; MAX_EQ_FILTERS]> =
+            bands.iter().map(|(_, band)| band.cutoff).collect();
+
+        response_axis::sample_curve(&mut self.cols, &mut self.freqs, &cutoffs);
+        self.responses
+            .resize(self.freqs.len(), ComplexSample::new(gain, 0.0));
+        self.responses.fill(ComplexSample::new(gain, 0.0));
+        self.band_responses
+            .resize(self.freqs.len(), ComplexSample::ZERO);
+
+        for (filter_type, band) in bands {
+            let filter = SpectralFilter::new(
+                filter_type,
+                FilterParams {
+                    drive: band.drive,
+                    cutoff: band.cutoff,
+                    q: band.q,
+                    pre_q: band.pre_q,
+                    q_cutoff,
+                    q_rolloff,
+                    linear_phase,
+                },
+            );
+
+            filter.response_at_freqs(&self.freqs, &mut self.band_responses);
+            for (acc, band_response) in self.responses.iter_mut().zip(self.band_responses.iter()) {
+                *acc *= *band_response;
+            }
+        }
+    }
+
+    fn paint_response(&self, painter: &Painter, rect: Rect) {
+        response_axis::paint_curve(
+            painter,
+            rect,
+            &self.cols,
+            &self.responses,
+            STROKE_COLOR,
+            fill_color(),
+        );
+    }
+}
