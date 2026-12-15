@@ -1,6 +1,7 @@
 mod amplifier_ui;
 mod automation_ui;
 mod envelope_ui;
+mod eq_value_drag;
 mod expressions_ui;
 mod harmonic_editor_ui;
 mod hold_ui;

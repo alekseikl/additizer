@@ -170,14 +170,10 @@ pub(crate) fn paint_curve(
     stroke: Color32,
     fill: Color32,
 ) {
-    let painter = painter.with_clip_rect(Rect::from_min_max(
-        rect.left_top(),
-        Pos2::new(rect.right(), rect.bottom() - LINE_WIDTH),
-    ));
     let points = curve_points(rect, cols, responses);
 
-    paint_fill(&painter, rect, &points, fill);
-    paint_stroke(&painter, &points, stroke);
+    paint_fill(painter, rect, &points, fill);
+    paint_stroke(&painter.with_clip_rect(rect), &points, stroke);
 }
 
 fn curve_points(rect: Rect, cols: &[f32], responses: &[ComplexSample]) -> Vec<Pos2> {

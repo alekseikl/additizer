@@ -1,8 +1,9 @@
 use egui::{
-    Button, Color32, ComboBox, DragAndDrop, DragValue, Grid, Id, Label, Pos2, Rangef, Rect,
-    RichText, Sense, Stroke, StrokeKind, Ui, vec2,
+    Button, Color32, ComboBox, DragAndDrop, Grid, Id, Label, Pos2, Rangef, Rect, RichText, Sense,
+    Stroke, StrokeKind, Ui, vec2,
 };
 
+use super::eq_value_drag;
 use crate::{
     ModuleUi,
     grid::{SVF_EQ_STROKE_COLOR, svf_eq_fill_color},
@@ -11,16 +12,10 @@ use crate::{
     stereo_input::StereoInput,
     svf_eq_plot::SvfEqPlot,
 };
-use addi_dsp::{
-    DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units,
-    filters::{
-        control::{MAX_DRIVE, MIN_DRIVE},
-        svf::SvfType,
-    },
-};
+use addi_dsp::{DisplayUnits, Units, filters::svf::SvfType};
 use addi_engine::{
     Input, ModuleId, ModuleType, Smp,
-    svf_eq::{EqEdit, EqFilter, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q},
+    svf_eq::{EqEdit, EqFilter, MAX_EQ_FILTERS, MAX_EQ_FRAMES},
 };
 use addi_ui_backend::ui_bridge::{
     ModuleBridge, ModuleViewCfg, UiBridge, modules::svf_eq::SvfEqUiBridge,
@@ -131,6 +126,8 @@ impl SvfEqUi {
                     ui.label("");
                     ui.end_row();
 
+                    let widths = eq_value_drag::field_widths(ui);
+
                     for index in 0..band_count {
                         let filters = &eq_bridge.config().filters;
                         let mut kind = filters.types()[index];
@@ -167,9 +164,13 @@ impl SvfEqUi {
                             });
                         }
 
-                        let cutoff = ui.add(Self::cutoff_drag(&mut band.cutoff));
-                        let q = ui.add(Self::q_drag(&mut band.q));
-                        let drive = ui.add(Self::drive_drag(&mut band.drive));
+                        let cutoff_drag =
+                            eq_value_drag::cutoff_drag(&mut band.cutoff, widths.cutoff);
+                        let q_drag = eq_value_drag::q_drag(&mut band.q, widths.q);
+                        let drive_drag = eq_value_drag::drive_drag(&mut band.drive, widths.drive);
+                        let cutoff = ui.add(cutoff_drag);
+                        let q = ui.add(q_drag);
+                        let drive = ui.add(drive_drag);
 
                         let remove = ui.add_enabled(
                             band_count > 1,
@@ -346,39 +347,6 @@ impl SvfEqUi {
 
         let &(index, rect) = rows.last()?;
         Some((index + 1, rect.bottom(), bounds.x_range()))
-    }
-
-    fn cutoff_drag(cutoff: &mut Smp) -> DragValue<'_> {
-        DragValue::new(cutoff)
-            .range(MIN_CUTOFF..=MAX_CUTOFF)
-            .speed(0.003)
-            .custom_formatter(|value, _| {
-                Units::Octaves.format(value as Smp, DisplayUnits::Frequency)
-            })
-            .custom_parser(|text| {
-                Units::Octaves
-                    .parse(text, false, DisplayUnits::Frequency)
-                    .map(|value| value.left() as f64)
-            })
-    }
-
-    fn q_drag(q: &mut Smp) -> DragValue<'_> {
-        DragValue::new(q)
-            .range(MIN_Q..=MAX_Q)
-            .speed(0.01)
-            .fixed_decimals(3)
-    }
-
-    fn drive_drag(drive: &mut Smp) -> DragValue<'_> {
-        DragValue::new(drive)
-            .range(MIN_DRIVE..=MAX_DRIVE)
-            .speed(0.1)
-            .custom_formatter(|value, _| Units::Db.format(value as Smp, DisplayUnits::default()))
-            .custom_parser(|text| {
-                Units::Db
-                    .parse(text, false, DisplayUnits::default())
-                    .map(|value| value.left() as f64)
-            })
     }
 }
 
