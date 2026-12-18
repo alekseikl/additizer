@@ -2,7 +2,7 @@ use addi_ui_backend::ui_bridge::modules::spectral_eq::SpectralEqUiBridge;
 use smallvec::SmallVec;
 
 use crate::grid::WidgetCtx;
-use crate::spectral_eq_plot::SpectralEqPlot;
+use crate::spectral_eq_plot::{CurveParams, SpectralEqPlot};
 use addi_dsp::{C4_PITCH, MAX_CUTOFF, MIN_CUTOFF, db_to_gain_fast};
 use addi_engine::{Input, ModuleId, spectral_eq::MAX_EQ_FILTERS};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -11,16 +11,9 @@ use super::GridWidgetContent;
 
 const PADDING: f32 = 4.0;
 
+#[derive(Default)]
 pub struct SpectralEqWidget {
     plot: SpectralEqPlot,
-}
-
-impl Default for SpectralEqWidget {
-    fn default() -> Self {
-        Self {
-            plot: SpectralEqPlot::default(),
-        }
-    }
 }
 
 impl SpectralEqWidget {
@@ -76,10 +69,12 @@ impl SpectralEqWidget {
             ui.painter(),
             rect,
             bands,
-            q_cutoff,
-            q_rolloff,
-            linear_phase,
-            gain,
+            CurveParams {
+                q_cutoff,
+                q_rolloff,
+                linear_phase,
+                gain,
+            },
         );
     }
 }

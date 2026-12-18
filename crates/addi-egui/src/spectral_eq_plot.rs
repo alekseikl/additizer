@@ -18,6 +18,18 @@ fn fill_color() -> Color32 {
 }
 const MAX_POINTS: usize = COLUMNS + MAX_EQ_FILTERS;
 
+/// Settings shared by every band of one magnitude curve.
+#[derive(Clone, Copy)]
+pub(crate) struct CurveParams {
+    /// Octave at and above which Q is left unchanged.
+    pub q_cutoff: Smp,
+    /// dB of Q reduction per octave below `q_cutoff`.
+    pub q_rolloff: Smp,
+    pub linear_phase: bool,
+    /// Linear output gain multiplied into the response.
+    pub gain: Smp,
+}
+
 /// Magnitude curve shared by the spectral EQ grid tile and the detail panel.
 pub(crate) struct SpectralEqPlot {
     cols: Vec<f32>,
@@ -44,16 +56,13 @@ impl SpectralEqPlot {
         painter: &Painter,
         rect: Rect,
         bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
-        q_cutoff: Smp,
-        q_rolloff: Smp,
-        linear_phase: bool,
-        gain: Smp,
+        params: CurveParams,
     ) {
         if !rect.is_positive() {
             return;
         }
 
-        self.compute(bands, q_cutoff, q_rolloff, linear_phase, gain);
+        self.compute(bands, params);
         self.paint_response(painter, rect);
     }
 
@@ -69,7 +78,15 @@ impl SpectralEqPlot {
         }
 
         // `cutoff >= q_cutoff` leaves Q untouched, so the curve matches the table.
-        self.compute(bands, MIN_CUTOFF, 0.0, false, 1.0);
+        self.compute(
+            bands,
+            CurveParams {
+                q_cutoff: MIN_CUTOFF,
+                q_rolloff: 0.0,
+                linear_phase: false,
+                gain: 1.0,
+            },
+        );
         response_axis::paint_grid(painter, rect);
         self.paint_response(painter, rect);
         response_axis::paint_labels(painter, rect);
@@ -79,10 +96,7 @@ impl SpectralEqPlot {
     fn compute(
         &mut self,
         bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
-        q_cutoff: Smp,
-        q_rolloff: Smp,
-        linear_phase: bool,
-        gain: Smp,
+        params: CurveParams,
     ) {
         let bands: SmallVec<[_; MAX_EQ_FILTERS]> = bands.into_iter().collect();
         let cutoffs: SmallVec<[Smp; MAX_EQ_FILTERS]> =
@@ -90,8 +104,8 @@ impl SpectralEqPlot {
 
         response_axis::sample_curve(&mut self.cols, &mut self.freqs, &cutoffs);
         self.responses
-            .resize(self.freqs.len(), ComplexSample::new(gain, 0.0));
-        self.responses.fill(ComplexSample::new(gain, 0.0));
+            .resize(self.freqs.len(), ComplexSample::new(params.gain, 0.0));
+        self.responses.fill(ComplexSample::new(params.gain, 0.0));
         self.band_responses
             .resize(self.freqs.len(), ComplexSample::ZERO);
 
@@ -103,9 +117,9 @@ impl SpectralEqPlot {
                     cutoff: band.cutoff,
                     q: band.q,
                     pre_q: band.pre_q,
-                    q_cutoff,
-                    q_rolloff,
-                    linear_phase,
+                    q_cutoff: params.q_cutoff,
+                    q_rolloff: params.q_rolloff,
+                    linear_phase: params.linear_phase,
                 },
             );
 
