@@ -2,7 +2,7 @@ use std::array;
 
 use addi_dsp::{
     filters::svf::SvfState,
-    simd_utils::{load_lanes, store_lanes},
+    simd_utils::{lane_refs, load_lanes, store_lanes},
 };
 use itertools::izip;
 
@@ -20,8 +20,11 @@ use crate::synth_engine::{
 };
 
 mod config;
+mod controls;
 mod link;
 pub mod stub;
+
+use controls::{Controls, FilterControls};
 
 #[cfg(test)]
 mod tests;
@@ -112,6 +115,8 @@ struct Buffers {
     cursors: [Box<[FrameCursor]>; SIMD_LANES],
     // Coefficients for the band about to run. Each cascade step overwrites them.
     band: BandLanes,
+    // One column per band: that band's packed controls in every frame slot.
+    controls: Controls,
 }
 
 impl Buffers {
@@ -127,16 +132,13 @@ impl Buffers {
                 vec![FrameCursor::default(); buffer_size].into_boxed_slice()
             }),
             band: BandLanes::new(buffer_size),
+            controls: Controls::new(),
         }
-    }
-
-    fn lane_refs(lanes: &Lanes) -> [&[Smp]; SIMD_LANES] {
-        lanes.each_ref().map(|lane| &lane[..])
     }
 
     /// `index` comes from `frame_at`, so it sits below `MAX_EQ_FRAMES`.
     #[inline(always)]
-    fn column_at(column: &[EqFilter; MAX_EQ_FRAMES], index: usize) -> EqFilter {
+    fn column_at(column: &[FilterControls; MAX_EQ_FRAMES], index: usize) -> FilterControls {
         const _: () = assert!(MAX_EQ_FRAMES.is_power_of_two());
         debug_assert!(index < MAX_EQ_FRAMES);
         column[index & (MAX_EQ_FRAMES - 1)]
@@ -152,7 +154,15 @@ impl Buffers {
         }
 
         let stationary = self.stationary_position[lane];
-        if index == 0 && stationary.is_none() {
+        if let Some(position) = stationary {
+            let (left, right, t) = filters.frame_at(position);
+            let column = &self.controls[index];
+            let band = Self::column_at(column, left).lerp(Self::column_at(column, right), t);
+            self.write_band(band.to_filter(), lane, samples);
+            return;
+        }
+
+        if index == 0 {
             let position = &self.position[lane][..samples];
 
             for (cursor, &position) in self.cursors[lane][..samples].iter_mut().zip(position) {
@@ -167,26 +177,13 @@ impl Buffers {
             }
         }
 
-        if let Some(position) = stationary {
-            let (left, right, t) = filters.frame_at(position);
-            self.write_band(filters.band_between(index, left, right, t), lane, samples);
-            return;
-        }
-
+        let column = &self.controls[index];
         let offset = &self.offset[lane][..samples];
         let cursors = &self.cursors[lane][..samples];
         let cutoff = &mut self.band.cutoff[lane][..samples];
         let k = &mut self.band.k[lane][..samples];
         let pre_k = &mut self.band.pre_k[lane][..samples];
         let gain = &mut self.band.gain[lane][..samples];
-
-        // This band's filter in every frame. Slots past the live frame
-        // count stay default. The sample loop then lerps by cursor.
-        let mut column = [EqFilter::default(); MAX_EQ_FRAMES];
-
-        for (slot, frame) in column.iter_mut().zip(filters.frames()) {
-            *slot = frame[index];
-        }
 
         for (&cursor, cutoff, k, pre_k, gain, &offset) in izip!(
             cursors,
@@ -196,13 +193,14 @@ impl Buffers {
             gain.iter_mut(),
             offset,
         ) {
-            let params = Self::column_at(&column, cursor.left as usize)
-                .lerp(Self::column_at(&column, cursor.right as usize), cursor.t);
+            let left = Self::column_at(column, cursor.left as usize);
+            let right = Self::column_at(column, cursor.right as usize);
+            let [band_cutoff, q, pre_q, drive] = left.lerp(right, cursor.t).values.to_array();
 
-            *cutoff = params.cutoff + offset;
-            *k = params.q.recip();
-            *pre_k = params.pre_q.recip();
-            *gain = params.drive;
+            *cutoff = band_cutoff + offset;
+            *k = q.recip();
+            *pre_k = pre_q.recip();
+            *gain = drive;
         }
         map_in_place(gain, db_to_gain_fast_wide);
     }
@@ -243,10 +241,10 @@ impl Buffers {
         state.process_wide(
             sample_rate,
             &mut wide[..samples],
-            Self::lane_refs(&band.cutoff),
-            Self::lane_refs(&band.k),
-            Self::lane_refs(&band.pre_k),
-            Self::lane_refs(&band.gain),
+            lane_refs(&band.cutoff),
+            lane_refs(&band.k),
+            lane_refs(&band.pre_k),
+            lane_refs(&band.gain),
         );
     }
 }
@@ -291,6 +289,9 @@ impl<L: SvfEqLinks> SvfEq<L> {
             states.push([SvfState::new(kind); VOICE_BLOCKS]);
         }
 
+        let mut buffers = Buffers::new(buffer_size);
+        buffers.controls = FilterControls::controls_for(&filters);
+
         Self {
             id: config.id,
             params: Params {
@@ -301,7 +302,7 @@ impl<L: SvfEqLinks> SvfEq<L> {
                 position: config.position[ch].clamp(0.0, 1.0).into(),
                 cutoff: config.cutoff[ch].clamp(MIN_CUTOFF, MAX_CUTOFF).into(),
             }),
-            buffers: Buffers::new(buffer_size),
+            buffers,
             states,
             audio_end,
             ui_end,
@@ -328,6 +329,7 @@ impl<L: SvfEqLinks> SvfEq<L> {
         if !self.params.filters.apply(edit) {
             return;
         }
+        FilterControls::sync_controls(&mut self.buffers.controls, &self.params.filters);
         // Keep history attached to the band, even when adjacent bands have the same type.
         match edit {
             EqEdit::SetType { index, filter_type } => {

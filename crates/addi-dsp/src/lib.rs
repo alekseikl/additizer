@@ -35,7 +35,8 @@ pub use phase::{Phase, PhaseX4};
 pub use segments::rel_segments::{RelSegments, SegPoint};
 pub use segments::time_segments::{TimePoint, TimeSegments};
 pub use simd_utils::{
-    fill, load_lanes, map, map_in_place, store_lanes, zip_map, zip_map_in_place, zip3_map,
+    fill, lane_refs, load_lanes, map, map_in_place, store_lanes, zip_map, zip_map_in_place,
+    zip3_map,
 };
 pub use smooth::{SmoothedSample, SmoothedSampleParams, Smoother};
 pub use stereo_sample::StereoSample;

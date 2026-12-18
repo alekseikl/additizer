@@ -5,7 +5,8 @@ fn successive(start: f32) -> WideSmp {
 }
 
 use super::{
-    fill, load_lanes, map, map_in_place, store_lanes, zip_map, zip_map_in_place, zip3_map,
+    fill, lane_refs, load_lanes, map, map_in_place, store_lanes, zip_map, zip_map_in_place,
+    zip3_map,
 };
 
 #[test]
@@ -126,6 +127,26 @@ fn zip_map_in_place_matches_zip_map() {
     zip_map_in_place(&mut inplace, &b, apply);
 
     assert_eq!(inplace, separate);
+}
+
+#[test]
+fn lane_refs_borrows_each_full_lane() {
+    let lanes = [
+        vec![1.0, 2.0].into_boxed_slice(),
+        vec![3.0, 4.0].into_boxed_slice(),
+        vec![5.0, 6.0].into_boxed_slice(),
+        vec![7.0, 8.0].into_boxed_slice(),
+    ];
+
+    assert_eq!(
+        lane_refs(&lanes),
+        [
+            &[1.0, 2.0][..],
+            &[3.0, 4.0][..],
+            &[5.0, 6.0][..],
+            &[7.0, 8.0][..],
+        ]
+    );
 }
 
 #[test]

@@ -141,6 +141,7 @@ fn one_frame_copies_its_filter_and_ignores_position() {
         },
     });
     let mut b = Buffers::new(3);
+    b.controls = FilterControls::controls_for(&filters);
     b.position[0].copy_from_slice(&[0.0, 0.5, 1.0]);
     b.offset[0].copy_from_slice(&[0.0, -1.0, 0.25]);
     b.stationary_position[0] = None;
@@ -157,8 +158,10 @@ fn one_frame_copies_its_filter_and_ignores_position() {
 
 #[test]
 fn prepare_lane_writes_only_the_lane_it_is_given() {
+    let filters = EqFilters::default();
     let mut b = Buffers::new(3);
-    b.prepare_lane(&EqFilters::default(), NUM_CHANNELS, 0, 3);
+    b.controls = FilterControls::controls_for(&filters);
+    b.prepare_lane(&filters, NUM_CHANNELS, 0, 3);
     for (lane, gain) in b.band.gain.iter().enumerate() {
         let expected = if lane == NUM_CHANNELS {
             db_to_gain_fast(0.0)
@@ -197,6 +200,7 @@ fn modulated_position_interpolates_q_and_drive_per_sample() {
         });
     }
     let mut b = Buffers::new(3);
+    b.controls = FilterControls::controls_for(&filters);
     b.position[0].copy_from_slice(&[-0.5, 0.5, 1.5]);
     for &position in b.position[0].iter() {
         let (_, band) = filters.interpolated(position).next().unwrap();

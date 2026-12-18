@@ -149,6 +149,14 @@ pub fn map_in_place(samples: &mut [Smp], mut map: impl FnMut(WideSmp) -> WideSmp
     }
 }
 
+/// Borrow every lane as its full sample slice.
+///
+/// [`load_lanes`] indexes the result one sample at a time.
+#[inline(always)]
+pub fn lane_refs<T: AsRef<[Smp]>>(lanes: &[T; SIMD_LANES]) -> [&[Smp]; SIMD_LANES] {
+    lanes.each_ref().map(AsRef::as_ref)
+}
+
 /// Read one sample from each lane at `index`.
 ///
 /// Every lane must have the same length, and that length must be greater than

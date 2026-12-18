@@ -2289,6 +2289,7 @@ fn svf_eq_matches_a_chain_of_svfs_across_voice_blocks_and_stereo_frames() {
             q: q.resonant,
             pre_q: q.pre_stage,
             drive,
+            ..EqFilter::default()
         };
         if index == 0 {
             eq.filters.apply(EqEdit::SetType {

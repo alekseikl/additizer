@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use smallvec::{SmallVec, smallvec};
-use wide::f32x4;
 
 use addi_dsp::filters::{
     control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q},
@@ -56,15 +55,13 @@ impl EqFilter {
     }
 
     pub(super) fn lerp(self, other: Self, t: Smp) -> Self {
-        let a = f32x4::new([self.cutoff, self.q, self.pre_q, self.drive]);
-        let b = f32x4::new([other.cutoff, other.q, other.pre_q, other.drive]);
-        let [cutoff, q, pre_q, drive] = (a + (b - a) * f32x4::splat(t)).to_array();
+        let mix = |a: Smp, b: Smp| a + (b - a) * t;
 
         Self {
-            cutoff,
-            q,
-            pre_q,
-            drive,
+            cutoff: mix(self.cutoff, other.cutoff),
+            q: mix(self.q, other.q),
+            pre_q: mix(self.pre_q, other.pre_q),
+            drive: mix(self.drive, other.drive),
         }
     }
 }
@@ -137,10 +134,6 @@ impl EqFilters {
         let left = pos as usize;
 
         (left, (left + 1).min(last), pos - left as Smp)
-    }
-
-    pub(super) fn band_between(&self, index: usize, left: usize, right: usize, t: Smp) -> EqFilter {
-        self.frames[left][index].lerp(self.frames[right][index], t)
     }
 
     fn frame_pair(&self, position: Smp) -> (&EqFrame, &EqFrame, Smp) {
