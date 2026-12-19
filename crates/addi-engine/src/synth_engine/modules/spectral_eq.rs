@@ -235,6 +235,10 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
             self.audio_end.update_pitch(pitch);
         }
 
+        if output.is_empty() {
+            return;
+        }
+
         let keytrack_offset = (C4_PITCH - pitch) * (1.0 - keytrack);
         let q_cutoff = (q_cutoff + keytrack_offset).clamp(MIN_CUTOFF, MAX_CUTOFF);
         let len = output.len();

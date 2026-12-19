@@ -256,6 +256,40 @@ fn spectral_eq_position_modulates_the_rendered_spectrum_per_channel() {
     assert!(rms(&right) > 10.0 * rms(&left));
 }
 
+#[test]
+fn spectral_eq_skips_processing_when_the_spectrum_input_is_unconnected() {
+    use spectral_eq::{EqMode, SpectralEqConfig};
+
+    let mut config = minimal_engine_config(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..Default::default()
+        },
+    );
+    config
+        .modules
+        .push(ModuleConfig::SpectralEq(Box::new(SpectralEqConfig {
+            id: SPECTRAL_FILTER_ID,
+            mode: EqMode::Parallel,
+            ..Default::default()
+        })));
+    config.links[0] = link(SPECTRAL_FILTER_ID, OSCILLATOR_ID, Input::Spectrum(0));
+    let mut engine = <SynthEngine>::try_new(&config, SAMPLE_RATE, false).unwrap();
+    engine.handle_note_on(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 1.0,
+            host_id: None,
+        },
+        0,
+    );
+    let (left, right) = process_block(&mut engine, 64);
+    assert_eq!(rms(&left), 0.0);
+    assert_eq!(rms(&right), 0.0);
+}
+
 // ---- Construction ----
 
 #[test]
