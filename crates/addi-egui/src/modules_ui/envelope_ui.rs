@@ -1,163 +1,233 @@
 use addi_ui_backend::ui_bridge::modules::envelope::EnvelopeUiBridge;
-use egui::{Checkbox, Grid, Ui};
+use egui::{Checkbox, TextWrapMode, Ui};
+use egui_taffy::{TuiBuilderLogic, taffy, tui};
+use taffy::prelude::*;
 
 use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use addi_dsp::Units;
+use addi_engine::envelope::MAX_SMOOTH;
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct EnvelopeUI {
     module_id: ModuleId,
+    height_ready: bool,
 }
 
 impl EnvelopeUI {
     pub fn new(module_id: ModuleId) -> Self {
-        Self { module_id }
+        Self {
+            module_id,
+            height_ready: false,
+        }
     }
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, env_bridge: &mut EnvelopeUiBridge, ui: &mut Ui) {
         let module_id = self.module_id;
-        let mut config = env_bridge.config().clone();
 
         ui.add(ModuleLabel::new(module_id, ModuleType::Envelope, bridge));
+        ui.add_space(12.0);
 
-        ui.add_space(16.0);
+        let mut delay = env_bridge.config().delay;
+        let mut hold = env_bridge.config().hold;
+        let mut sustain = env_bridge.config().sustain;
+        let mut attack = env_bridge.config().attack;
+        let mut decay = env_bridge.config().decay;
+        let mut release = env_bridge.config().release;
+        let mut attack_slope = env_bridge.config().attack_slope;
+        let mut decay_slope = env_bridge.config().decay_slope;
+        let mut release_slope = env_bridge.config().release_slope;
+        let mut keep_voice_alive = env_bridge.config().keep_voice_alive;
+        let mut steal_level = env_bridge.config().steal_level;
+        let mut smooth = env_bridge.config().smooth;
+        let mut bipolar = env_bridge.config().bipolar;
 
-        Grid::new("env_grid")
-            .num_columns(4)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Delay");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Delay(0),
-                        module_id,
-                        &mut config.delay,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_param(Input::Delay(0), config.delay);
-                }
+        tui(ui, ui.scope_id().with(("env_grid", module_id)))
+            .style(taffy::Style {
+                display: taffy::Display::Grid,
+                grid_template_columns: vec![auto(); 6],
+                gap: Size {
+                    width: length(16.0),
+                    height: length(8.0),
+                },
+                align_items: taffy::AlignItems::CENTER,
+                ..Default::default()
+            })
+            .show(|tui| {
+                tui.wrap_mode(TextWrapMode::Extend).label("Delay");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Delay(0),
+                            module_id,
+                            &mut delay,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        env_bridge.set_param(Input::Delay(0), delay);
+                    }
+                });
 
-                ui.label("Hold");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Hold(0),
-                        module_id,
-                        &mut config.hold,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_param(Input::Hold(0), config.hold);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend).label("Hold");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Hold(0),
+                            module_id,
+                            &mut hold,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        env_bridge.set_param(Input::Hold(0), hold);
+                    }
+                });
 
-                ui.label("Attack");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Attack(0),
-                        module_id,
-                        &mut config.attack,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_param(Input::Attack(0), config.attack);
-                }
+                tui.wrap_mode(TextWrapMode::Extend).label("Sustain");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Sustain(0),
+                            module_id,
+                            &mut sustain,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        env_bridge.set_param(Input::Sustain(0), sustain);
+                    }
+                });
 
-                ui.label("Attack Slope");
-                if ui
-                    .add(Slider::mono(
-                        &mut config.attack_slope,
-                        0.0..=1.0,
-                        Some(-1.0),
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_attack_slope(config.attack_slope);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend).label("Attack");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Attack(0),
+                            module_id,
+                            &mut attack,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        env_bridge.set_param(Input::Attack(0), attack);
+                    }
+                });
 
-                ui.label("Decay");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Decay(0),
-                        module_id,
-                        &mut config.decay,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_param(Input::Decay(0), config.decay);
-                }
+                tui.wrap_mode(TextWrapMode::Extend).label("Decay");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Decay(0),
+                            module_id,
+                            &mut decay,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        env_bridge.set_param(Input::Decay(0), decay);
+                    }
+                });
 
-                ui.label("Decay Slope");
-                if ui
-                    .add(Slider::mono(&mut config.decay_slope, 0.0..=1.0, Some(-1.0)))
-                    .changed()
-                {
-                    env_bridge.set_decay_slope(config.decay_slope);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend).label("Release");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Release(0),
+                            module_id,
+                            &mut release,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        env_bridge.set_param(Input::Release(0), release);
+                    }
+                });
 
-                ui.label("Sustain");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Sustain(0),
-                        module_id,
-                        &mut config.sustain,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_param(Input::Sustain(0), config.sustain);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend).label("Attack Slope");
+                tui.ui(|ui| {
+                    if ui
+                        .add(Slider::mono(&mut attack_slope, 0.0..=1.0, Some(-1.0)))
+                        .changed()
+                    {
+                        env_bridge.set_attack_slope(attack_slope);
+                    }
+                });
 
-                ui.label("Release");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Release(0),
-                        module_id,
-                        &mut config.release,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_param(Input::Release(0), config.release);
-                }
+                tui.wrap_mode(TextWrapMode::Extend).label("Decay Slope");
+                tui.ui(|ui| {
+                    if ui
+                        .add(Slider::mono(&mut decay_slope, 0.0..=1.0, Some(-1.0)))
+                        .changed()
+                    {
+                        env_bridge.set_decay_slope(decay_slope);
+                    }
+                });
 
-                ui.label("Release Slope");
-                if ui
-                    .add(Slider::mono(
-                        &mut config.release_slope,
-                        0.0..=1.0,
-                        Some(-1.0),
-                    ))
-                    .changed()
-                {
-                    env_bridge.set_release_slope(config.release_slope);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend).label("Release Slope");
+                tui.ui(|ui| {
+                    if ui
+                        .add(Slider::mono(&mut release_slope, 0.0..=1.0, Some(-1.0)))
+                        .changed()
+                    {
+                        env_bridge.set_release_slope(release_slope);
+                    }
+                });
 
-                ui.label("Keep alive").on_hover_text("Keeps voice alive");
-                if ui
-                    .add(Checkbox::without_text(&mut config.keep_voice_alive))
-                    .changed()
-                {
-                    env_bridge.set_keep_voice_alive(config.keep_voice_alive);
-                }
+                tui.style(taffy::Style {
+                    grid_column: span(2),
+                    ..Default::default()
+                })
+                .ui(|ui| {
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(Checkbox::new(&mut keep_voice_alive, "Keep alive"))
+                            .on_hover_text("Keeps voice alive")
+                            .changed()
+                        {
+                            env_bridge.set_keep_voice_alive(keep_voice_alive);
+                        }
 
-                ui.label("Steal level")
-                    .on_hover_text("New voice starts from the previous envelope level");
-                if ui
-                    .add(Checkbox::without_text(&mut config.steal_level))
-                    .changed()
-                {
-                    env_bridge.set_steal_level(config.steal_level);
-                }
-                ui.end_row();
+                        ui.add_space(16.0);
+
+                        if ui
+                            .add(Checkbox::new(&mut steal_level, "Steal level"))
+                            .on_hover_text("New voice starts from the previous envelope level")
+                            .changed()
+                        {
+                            env_bridge.set_steal_level(steal_level);
+                        }
+                    });
+                });
+
+                tui.wrap_mode(TextWrapMode::Extend).label("Smooth");
+                tui.ui(|ui| {
+                    if ui
+                        .add(
+                            Slider::mono(&mut smooth, 0.0..=MAX_SMOOTH, None)
+                                .default(0.0)
+                                .skew(2.0)
+                                .units(Units::Time),
+                        )
+                        .changed()
+                    {
+                        env_bridge.set_smooth(smooth);
+                    }
+                });
+
+                tui.style(taffy::Style {
+                    grid_column: span(2),
+                    ..Default::default()
+                })
+                .ui(|ui| {
+                    if ui
+                        .add(Checkbox::new(&mut bipolar, "Bipolar"))
+                        .on_hover_text("Remaps [0, 1] into [-1, 1]")
+                        .changed()
+                    {
+                        env_bridge.set_bipolar(bipolar);
+                    }
+                });
             });
     }
 }
@@ -168,6 +238,11 @@ impl ModuleUi for EnvelopeUI {
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {
+        if !self.height_ready {
+            self.height_ready = true;
+            ui.ctx().request_discard("envelope initial height");
+        }
+
         bridge.with_module_bridge(self.module_id, |bridge, module_bridge| {
             if let ModuleBridge::Envelope(env_bridge) = module_bridge {
                 self.paint_ui(bridge, env_bridge, ui);

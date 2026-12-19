@@ -11,6 +11,8 @@ pub enum UiEvent {
     ReleaseSlope(Smp),
     KeepVoiceAlive(bool),
     StealLevel(bool),
+    Bipolar(bool),
+    Smooth(Smp),
 }
 
 pub trait EnvelopeAudioEnd: Send {
@@ -26,6 +28,8 @@ pub trait EnvelopeUiEnd: Send {
     fn set_release_slope(&mut self, value: Smp) -> bool;
     fn set_keep_voice_alive(&mut self, value: bool) -> bool;
     fn set_steal_level(&mut self, value: bool) -> bool;
+    fn set_bipolar(&mut self, value: bool) -> bool;
+    fn set_smooth(&mut self, value: Smp) -> bool;
 }
 
 pub trait EnvelopeLinks: Send {

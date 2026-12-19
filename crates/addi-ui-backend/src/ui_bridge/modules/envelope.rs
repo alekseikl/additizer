@@ -70,6 +70,18 @@ impl<L: EnvelopeLinks> EnvelopeUiBridge<L> {
             self.config.steal_level = value;
         }
     }
+
+    pub fn set_bipolar(&mut self, value: bool) {
+        if self.ui_end.set_bipolar(value) {
+            self.config.bipolar = value;
+        }
+    }
+
+    pub fn set_smooth(&mut self, value: Smp) {
+        if self.ui_end.set_smooth(value) {
+            self.config.smooth = value;
+        }
+    }
 }
 
 impl<L: EnvelopeLinks> ModuleUiBridge for EnvelopeUiBridge<L> {

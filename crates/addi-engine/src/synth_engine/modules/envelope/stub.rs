@@ -60,4 +60,12 @@ impl EnvelopeUiEnd for NoUi {
     fn set_steal_level(&mut self, _value: bool) -> bool {
         self.diverge()
     }
+
+    fn set_bipolar(&mut self, _value: bool) -> bool {
+        self.diverge()
+    }
+
+    fn set_smooth(&mut self, _value: Smp) -> bool {
+        self.diverge()
+    }
 }

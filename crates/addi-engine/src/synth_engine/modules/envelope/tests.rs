@@ -2,11 +2,14 @@ use addi_dsp::segments::{CurveParam, SpanOut};
 
 use super::*;
 use crate::synth_engine::{
-    DefaultTransport, EngineConfig, EngineParams, Input, LinkConfig, ModuleConfig, ModuleHandle,
-    ModuleId, Note, OUTPUT_MODULE_ID, PITCH_MODULE_ID, SynthEngine, amplifier::AmplifierConfig,
+    DefaultTransport, EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig,
+    ModuleHandle, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
+    SmoothedSampleParams, SynthEngine, amplifier::AmplifierConfig,
     harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig, mod_map::ModMapConfig,
-    oscillator::OscillatorConfig, power_scale, routing::VoiceEvent,
-    spectral_filter::SpectralFilterConfig,
+    oscillator::OscillatorConfig, power_scale,
+    routing::{OutputsArena, ProcessContext, ProcessParams, VoiceEvent},
+    spectral_filter::SpectralFilterConfig, stub::AudioEnd, synth_module::SynthModule,
+    voices_handler::PlayingVoice,
 };
 
 fn reset_event(voice_idx: usize, replaced_voice_idx: Option<usize>) -> VoiceEvent {
@@ -736,4 +739,222 @@ fn audio_rate_follows_control_audio_paths_to_an_audio_module() {
         )],
     );
     assert!(envelope_in(&shift).needs_audio_rate);
+}
+
+const SAMPLE_RATE: Smp = 4_800.0;
+const SENTINEL: Smp = -7.0;
+
+struct Rig {
+    arena: OutputsArena,
+    audio_end: AudioEnd,
+}
+
+impl Rig {
+    fn new(env: &mut Envelope) -> Self {
+        let mut arena = OutputsArena::new(128);
+
+        arena.allocate_slot(env);
+
+        Self {
+            arena,
+            audio_end: AudioEnd,
+        }
+    }
+
+    fn process(
+        &mut self,
+        env: &mut Envelope,
+        voice: PlayingVoice,
+        block: usize,
+        trigger_stage: bool,
+    ) {
+        let has_triggered_voices = voice.triggered().is_some();
+        let last_voice_idx = Some(voice.voice_idx());
+        let voices = [voice];
+        let mut ctx = ProcessContext {
+            outputs_arena: &mut self.arena,
+            audio_end: &mut self.audio_end,
+            params: ProcessParams {
+                trigger_stage,
+                has_triggered_voices,
+                samples: block,
+                sample_rate: SAMPLE_RATE,
+                timeline: HostTimeline::new(f64::from(SAMPLE_RATE), 120.0, 0.0, 0.0),
+                needs_update_ui: false,
+                smooth: SmoothedSampleParams::new(SAMPLE_RATE),
+                active_voices: &voices,
+                last_voice_idx,
+            },
+        };
+
+        env.process(&mut ctx);
+    }
+
+    fn paint(&mut self, env: &Envelope, value: Smp) {
+        for channel in 0..NUM_CHANNELS {
+            self.arena
+                .sample_buffer_mut(env.output_slot, channel, 0)
+                .fill(value);
+        }
+    }
+
+    fn samples(&self, env: &Envelope, channel: usize) -> &[Smp] {
+        self.arena.sample_buffer(env.output_slot, channel, 0)
+    }
+}
+
+fn constant_envelope(level: Smp, bipolar: bool, smooth: Smp) -> Envelope {
+    Envelope::from_config(&EnvelopeConfig {
+        id: 1,
+        delay: 0.0.into(),
+        attack: 0.0.into(),
+        hold: 0.0.into(),
+        decay: 0.0.into(),
+        sustain: level.into(),
+        release: 0.0.into(),
+        bipolar,
+        smooth,
+        ..EnvelopeConfig::default()
+    })
+}
+
+fn hold_sustain(env: &mut Envelope, level: Smp) {
+    for channel in 0..NUM_CHANNELS {
+        let voice = env.voices.at_mut(channel, 0);
+        voice.stage = Stage::Sustain;
+        voice.next_frame_value = level;
+    }
+}
+
+#[test]
+fn sanitize_clamps_smooth() {
+    let mut config = EnvelopeConfig {
+        smooth: 1.0,
+        ..EnvelopeConfig::default()
+    };
+    config.sanitize();
+
+    assert_eq!(config.smooth, super::MAX_SMOOTH);
+}
+
+#[test]
+fn missing_bipolar_and_smooth_default() {
+    let json = serde_json::to_value(EnvelopeConfig::default()).unwrap();
+    let mut obj = json.as_object().unwrap().clone();
+    obj.remove("bipolar");
+    obj.remove("smooth");
+    let decoded: EnvelopeConfig = serde_json::from_value(serde_json::Value::Object(obj)).unwrap();
+
+    assert!(!decoded.bipolar);
+    assert_eq!(decoded.smooth, 0.0);
+}
+
+#[test]
+fn bipolar_remaps_the_unipolar_curve() {
+    let mut unipolar = constant_envelope(0.0, false, 0.0);
+    let mut bipolar = constant_envelope(0.0, true, 0.0);
+
+    unipolar.set_needs_audio_rate(true);
+    bipolar.set_needs_audio_rate(true);
+    hold_sustain(&mut unipolar, 0.0);
+    hold_sustain(&mut bipolar, 0.0);
+
+    let mut unipolar_rig = Rig::new(&mut unipolar);
+    let mut bipolar_rig = Rig::new(&mut bipolar);
+    let block = 16;
+
+    unipolar_rig.process(&mut unipolar, PlayingVoice::new(0, 60), block, false);
+    bipolar_rig.process(&mut bipolar, PlayingVoice::new(0, 60), block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let uni = unipolar_rig.samples(&unipolar, channel);
+        let bi = bipolar_rig.samples(&bipolar, channel);
+
+        for index in 0..block {
+            assert!((uni[index] - 0.0).abs() < 1e-5);
+            assert!((bi[index] + 1.0).abs() < 1e-5);
+        }
+
+        assert!((unipolar.voices.at(channel, 0).next_frame_value - 0.0).abs() < 1e-5);
+        assert!((bipolar.voices.at(channel, 0).next_frame_value - 0.0).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn bipolar_edges_match_between_block_and_audio_rate() {
+    let mut unipolar = constant_envelope(0.5, false, 0.0);
+    let mut block_env = constant_envelope(0.5, true, 0.0);
+    let mut audio_env = constant_envelope(0.5, true, 0.0);
+
+    unipolar.set_needs_audio_rate(true);
+    audio_env.set_needs_audio_rate(true);
+    hold_sustain(&mut unipolar, 0.5);
+    hold_sustain(&mut block_env, 0.5);
+    hold_sustain(&mut audio_env, 0.5);
+
+    let mut unipolar_rig = Rig::new(&mut unipolar);
+    let mut block_rig = Rig::new(&mut block_env);
+    let mut audio_rig = Rig::new(&mut audio_env);
+    let block = 16;
+
+    unipolar_rig.process(&mut unipolar, PlayingVoice::new(0, 60), block, false);
+    block_rig.process(&mut block_env, PlayingVoice::new(0, 60), block, false);
+    audio_rig.process(&mut audio_env, PlayingVoice::new(0, 60), block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let uni = unipolar_rig.samples(&unipolar, channel);
+        let block_buf = block_rig.samples(&block_env, channel);
+        let audio_buf = audio_rig.samples(&audio_env, channel);
+
+        assert!((block_buf[0] - audio_buf[0]).abs() < 1e-5);
+        assert!((block_buf[block - 1] - audio_buf[block - 1]).abs() < 1e-5);
+        assert!((block_buf[0] - (uni[0] * 2.0 - 1.0)).abs() < 1e-5);
+        assert!((block_buf[block - 1] - (uni[block - 1] * 2.0 - 1.0)).abs() < 1e-5);
+        assert!((block_env.voices.at(channel, 0).next_frame_value - uni[block - 1]).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn block_rate_skips_the_output_smoother() {
+    let mut block_env = constant_envelope(1.0, false, super::MAX_SMOOTH);
+    let mut audio_env = constant_envelope(1.0, false, super::MAX_SMOOTH);
+
+    audio_env.set_needs_audio_rate(true);
+    hold_sustain(&mut block_env, 1.0);
+    hold_sustain(&mut audio_env, 1.0);
+
+    let mut block_rig = Rig::new(&mut block_env);
+    let mut audio_rig = Rig::new(&mut audio_env);
+    let block = 32;
+
+    block_rig.paint(&block_env, SENTINEL);
+    block_rig.process(&mut block_env, PlayingVoice::new(0, 60), block, false);
+    audio_rig.process(&mut audio_env, PlayingVoice::new(0, 60), block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let block_buf = block_rig.samples(&block_env, channel);
+        let audio_buf = audio_rig.samples(&audio_env, channel);
+
+        assert_eq!(block_buf[0], 1.0);
+        assert_eq!(block_buf[block - 1], 1.0);
+        assert_eq!(block_buf[1], SENTINEL);
+        assert!((audio_buf[0] - 1.0).abs() > 0.5);
+    }
+}
+
+#[test]
+fn stolen_level_stays_unipolar_when_bipolar() {
+    let mut env = constant_envelope(0.5, true, 0.0);
+    env.params.steal_level = true;
+    env.set_needs_audio_rate(true);
+    hold_sustain(&mut env, 0.5);
+
+    let mut rig = Rig::new(&mut env);
+    rig.process(&mut env, PlayingVoice::new(0, 60), 16, false);
+
+    assert!((env.voices.at(0, 0).next_frame_value - 0.5).abs() < 1e-5);
+
+    env.process_events(&[reset_event(1, Some(0))]);
+
+    assert!((env.voices.at(0, 1).start_level - 0.5).abs() < 1e-6);
 }

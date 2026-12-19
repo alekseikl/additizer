@@ -39,6 +39,14 @@ impl UiEnd {
     pub fn set_steal_level(&mut self, value: bool) -> bool {
         self.tx.push(UiEvent::StealLevel(value)).is_ok()
     }
+
+    pub fn set_bipolar(&mut self, value: bool) -> bool {
+        self.tx.push(UiEvent::Bipolar(value)).is_ok()
+    }
+
+    pub fn set_smooth(&mut self, value: Smp) -> bool {
+        self.tx.push(UiEvent::Smooth(value)).is_ok()
+    }
 }
 
 pub struct AudioEnd {
@@ -102,6 +110,12 @@ impl EnvelopeUiEnd for UiEnd {
     }
     fn set_steal_level(&mut self, value: bool) -> bool {
         UiEnd::set_steal_level(self, value)
+    }
+    fn set_bipolar(&mut self, value: bool) -> bool {
+        UiEnd::set_bipolar(self, value)
+    }
+    fn set_smooth(&mut self, value: Smp) -> bool {
+        UiEnd::set_smooth(self, value)
     }
 }
 

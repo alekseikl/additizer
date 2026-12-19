@@ -7,6 +7,9 @@ use crate::{
     synth_engine::{MAX_DURATION, ModuleId, Smp, StereoSample},
 };
 
+/// Smooth time is stored in seconds. `0.05` is 50 ms.
+pub const MAX_SMOOTH: Smp = from_ms(50.0);
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct EnvelopeConfig {
     pub id: ModuleId,
@@ -22,6 +25,10 @@ pub struct EnvelopeConfig {
     pub sustain: StereoSample,
     pub release: StereoSample,
     pub release_slope: Smp,
+    #[serde(default)]
+    pub bipolar: bool,
+    #[serde(default)]
+    pub smooth: Smp,
 }
 
 impl Default for EnvelopeConfig {
@@ -39,12 +46,14 @@ impl Default for EnvelopeConfig {
             sustain: 1.0.into(),
             release: from_ms(300.0).into(),
             release_slope: 0.2,
+            bipolar: false,
+            smooth: 0.0,
         }
     }
 }
 
 impl EnvelopeConfig {
-    /// Clamp stage times, slopes, and sustain.
+    /// Clamp stage times, slopes, sustain, and smooth time.
     pub fn sanitize(&mut self) {
         self.delay.sanitize(0.0, MAX_DURATION);
         self.attack.sanitize(0.0, MAX_DURATION);
@@ -55,5 +64,6 @@ impl EnvelopeConfig {
         self.sustain.sanitize(0.0, 1.0);
         self.release.sanitize(0.0, MAX_DURATION);
         self.release_slope.sanitize(-1.0, 1.0);
+        self.smooth.sanitize(0.0, MAX_SMOOTH);
     }
 }

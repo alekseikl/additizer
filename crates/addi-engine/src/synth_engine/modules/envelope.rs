@@ -7,10 +7,11 @@ pub mod stub;
 #[cfg(test)]
 mod tests;
 
-pub use config::EnvelopeConfig;
+pub use config::{EnvelopeConfig, MAX_SMOOTH};
 pub use link::{EnvelopeAudioEnd, EnvelopeLinks, EnvelopeUiEnd, EnvelopeUiLink, UiEvent};
 
 use addi_dsp::{
+    filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
     segments::{CurveParam, SpanOut},
     utils::SmpUtils,
 };
@@ -27,6 +28,7 @@ use crate::{
         },
         synth_module::SynthModule,
         types::Smp,
+        utils::process_bipolar,
         voices::NUM_CHANNELS,
         voices_handler::DecayingVoice,
     },
@@ -42,6 +44,8 @@ struct Params {
     attack_slope: Smp,
     decay_slope: Smp,
     release_slope: Smp,
+    bipolar: bool,
+    smooth: Smp,
 }
 
 impl Params {
@@ -52,6 +56,8 @@ impl Params {
             attack_slope: c.attack_slope,
             decay_slope: c.decay_slope,
             release_slope: c.release_slope,
+            bipolar: c.bipolar,
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
         }
     }
 }
@@ -189,6 +195,9 @@ pub struct Envelope<L: EnvelopeLinks = stub::Links> {
     id: ModuleId,
     params: Params,
     channel_params: [ChannelParams; NUM_CHANNELS],
+    smoothers: VoicesLayout<CtrlFilter>,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
     audio_end: L::AudioEnd,
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
@@ -218,6 +227,8 @@ impl<L: EnvelopeLinks> Envelope<L> {
             channel_params: array::from_fn(|channel_idx| {
                 ChannelParams::from_config(config, channel_idx)
             }),
+            smoothers: new_voices_layout(),
+            coeffs: None,
             audio_end,
             ui_end,
             inputs: Inputs::default(),
@@ -241,6 +252,8 @@ impl<L: EnvelopeLinks> Envelope<L> {
             sustain: get_stereo_param!(self, sustain),
             release: get_stereo_param!(self, release),
             release_slope: self.params.release_slope,
+            bipolar: self.params.bipolar,
+            smooth: self.params.smooth,
         }
     }
 
@@ -249,6 +262,8 @@ impl<L: EnvelopeLinks> Envelope<L> {
     set_mono_param!(set_attack_slope, attack_slope, Smp);
     set_mono_param!(set_decay_slope, decay_slope, Smp);
     set_mono_param!(set_release_slope, release_slope, Smp);
+    set_mono_param!(set_bipolar, bipolar, bool);
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
 
     set_stereo_param!(set_delay, delay);
     set_stereo_param!(set_attack, attack);
@@ -387,6 +402,7 @@ impl<L: EnvelopeLinks> Envelope<L> {
         let (mut router, mut voice_output) = rf.for_voice(target, outputs, self.needs_audio_rate);
         let voice = self.voices.at_mut(channel_idx, voice_idx);
         let triggered = router.triggered();
+        let audio_rate = router.audio_rate();
         let mut stage = voice.stage;
 
         if triggered {
@@ -447,10 +463,23 @@ impl<L: EnvelopeLinks> Envelope<L> {
                 start_level: voice.start_level,
             });
         }
+
+        if self.params.bipolar {
+            process_bipolar(ctx.output, audio_rate);
+        }
+
+        if audio_rate && let Some(c) = &self.coeffs {
+            self.smoothers
+                .at_mut(channel_idx, voice_idx)
+                .process(c.g, ctx.output, triggered);
+        }
     }
 
     pub fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
+            .for_module(|rf| {
+                self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
+            })
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             });
@@ -565,6 +594,8 @@ impl<L: EnvelopeLinks> SynthModule for Envelope<L> {
                 UiEvent::ReleaseSlope(value) => self.set_release_slope(value),
                 UiEvent::KeepVoiceAlive(value) => self.set_keep_voice_alive(value),
                 UiEvent::StealLevel(value) => self.set_steal_level(value),
+                UiEvent::Bipolar(value) => self.set_bipolar(value),
+                UiEvent::Smooth(value) => self.set_smooth(value),
             }
         }
     }
