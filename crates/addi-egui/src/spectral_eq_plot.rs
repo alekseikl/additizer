@@ -75,6 +75,7 @@ impl SpectralEqPlot {
         rect: Rect,
         bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
         mode: EqMode,
+        linear_phase: bool,
     ) {
         if !rect.is_positive() {
             return;
@@ -86,7 +87,7 @@ impl SpectralEqPlot {
             CurveParams {
                 q_cutoff: MIN_CUTOFF,
                 q_rolloff: 0.0,
-                linear_phase: false,
+                linear_phase,
                 gain: 1.0,
                 mode,
             },

@@ -69,10 +69,17 @@ impl SpectralEqUi {
                     eq_bridge.set_param(Input::Position(0), position);
                 }
 
-                ui.label("Linear");
-                let mut linear_phase = eq_bridge.config().linear_phase;
-                if ui.add(Checkbox::without_text(&mut linear_phase)).changed() {
-                    eq_bridge.set_linear_phase(linear_phase);
+                ui.label("Mode");
+                let mut mode = eq_bridge.config().mode;
+                ComboBox::from_id_salt(("spectral-eq-mode", module_id))
+                    .selected_text(mode.label())
+                    .show_ui(ui, |ui| {
+                        for option in EqMode::ALL {
+                            ui.selectable_value(&mut mode, option, option.label());
+                        }
+                    });
+                if mode != eq_bridge.config().mode {
+                    eq_bridge.set_mode(mode);
                 }
                 ui.end_row();
 
@@ -145,17 +152,10 @@ impl SpectralEqUi {
                     eq_bridge.set_param(Input::Level(0), output_level);
                 }
 
-                ui.label("Mode");
-                let mut mode = eq_bridge.config().mode;
-                ComboBox::from_id_salt(("spectral-eq-mode", module_id))
-                    .selected_text(mode.label())
-                    .show_ui(ui, |ui| {
-                        for option in EqMode::ALL {
-                            ui.selectable_value(&mut mode, option, option.label());
-                        }
-                    });
-                if mode != eq_bridge.config().mode {
-                    eq_bridge.set_mode(mode);
+                ui.label("Linear");
+                let mut linear_phase = eq_bridge.config().linear_phase;
+                if ui.add(Checkbox::without_text(&mut linear_phase)).changed() {
+                    eq_bridge.set_linear_phase(linear_phase);
                 }
                 ui.end_row();
             });
@@ -287,6 +287,7 @@ impl SpectralEqUi {
                             .copied()
                             .zip(filters.frames()[frame].iter().copied()),
                         eq_bridge.config().mode,
+                        eq_bridge.config().linear_phase,
                     );
                 }
             }
