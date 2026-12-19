@@ -304,6 +304,8 @@ fn config_roundtrip() {
     assert_eq!(config.id, 7);
     assert!(config.steal_level);
     assert!(config.keep_voice_alive);
+    assert!(!config.bipolar);
+    assert_eq!(config.smooth, 0.0);
     assert_eq!(config.segments.release_point_idx(), Some(1));
     assert!((config.segments.point(0).y - 0.2).abs() < 1e-6);
     assert_eq!(config.offsets[0].duration, StereoSample::new(0.25, -0.5));
@@ -315,8 +317,23 @@ fn config_roundtrip() {
 
     let legacy: MultiEnvelopeConfig = serde_json::from_str(r#"{"id":1}"#).unwrap();
     assert!(legacy.offsets.is_empty());
+    assert!(!legacy.steal_level);
+    assert!(!legacy.keep_voice_alive);
+    assert!(!legacy.bipolar);
+    assert_eq!(legacy.smooth, 0.0);
     assert_eq!(legacy.duration_offset(0), StereoSample::ZERO);
     assert_eq!(legacy.level_offset(0), StereoSample::ZERO);
+}
+
+#[test]
+fn sanitize_clamps_smooth() {
+    let mut config = MultiEnvelopeConfig {
+        smooth: 1.0,
+        ..MultiEnvelopeConfig::default()
+    };
+    config.sanitize();
+
+    assert_eq!(config.smooth, super::MAX_SMOOTH);
 }
 
 #[test]
@@ -748,4 +765,121 @@ fn needs_audio_rate_follows_paths_to_an_audio_module() {
         )],
     );
     assert!(envelope_in(&shift).needs_audio_rate);
+}
+
+fn constant_envelope(level: Smp, bipolar: bool, smooth: Smp) -> MultiEnvelope {
+    MultiEnvelope::from_config(&MultiEnvelopeConfig {
+        id: 1,
+        bipolar,
+        smooth,
+        segments: curve(&[(0.0, level), (1.0, level)]),
+        ..MultiEnvelopeConfig::default()
+    })
+}
+
+#[test]
+fn bipolar_remaps_the_unipolar_curve() {
+    let mut unipolar = constant_envelope(0.0, false, 0.0);
+    let mut bipolar = constant_envelope(0.0, true, 0.0);
+
+    unipolar.set_needs_audio_rate(true);
+    bipolar.set_needs_audio_rate(true);
+
+    let mut unipolar_rig = Rig::new(&mut unipolar);
+    let mut bipolar_rig = Rig::new(&mut bipolar);
+    let block = 16;
+
+    unipolar_rig.process(&mut unipolar, PlayingVoice::new(0, 60), block, false);
+    bipolar_rig.process(&mut bipolar, PlayingVoice::new(0, 60), block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let uni = unipolar_rig.samples(&unipolar, channel);
+        let bi = bipolar_rig.samples(&bipolar, channel);
+
+        for index in 0..block {
+            assert!((uni[index] - 0.0).abs() < 1e-5);
+            assert!((bi[index] + 1.0).abs() < 1e-5);
+        }
+
+        assert!((unipolar.voices.at(channel, 0).last_level - 0.0).abs() < 1e-5);
+        assert!((bipolar.voices.at(channel, 0).last_level - 0.0).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn bipolar_edges_match_between_block_and_audio_rate() {
+    let mut unipolar = fast_envelope();
+    let mut block_env = fast_envelope();
+    let mut audio_env = fast_envelope();
+
+    block_env.set_bipolar(true);
+    audio_env.set_bipolar(true);
+    unipolar.set_needs_audio_rate(true);
+    audio_env.set_needs_audio_rate(true);
+
+    let mut unipolar_rig = Rig::new(&mut unipolar);
+    let mut block_rig = Rig::new(&mut block_env);
+    let mut audio_rig = Rig::new(&mut audio_env);
+
+    unipolar.process_events(&[reset_event(0, None)]);
+    block_env.process_events(&[reset_event(0, None)]);
+    audio_env.process_events(&[reset_event(0, None)]);
+
+    let voice = triggered_at(0, 0);
+    unipolar_rig.process(&mut unipolar, voice, BLOCK, true);
+    block_rig.process(&mut block_env, voice, BLOCK, true);
+    audio_rig.process(&mut audio_env, voice, BLOCK, true);
+
+    for channel in 0..NUM_CHANNELS {
+        let uni = unipolar_rig.samples(&unipolar, channel);
+        let block_buf = block_rig.samples(&block_env, channel);
+        let audio_buf = audio_rig.samples(&audio_env, channel);
+
+        assert!((block_buf[0] - audio_buf[0]).abs() < 1e-5);
+        assert!((block_buf[BLOCK - 1] - audio_buf[BLOCK - 1]).abs() < 1e-5);
+        assert!((block_buf[0] - (uni[0] * 2.0 - 1.0)).abs() < 1e-5);
+        assert!((block_buf[BLOCK - 1] - (uni[BLOCK - 1] * 2.0 - 1.0)).abs() < 1e-5);
+        assert!((block_env.voices.at(channel, 0).last_level - uni[BLOCK - 1]).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn block_rate_skips_the_output_smoother() {
+    let mut block_env = constant_envelope(1.0, false, super::MAX_SMOOTH);
+    let mut audio_env = constant_envelope(1.0, false, super::MAX_SMOOTH);
+
+    audio_env.set_needs_audio_rate(true);
+
+    let mut block_rig = Rig::new(&mut block_env);
+    let mut audio_rig = Rig::new(&mut audio_env);
+    let block = 32;
+
+    block_rig.paint(&block_env, SENTINEL);
+    block_rig.process(&mut block_env, PlayingVoice::new(0, 60), block, false);
+    audio_rig.process(&mut audio_env, PlayingVoice::new(0, 60), block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let block_buf = block_rig.samples(&block_env, channel);
+        let audio_buf = audio_rig.samples(&audio_env, channel);
+
+        assert_eq!(block_buf[0], 1.0);
+        assert_eq!(block_buf[block - 1], 1.0);
+        assert_eq!(block_buf[1], SENTINEL);
+        assert!((audio_buf[0] - 1.0).abs() > 0.5);
+    }
+}
+
+#[test]
+fn stolen_level_stays_unipolar_when_bipolar() {
+    let mut env = envelope(true, false);
+    env.set_bipolar(true);
+    env.set_segments(curve(&[(0.0, 0.0), (1.0, 1.0)]));
+    env.voices.at_mut(0, 0).last_level = 0.5;
+
+    env.process_events(&[reset_event(1, Some(0))]);
+
+    assert!(matches!(
+        env.voices.at(0, 1).stage,
+        Stage::Trigger(Some(level)) if (level - 0.5).abs() < 1e-6
+    ));
 }

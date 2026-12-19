@@ -1,11 +1,17 @@
 use serde::{Deserialize, Serialize};
 
-use addi_dsp::segments::time_segments::{MAX_POINTS, TimeSegments};
+use addi_dsp::{
+    from_ms,
+    segments::time_segments::{MAX_POINTS, TimeSegments},
+    utils::SmpUtils,
+};
 
 use crate::synth_engine::{MAX_DURATION, ModuleId, Smp, StereoSample};
 
 /// Largest level offset. Breakpoints stay in `0..=1`; the offset is added, then the level is clamped back.
 pub const MAX_LEVEL_OFFSET: Smp = 1.0;
+/// Smooth time is stored in seconds. `0.05` is 50 ms.
+pub const MAX_SMOOTH: Smp = from_ms(50.0);
 
 fn default_segments() -> TimeSegments {
     TimeSegments::default()
@@ -40,6 +46,10 @@ pub struct MultiEnvelopeConfig {
     /// Ignored when no release point is set.
     #[serde(default)]
     pub keep_voice_alive: bool,
+    #[serde(default)]
+    pub bipolar: bool,
+    #[serde(default)]
+    pub smooth: Smp,
     /// Breakpoints in seconds. Point `i` reaches the next point after `duration(i)` plus `offsets[i].duration`.
     #[serde(default = "default_segments")]
     pub segments: TimeSegments,
@@ -56,6 +66,8 @@ impl Default for MultiEnvelopeConfig {
             id: -1,
             steal_level: false,
             keep_voice_alive: false,
+            bipolar: false,
+            smooth: 0.0,
             segments: default_segments(),
             offsets: Vec::new(),
         }
@@ -105,7 +117,9 @@ impl MultiEnvelopeConfig {
         Some(&mut self.offsets[index])
     }
 
+    /// Clamp the smooth time, breakpoint curve, and per-point offsets.
     pub fn sanitize(&mut self) {
+        self.smooth.sanitize(0.0, MAX_SMOOTH);
         self.segments.sanitize();
         self.offsets.truncate(MAX_POINTS);
 

@@ -70,6 +70,14 @@ impl MultiEnvelopeUiEnd for NoUi {
         self.diverge()
     }
 
+    fn set_bipolar(&mut self, _value: bool) -> bool {
+        self.diverge()
+    }
+
+    fn set_smooth(&mut self, _value: Smp) -> bool {
+        self.diverge()
+    }
+
     fn pop_update(&mut self) -> Option<UiUpdate> {
         self.diverge()
     }

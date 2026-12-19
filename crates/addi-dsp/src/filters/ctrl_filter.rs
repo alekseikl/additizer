@@ -75,12 +75,12 @@ impl CtrlFilter {
 
     /// Smooth `samples` in place. `reset` starts the filter at the first sample.
     #[inline]
-    pub fn process(&mut self, g: Smp, samples: &mut [Smp], reset: bool) {
-        if reset && let Some(&first) = samples.first() {
+    pub fn process(&mut self, g: Smp, buff: &mut [Smp], reset: bool) {
+        if reset && let Some(&first) = buff.first() {
             self.reset(first);
         }
 
-        for sample in samples {
+        for sample in buff {
             *sample = self.tick(g, *sample);
         }
     }

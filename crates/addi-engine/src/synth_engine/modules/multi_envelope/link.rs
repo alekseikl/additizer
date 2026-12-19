@@ -10,6 +10,8 @@ pub enum UiEvent {
     SegmentsUpdated,
     StealLevel(bool),
     KeepVoiceAlive(bool),
+    Bipolar(bool),
+    Smooth(Smp),
 }
 
 pub enum UiUpdate {
@@ -29,6 +31,8 @@ pub trait MultiEnvelopeUiEnd: Send {
     fn set_segments(&mut self, segments: TimeSegments) -> bool;
     fn set_steal_level(&mut self, value: bool) -> bool;
     fn set_keep_voice_alive(&mut self, value: bool) -> bool;
+    fn set_bipolar(&mut self, value: bool) -> bool;
+    fn set_smooth(&mut self, value: Smp) -> bool;
     fn pop_update(&mut self) -> Option<UiUpdate>;
 }
 

@@ -37,6 +37,14 @@ impl UiEnd {
         self.tx.push(UiEvent::KeepVoiceAlive(value)).is_ok()
     }
 
+    pub fn set_bipolar(&mut self, value: bool) -> bool {
+        self.tx.push(UiEvent::Bipolar(value)).is_ok()
+    }
+
+    pub fn set_smooth(&mut self, value: Smp) -> bool {
+        self.tx.push(UiEvent::Smooth(value)).is_ok()
+    }
+
     pub fn pop_update(&mut self) -> Option<UiUpdate> {
         self.rx.pop().ok()
     }
@@ -126,6 +134,12 @@ impl MultiEnvelopeUiEnd for UiEnd {
     }
     fn set_keep_voice_alive(&mut self, value: bool) -> bool {
         UiEnd::set_keep_voice_alive(self, value)
+    }
+    fn set_bipolar(&mut self, value: bool) -> bool {
+        UiEnd::set_bipolar(self, value)
+    }
+    fn set_smooth(&mut self, value: Smp) -> bool {
+        UiEnd::set_smooth(self, value)
     }
     fn pop_update(&mut self) -> Option<UiUpdate> {
         UiEnd::pop_update(self)

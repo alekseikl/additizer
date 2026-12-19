@@ -11,7 +11,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 - `Oscillator`: Inverse-FFT wavetable oscillator with up to 16 unison voices.
 - `Envelope`: AHDSR envelope.
 - `Segments Envelope`: Breakpoint envelope. Length is seconds or a note value; a release point holds, then continues. Optional bipolar range and smoothing.
-- `Multi Envelope`: Breakpoint envelope. Each segment lasts a number of seconds, with a duration offset and a level offset.
+- `Multi Envelope`: Breakpoint envelope. Each segment lasts a number of seconds, with a duration offset and a level offset. Optional bipolar range and smoothing.
 - `LFO`: Looping breakpoint oscillator. Rate is hertz, pitch, or a note value. Optional bipolar range and smoothing.
 - `Mod Map`: Shapes a control signal with a breakpoint curve, amount, and optional smoothing.
 - `Hold`: Samples a control input on note-on and holds that value. The input and output share a unit.

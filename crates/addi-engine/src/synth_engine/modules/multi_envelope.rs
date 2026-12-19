@@ -7,15 +7,19 @@ pub mod stub;
 #[cfg(test)]
 mod tests;
 
-pub use config::{MAX_LEVEL_OFFSET, MultiEnvelopeConfig};
+pub use config::{MAX_LEVEL_OFFSET, MAX_SMOOTH, MultiEnvelopeConfig};
 pub use link::{
     MultiEnvelopeAudioEnd, MultiEnvelopeLinks, MultiEnvelopeUiEnd, MultiEnvelopeUiLink, UiEvent,
     UiUpdate,
 };
 
-use addi_dsp::segments::{
-    SpanOut,
-    time_segments::{MAX_POINTS, MAX_SEGMENTS, TimePoint, TimeSegments},
+use addi_dsp::{
+    filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
+    segments::{
+        SpanOut,
+        time_segments::{MAX_POINTS, MAX_SEGMENTS, TimePoint, TimeSegments},
+    },
+    utils::SmpUtils,
 };
 
 use crate::synth_engine::{
@@ -26,6 +30,7 @@ use crate::synth_engine::{
         RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceTarget,
     },
     synth_module::SynthModule,
+    utils::process_bipolar,
     voices::NUM_CHANNELS,
     voices_handler::DecayingVoice,
 };
@@ -36,6 +41,8 @@ struct Params {
     segments: TimeSegments,
     steal_level: bool,
     keep_voice_alive: bool,
+    bipolar: bool,
+    smooth: Smp,
 }
 
 impl Params {
@@ -44,6 +51,8 @@ impl Params {
             segments: c.segments.clone(),
             steal_level: c.steal_level,
             keep_voice_alive: c.keep_voice_alive,
+            bipolar: c.bipolar,
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
         }
     }
 }
@@ -202,6 +211,9 @@ pub struct MultiEnvelope<L: MultiEnvelopeLinks = stub::Links> {
     id: ModuleId,
     params: Params,
     channel_params: [ChannelParams; NUM_CHANNELS],
+    smoothers: VoicesLayout<CtrlFilter>,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
     audio_end: L::AudioEnd,
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
@@ -248,6 +260,8 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
             channel_params: array::from_fn(|channel_idx| {
                 ChannelParams::from_config(config, channel_idx)
             }),
+            smoothers: new_voices_layout(),
+            coeffs: None,
             audio_end,
             ui_end,
             inputs: Inputs::default(),
@@ -267,6 +281,8 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
             id: self.id,
             steal_level: self.params.steal_level,
             keep_voice_alive: self.params.keep_voice_alive,
+            bipolar: self.params.bipolar,
+            smooth: self.params.smooth,
             segments: self.params.segments.clone(),
             offsets: self.offset_config(),
         }
@@ -299,6 +315,8 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
 
     set_mono_param!(set_steal_level, steal_level, bool);
     set_mono_param!(set_keep_voice_alive, keep_voice_alive, bool);
+    set_mono_param!(set_bipolar, bipolar, bool);
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
 
     pub fn set_duration_offset(&mut self, index: u8, value: StereoSample) {
         let index = index as usize;
@@ -678,10 +696,26 @@ impl<L: MultiEnvelopeLinks> MultiEnvelope<L> {
 
             self.audio_end.update_phase(channel_idx, time, level);
         }
+
+        let audio_rate = ctx.audio_rate;
+        let out = ctx.output;
+
+        if self.params.bipolar {
+            process_bipolar(out, audio_rate);
+        }
+
+        if audio_rate && let Some(c) = &self.coeffs {
+            self.smoothers
+                .at_mut(channel_idx, voice_idx)
+                .process(c.g, out, router.triggered());
+        }
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
+            .for_module(|rf| {
+                self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
+            })
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             });
@@ -781,6 +815,8 @@ impl<L: MultiEnvelopeLinks> SynthModule for MultiEnvelope<L> {
                 },
                 UiEvent::StealLevel(value) => self.set_steal_level(value),
                 UiEvent::KeepVoiceAlive(value) => self.set_keep_voice_alive(value),
+                UiEvent::Bipolar(value) => self.set_bipolar(value),
+                UiEvent::Smooth(value) => self.set_smooth(value),
             }
         }
     }

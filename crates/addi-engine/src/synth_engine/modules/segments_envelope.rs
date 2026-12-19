@@ -25,13 +25,12 @@ use addi_dsp::{
 use crate::synth_engine::{
     Input, ModuleId, Smp, StereoSample,
     buffer::{VoicesLayout, new_voices_layout},
-    fast_math::to_bipolar_wide,
-    map_in_place,
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
         RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceTarget,
     },
     synth_module::SynthModule,
+    utils::process_bipolar,
     voices::NUM_CHANNELS,
     voices_handler::DecayingVoice,
 };
@@ -564,25 +563,17 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
             );
         }
 
-        let output = &mut *ctx.output;
         let audio_rate = ctx.audio_rate;
+        let out = ctx.output;
 
         if self.params.bipolar {
-            if audio_rate {
-                map_in_place(output, to_bipolar_wide);
-            } else {
-                let last = output.len() - 1;
-                output[0] = output[0].to_bipolar();
-                if last > 0 {
-                    output[last] = output[last].to_bipolar();
-                }
-            }
+            process_bipolar(out, audio_rate);
         }
 
-        if audio_rate && let Some(g) = self.coeffs.map(|coeffs| coeffs.g) {
+        if audio_rate && let Some(c) = &self.coeffs {
             self.smoothers
                 .at_mut(channel_idx, voice_idx)
-                .process(g, output, router.triggered());
+                .process(c.g, out, router.triggered());
         }
     }
 

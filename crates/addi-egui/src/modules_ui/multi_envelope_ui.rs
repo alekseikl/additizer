@@ -4,9 +4,11 @@ use addi_ui_backend::ui_bridge::modules::multi_envelope::{
 use egui::{Align, Checkbox, FontFamily, Grid, Layout, RichText, Ui};
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, segments_editor::TimeSegmentsEditor,
+    ModuleUi, module_label::ModuleLabel, segments_editor::TimeSegmentsEditor, slider::Slider,
     stereo_input::StereoInput,
 };
+use addi_dsp::Units;
+use addi_engine::multi_envelope::MAX_SMOOTH;
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -39,6 +41,70 @@ impl MultiEnvelopeUi {
         ));
         ui.add_space(12.0);
 
+        let mut steal_level = envelope_bridge.config().steal_level;
+        let mut keep_voice_alive = envelope_bridge.config().keep_voice_alive;
+        let has_release = envelope_bridge
+            .config()
+            .segments
+            .release_point_idx()
+            .is_some();
+        let mut bipolar = envelope_bridge.config().bipolar;
+        let mut smooth = envelope_bridge.config().smooth;
+
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+
+            if ui
+                .add(Checkbox::new(&mut steal_level, "Steal level"))
+                .on_hover_text("New voice starts from the previous envelope level")
+                .changed()
+            {
+                envelope_bridge.set_steal_level(steal_level);
+            }
+
+            ui.add_space(16.0);
+
+            if ui
+                .add_enabled(
+                    has_release,
+                    Checkbox::new(&mut keep_voice_alive, "Keep alive"),
+                )
+                .on_hover_text("Keeps the voice alive until the release finishes")
+                .on_disabled_hover_text("Set a release point to hold the voice through the release")
+                .changed()
+            {
+                envelope_bridge.set_keep_voice_alive(keep_voice_alive);
+            }
+
+            ui.add_space(16.0);
+            ui.label("Smooth");
+            ui.add_space(8.0);
+
+            if ui
+                .add(
+                    Slider::mono(&mut smooth, 0.0..=MAX_SMOOTH, None)
+                        .default(0.0)
+                        .skew(2.0)
+                        .units(Units::Time),
+                )
+                .changed()
+            {
+                envelope_bridge.set_smooth(smooth);
+            }
+
+            ui.add_space(16.0);
+
+            if ui
+                .add(Checkbox::new(&mut bipolar, "Bipolar"))
+                .on_hover_text("Remaps [0, 1] into [-1, 1]")
+                .changed()
+            {
+                envelope_bridge.set_bipolar(bipolar);
+            }
+        });
+
+        ui.add_space(12.0);
+
         let playhead = if bridge.has_active_voices() {
             let playhead = envelope_bridge.playhead();
             Some([
@@ -49,37 +115,9 @@ impl MultiEnvelopeUi {
             None
         };
 
-        let mut steal_level = envelope_bridge.config().steal_level;
-        let mut keep_voice_alive = envelope_bridge.config().keep_voice_alive;
-        let has_release = envelope_bridge
-            .config()
-            .segments
-            .release_point_idx()
-            .is_some();
-        let mut steal_level_changed = false;
-        let mut keep_voice_alive_changed = false;
-
         let (segments_changed, controls_changed) =
             self.editor
-                .ui(ui, envelope_bridge.segments_mut(), playhead, |ui| {
-                    steal_level_changed = ui
-                        .add(Checkbox::new(&mut steal_level, "Steal level"))
-                        .on_hover_text("New voice starts from the previous envelope level")
-                        .changed();
-
-                    ui.add_space(8.0);
-
-                    keep_voice_alive_changed = ui
-                        .add_enabled(
-                            has_release,
-                            Checkbox::new(&mut keep_voice_alive, "Keep alive"),
-                        )
-                        .on_hover_text("Keeps the voice alive until the release finishes")
-                        .on_disabled_hover_text(
-                            "Set a release point to hold the voice through the release",
-                        )
-                        .changed();
-                });
+                .ui(ui, envelope_bridge.segments_mut(), playhead, |_| {});
 
         if segments_changed {
             envelope_bridge.sync_segments();
@@ -92,14 +130,6 @@ impl MultiEnvelopeUi {
                 rows: self.editor.rows(),
                 span: self.editor.span(),
             };
-        }
-
-        if steal_level_changed {
-            envelope_bridge.set_steal_level(steal_level);
-        }
-
-        if keep_voice_alive_changed {
-            envelope_bridge.set_keep_voice_alive(keep_voice_alive);
         }
 
         ui.add_space(12.0);

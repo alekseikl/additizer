@@ -8,7 +8,7 @@ use addi_engine::multi_envelope::{
     MultiEnvelope, MultiEnvelopeConfig, MultiEnvelopeLinks, MultiEnvelopePhase, MultiEnvelopeUiEnd,
     UiUpdate,
 };
-use addi_engine::{Input, ModuleId, StereoSample};
+use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
 /// Rows and visible time of the multi-envelope editor.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,6 +92,18 @@ impl<L: MultiEnvelopeLinks> MultiEnvelopeUiBridge<L> {
     pub fn set_keep_voice_alive(&mut self, value: bool) {
         if self.ui_end.set_keep_voice_alive(value) {
             self.config.keep_voice_alive = value;
+        }
+    }
+
+    pub fn set_bipolar(&mut self, value: bool) {
+        if self.ui_end.set_bipolar(value) {
+            self.config.bipolar = value;
+        }
+    }
+
+    pub fn set_smooth(&mut self, value: Smp) {
+        if self.ui_end.set_smooth(value) {
+            self.config.smooth = value;
         }
     }
 }
