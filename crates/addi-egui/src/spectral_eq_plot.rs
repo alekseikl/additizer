@@ -8,7 +8,7 @@ use addi_dsp::{
 };
 use addi_engine::{
     ComplexSample, Smp,
-    spectral_eq::{EqFilter, MAX_EQ_FILTERS},
+    spectral_eq::{EqFilter, EqMode, MAX_EQ_FILTERS},
 };
 
 const STROKE_COLOR: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
@@ -28,6 +28,8 @@ pub(crate) struct CurveParams {
     pub linear_phase: bool,
     /// Linear output gain multiplied into the response.
     pub gain: Smp,
+    /// Serial multiplies band responses; parallel sums them.
+    pub mode: EqMode,
 }
 
 /// Magnitude curve shared by the spectral EQ grid tile and the detail panel.
@@ -72,6 +74,7 @@ impl SpectralEqPlot {
         painter: &Painter,
         rect: Rect,
         bands: impl IntoIterator<Item = (FilterType, EqFilter)>,
+        mode: EqMode,
     ) {
         if !rect.is_positive() {
             return;
@@ -85,6 +88,7 @@ impl SpectralEqPlot {
                 q_rolloff: 0.0,
                 linear_phase: false,
                 gain: 1.0,
+                mode,
             },
         );
         response_axis::paint_grid(painter, rect);
@@ -103,13 +107,18 @@ impl SpectralEqPlot {
             bands.iter().map(|(_, band)| band.cutoff).collect();
 
         response_axis::sample_curve(&mut self.cols, &mut self.freqs, &cutoffs);
-        self.responses
-            .resize(self.freqs.len(), ComplexSample::new(params.gain, 0.0));
-        self.responses.fill(ComplexSample::new(params.gain, 0.0));
+        let identity = match params.mode {
+            EqMode::Serial => ComplexSample::new(1.0, 0.0),
+            EqMode::Parallel => ComplexSample::ZERO,
+        };
+        self.responses.resize(self.freqs.len(), identity);
+        self.responses.fill(identity);
         self.band_responses
             .resize(self.freqs.len(), ComplexSample::ZERO);
 
+        let mut any_band = false;
         for (filter_type, band) in bands {
+            any_band = true;
             let filter = SpectralFilter::new(
                 filter_type,
                 FilterParams {
@@ -125,8 +134,20 @@ impl SpectralEqPlot {
 
             filter.response_at_freqs(&self.freqs, &mut self.band_responses);
             for (acc, band_response) in self.responses.iter_mut().zip(self.band_responses.iter()) {
-                *acc *= *band_response;
+                match params.mode {
+                    EqMode::Serial => *acc *= *band_response,
+                    EqMode::Parallel => *acc += *band_response,
+                }
             }
+        }
+
+        if params.mode == EqMode::Parallel && !any_band {
+            self.responses.fill(ComplexSample::new(1.0, 0.0));
+        }
+
+        let gain = ComplexSample::new(params.gain, 0.0);
+        for response in &mut self.responses {
+            *response *= gain;
         }
     }
 

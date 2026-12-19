@@ -1,9 +1,10 @@
 use crate::synth_engine::{Input, Smp, StereoSample, engine_io};
 
-use super::config::{EqEdit, SpectralEqConfig};
+use super::config::{EqEdit, EqMode, SpectralEqConfig};
 
 pub enum UiEvent {
     InputParam { input: Input, value: StereoSample },
+    Mode(EqMode),
     LinearPhase(bool),
     Keytrack(Smp),
     QCutoff(StereoSample),
@@ -19,6 +20,7 @@ pub trait SpectralEqAudioEnd: Send {
 pub trait SpectralEqUiEnd: Send {
     fn pitch(&mut self) -> Smp;
     fn set_param(&mut self, input: Input, value: StereoSample) -> bool;
+    fn set_mode(&mut self, value: EqMode) -> bool;
     fn set_linear_phase(&mut self, value: bool) -> bool;
     fn set_keytrack(&mut self, value: Smp) -> bool;
     fn set_q_cutoff(&mut self, value: StereoSample) -> bool;

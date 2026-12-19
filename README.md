@@ -17,7 +17,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 - `Hold`: Samples a control input on note-on and holds that value. The input and output share a unit.
 - `Pitch`: Note pitch with keytrack, shift, and glide.
 - `Spectral Filter`: Filters a spectrum (lowpass, highpass, bandpass, notch, peak, and shelves), with keytrack and linear phase.
-- `Spectral EQ`: Up to 16 bands with shared types and 1–16 frames. Add frame copies the selected frame. Modulate Position from 0 to 1 to interpolate cutoff (in octaves), Q, and drive between adjacent frames. Pre-Q is calculated from Q when editing and stored per frame.
+- `Spectral EQ`: Up to 16 bands with shared types and 1–16 frames. Serial chains the bands; Parallel applies each band to the input and sums the results. Add frame copies the selected frame. Modulate Position from 0 to 1 to interpolate cutoff (in octaves), Q, and drive between adjacent frames. Pre-Q is calculated from Q when editing and stored per frame.
 - `Band Select`: Passes a harmonic or frequency range.
 - `Spectral Blend`: Crossfades two spectra.
 - `Spectral Mixer`: Mixes up to six spectral inputs.

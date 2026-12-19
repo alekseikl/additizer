@@ -1,4 +1,4 @@
-use super::{EqEdit, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent};
+use super::{EqEdit, EqMode, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent};
 
 use crate::synth_engine::{Input, Smp, StereoSample};
 
@@ -38,6 +38,10 @@ impl SpectralEqUiEnd for NoUi {
     }
 
     fn set_param(&mut self, _input: Input, _value: StereoSample) -> bool {
+        self.diverge()
+    }
+
+    fn set_mode(&mut self, _value: EqMode) -> bool {
         self.diverge()
     }
 

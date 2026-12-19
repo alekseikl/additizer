@@ -1,7 +1,7 @@
 use super::ModuleUiBridge;
 use addi_dsp::filters::control::pre_q_from_q;
 use addi_engine::spectral_eq::{
-    EqEdit, MAX_EQ_FRAMES, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
+    EqEdit, EqMode, MAX_EQ_FRAMES, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
 };
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,12 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
             Input::Cutoff(0) => self.config.cutoff = value,
             Input::Level(0) => self.config.output_level = value,
             _ => (),
+        }
+    }
+
+    pub fn set_mode(&mut self, value: EqMode) {
+        if self.ui_end.set_mode(value) {
+            self.config.mode = value;
         }
     }
 

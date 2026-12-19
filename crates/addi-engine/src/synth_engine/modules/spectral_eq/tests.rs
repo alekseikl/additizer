@@ -160,11 +160,21 @@ fn frames_and_position_round_trip() {
         },
     });
     config.position = StereoSample::new(0.25, 0.75);
+    config.mode = EqMode::Parallel;
     let encoded = serde_json::to_string(&config).unwrap();
     let decoded = serde_json::from_str(&encoded).unwrap();
     let restored = SpectralEq::<stub::Links>::from_config(&decoded).get_config();
     assert_eq!(restored.filters, config.filters);
     assert_eq!(restored.position, config.position);
+    assert_eq!(restored.mode, EqMode::Parallel);
+}
+
+#[test]
+fn missing_mode_deserializes_as_serial() {
+    let mut value = serde_json::to_value(SpectralEqConfig::default()).unwrap();
+    value.as_object_mut().unwrap().remove("mode");
+    let decoded: SpectralEqConfig = serde_json::from_value(value).unwrap();
+    assert_eq!(decoded.mode, EqMode::Serial);
 }
 
 #[test]

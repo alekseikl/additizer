@@ -8,7 +8,7 @@ pub mod stub;
 mod tests;
 
 pub use config::{
-    EqEdit, EqFilter, EqFilters, EqFrame, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q,
+    EqEdit, EqFilter, EqFilters, EqFrame, EqMode, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q,
     SpectralEqConfig,
 };
 pub use link::{SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, SpectralEqUiLink, UiEvent};
@@ -19,7 +19,7 @@ use crate::{
     synth_engine::{C4_PITCH, MAX_CUTOFF, MAX_LEVEL_DB, MIN_CUTOFF, MIN_LEVEL_DB, db_to_gain_fast},
     synth_engine::{
         StereoSample,
-        buffer::VoicesLayout,
+        buffer::{DC_OFFSET, SpectralBuffer, VoicesLayout, zero_spectral_buffer},
         routing::{
             DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId, ProcessContext,
             RouterFactory, SpectralOutput, SpectralRouterType, VoiceTarget,
@@ -33,6 +33,7 @@ use crate::{
 
 struct Params {
     filters: EqFilters,
+    mode: EqMode,
     linear_phase: bool,
     keytrack: Smp,
 }
@@ -41,6 +42,7 @@ impl Params {
     fn from_config(c: &SpectralEqConfig) -> Self {
         Self {
             filters: c.filters.for_audio(),
+            mode: c.mode,
             linear_phase: c.linear_phase,
             keytrack: c.keytrack.clamp(0.0, 1.0),
         }
@@ -133,6 +135,7 @@ pub struct SpectralEq<L: SpectralEqLinks = stub::Links> {
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
     output_slot: usize,
+    scratch: SpectralBuffer,
 }
 
 impl<L: SpectralEqLinks> SpectralEq<L> {
@@ -160,6 +163,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
             ui_end,
             inputs: Inputs::default(),
             output_slot: usize::MAX,
+            scratch: zero_spectral_buffer(),
         }
     }
 
@@ -168,6 +172,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
             id: self.id,
             filters: self.params.filters.clone(),
             position: get_stereo_param!(self, position),
+            mode: self.params.mode,
             linear_phase: self.params.linear_phase,
             keytrack: self.params.keytrack,
             q_cutoff: get_stereo_param!(self, q_cutoff),
@@ -177,6 +182,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
         }
     }
 
+    set_mono_param!(set_mode, mode, EqMode);
     set_mono_param!(set_linear_phase, linear_phase, bool);
     set_mono_param!(set_keytrack, keytrack, Smp, keytrack.clamp(0.0, 1.0));
 
@@ -219,6 +225,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
             .scalar(&inputs.output_level, channel.output_level)
             .clamp(MIN_LEVEL_DB, MAX_LEVEL_DB);
         let linear_phase = self.params.linear_phase;
+        let mode = self.params.mode;
         let pitch = router
             .direct_opt(inputs.pitch)
             .unwrap_or_else(|| target.note_pitch());
@@ -231,25 +238,53 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
 
         let keytrack_offset = (C4_PITCH - pitch) * (1.0 - keytrack);
         let q_cutoff = (q_cutoff + keytrack_offset).clamp(MIN_CUTOFF, MAX_CUTOFF);
+        let len = output.len();
+        let filters = self
+            .params
+            .filters
+            .interpolated(position)
+            .map(|(filter_type, band)| {
+                SpectralFilterEngine::new(
+                    filter_type,
+                    FilterParams {
+                        drive: band.drive,
+                        cutoff: band.cutoff + cutoff_offset + keytrack_offset,
+                        q: band.q,
+                        pre_q: band.pre_q,
+                        q_cutoff,
+                        q_rolloff,
+                        linear_phase,
+                    },
+                )
+            });
 
-        output.copy_from_slice(&input[..output.len()]);
+        match mode {
+            EqMode::Serial => {
+                output.copy_from_slice(&input[..len]);
+                for filter in filters {
+                    filter.apply_response_in_place(output);
+                }
+            }
+            EqMode::Parallel => {
+                let mut filters = filters;
+                if let Some(first) = filters.next() {
+                    first.apply_response(input, output);
+                    output[0] = input[0];
 
-        for (filter_type, band) in self.params.filters.interpolated(position) {
-            let cutoff = band.cutoff + cutoff_offset + keytrack_offset;
-            let filter = SpectralFilterEngine::new(
-                filter_type,
-                FilterParams {
-                    drive: band.drive,
-                    cutoff,
-                    q: band.q,
-                    pre_q: band.pre_q,
-                    q_cutoff,
-                    q_rolloff,
-                    linear_phase,
-                },
-            );
-
-            filter.apply_response_in_place(output);
+                    let scratch = &mut self.scratch[..len];
+                    for filter in filters {
+                        filter.apply_response(input, scratch);
+                        for (out, filtered) in output[DC_OFFSET..]
+                            .iter_mut()
+                            .zip(scratch[DC_OFFSET..].iter())
+                        {
+                            *out += *filtered;
+                        }
+                    }
+                } else {
+                    output.copy_from_slice(&input[..len]);
+                }
+            }
         }
 
         if output_level.abs() > 1e-4 {
@@ -314,6 +349,7 @@ impl<L: SpectralEqLinks> SynthModule for SpectralEq<L> {
                     Input::Level(0) => self.set_output_level(value),
                     _ => (),
                 },
+                UiEvent::Mode(value) => self.set_mode(value),
                 UiEvent::LinearPhase(value) => self.set_linear_phase(value),
                 UiEvent::Keytrack(value) => self.set_keytrack(value),
                 UiEvent::QCutoff(value) => self.set_q_cutoff(value),

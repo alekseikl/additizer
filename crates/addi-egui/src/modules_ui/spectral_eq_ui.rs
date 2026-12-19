@@ -14,7 +14,7 @@ use addi_dsp::{
 };
 use addi_engine::{
     Input, ModuleId, ModuleType, Smp,
-    spectral_eq::{EqEdit, EqFilter, MAX_EQ_FILTERS, MAX_EQ_FRAMES},
+    spectral_eq::{EqEdit, EqFilter, EqMode, MAX_EQ_FILTERS, MAX_EQ_FRAMES},
     spectral_filter::{MAX_Q_ROLLOFF, MIN_Q_ROLLOFF},
 };
 use addi_ui_backend::ui_bridge::{ModuleBridge, ModuleViewCfg, UiBridge};
@@ -143,6 +143,19 @@ impl SpectralEqUi {
                     .changed()
                 {
                     eq_bridge.set_param(Input::Level(0), output_level);
+                }
+
+                ui.label("Mode");
+                let mut mode = eq_bridge.config().mode;
+                ComboBox::from_id_salt(("spectral-eq-mode", module_id))
+                    .selected_text(mode.label())
+                    .show_ui(ui, |ui| {
+                        for option in EqMode::ALL {
+                            ui.selectable_value(&mut mode, option, option.label());
+                        }
+                    });
+                if mode != eq_bridge.config().mode {
+                    eq_bridge.set_mode(mode);
                 }
                 ui.end_row();
             });
@@ -273,6 +286,7 @@ impl SpectralEqUi {
                             .iter()
                             .copied()
                             .zip(filters.frames()[frame].iter().copied()),
+                        eq_bridge.config().mode,
                     );
                 }
             }

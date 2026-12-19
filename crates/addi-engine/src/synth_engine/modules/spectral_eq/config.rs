@@ -18,6 +18,27 @@ pub const MAX_EQ_FRAMES: usize = 16;
 pub const MIN_Q: Smp = 0.02;
 pub const MAX_Q: Smp = 40.0;
 
+/// How the EQ bands combine.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EqMode {
+    /// Each band filters the previous band's output.
+    #[default]
+    Serial,
+    /// Each band filters the module input; the results are summed.
+    Parallel,
+}
+
+impl EqMode {
+    pub const ALL: [Self; 2] = [Self::Serial, Self::Parallel];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Serial => "Serial",
+            Self::Parallel => "Parallel",
+        }
+    }
+}
+
 /// Parameters of one band in one frame.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EqFilter {
@@ -210,6 +231,8 @@ pub struct SpectralEqConfig {
     pub id: ModuleId,
     pub filters: EqFilters,
     pub position: StereoSample,
+    #[serde(default)]
+    pub mode: EqMode,
     pub linear_phase: bool,
     pub keytrack: Smp,
     pub q_cutoff: StereoSample,
@@ -224,6 +247,7 @@ impl Default for SpectralEqConfig {
             id: -1,
             filters: EqFilters::default(),
             position: StereoSample::ZERO,
+            mode: EqMode::Serial,
             linear_phase: false,
             keytrack: 0.0,
             q_cutoff: MIN_CUTOFF.into(),

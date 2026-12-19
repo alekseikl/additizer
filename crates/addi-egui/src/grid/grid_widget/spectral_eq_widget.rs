@@ -55,6 +55,7 @@ impl SpectralEqWidget {
         let linear_phase = config.linear_phase;
         let gain = db_to_gain_fast(output_level[0]);
         let cutoff_offset = cutoff[0].clamp(MIN_CUTOFF, MAX_CUTOFF);
+        let mode = config.mode;
 
         let bands: SmallVec<[_; MAX_EQ_FILTERS]> = config
             .filters
@@ -74,6 +75,7 @@ impl SpectralEqWidget {
                 q_rolloff,
                 linear_phase,
                 gain,
+                mode,
             },
         );
     }

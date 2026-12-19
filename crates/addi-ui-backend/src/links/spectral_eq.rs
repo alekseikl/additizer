@@ -3,7 +3,7 @@ use triple_buffer::triple_buffer;
 use addi_engine::{Input, Smp, StereoSample, UI_TO_AUDIO_RING_CAPACITY};
 
 use addi_engine::spectral_eq::{
-    EqEdit, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent,
+    EqEdit, EqMode, SpectralEqAudioEnd, SpectralEqLinks, SpectralEqUiEnd, UiEvent,
 };
 
 pub struct UiEnd {
@@ -18,6 +18,10 @@ impl UiEnd {
 
     pub fn set_param(&mut self, input: Input, value: StereoSample) -> bool {
         self.tx.push(UiEvent::InputParam { input, value }).is_ok()
+    }
+
+    pub fn set_mode(&mut self, value: EqMode) -> bool {
+        self.tx.push(UiEvent::Mode(value)).is_ok()
     }
 
     pub fn set_linear_phase(&mut self, value: bool) -> bool {
@@ -87,6 +91,9 @@ impl SpectralEqUiEnd for UiEnd {
     }
     fn set_param(&mut self, input: Input, value: StereoSample) -> bool {
         UiEnd::set_param(self, input, value)
+    }
+    fn set_mode(&mut self, value: EqMode) -> bool {
+        UiEnd::set_mode(self, value)
     }
     fn set_linear_phase(&mut self, value: bool) -> bool {
         UiEnd::set_linear_phase(self, value)
