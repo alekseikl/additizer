@@ -1,7 +1,7 @@
 use addi_ui_backend::ui_bridge::modules::lfo::LfoUiBridge;
 
 use crate::grid::WidgetCtx;
-use crate::segments_editor::RelWidgetPlot;
+use crate::segments_editor::{CurveMap, RelWidgetPlot};
 use addi_engine::ModuleId;
 use addi_ui_backend::ui_bridge::ModuleBridge;
 
@@ -31,15 +31,22 @@ impl LfoWidget {
             return;
         }
 
-        let playhead = has_active_voices.then(|| {
-            let phase = lfo_bridge.get_phase();
-            let segments = &lfo_bridge.config().segments;
-
-            [phase.left(), phase.right()].map(|phase| (phase, segments.value_at(phase)))
+        let phase = has_active_voices.then(|| lfo_bridge.get_phase());
+        let config = lfo_bridge.config();
+        let playhead = phase.map(|phase| {
+            [phase.left(), phase.right()].map(|phase| (phase, config.segments.value_at(phase)))
         });
 
-        self.plot
-            .paint(ui, rect, &lfo_bridge.config().segments, None, playhead);
+        self.plot.paint(
+            ui,
+            rect,
+            &config.segments,
+            Some(CurveMap {
+                amount: 1.0,
+                bipolar: config.bipolar,
+            }),
+            playhead,
+        );
     }
 }
 

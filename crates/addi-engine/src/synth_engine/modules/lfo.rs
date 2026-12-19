@@ -11,18 +11,24 @@ mod timebase;
 #[cfg(test)]
 mod tests;
 
-pub use config::LfoConfig;
+pub use config::{LfoConfig, MAX_SMOOTH};
 use config::{MAX_PHASE_SHIFT, MAX_RATE, MIN_PHASE_SHIFT, MIN_RATE};
 pub use link::{LfoAudioEnd, LfoLinks, LfoUiEnd, LfoUiLink, UiEvent};
 pub use timebase::Timebase;
 
-use addi_dsp::{segments::rel_segments::RelSegments, utils::SmpUtils};
+use addi_dsp::{
+    filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
+    segments::rel_segments::RelSegments,
+    utils::SmpUtils,
+};
 
 use crate::synth_engine::{
     HostTimeline, Input, ModuleId, SmoothedSampleParams, Smp, StereoSample,
     buffer::{Buffer, VoicesLayout, new_voices_layout, zero_buffer},
-    fast_math::{CATMULL_TAPS, catmull_rom},
+    fast_math::{CATMULL_TAPS, catmull_rom, to_bipolar_wide},
+    map_in_place,
     phase::Phase,
+    pitch_to_freq_wide,
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
         RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceRouter, VoiceTarget,
@@ -30,6 +36,7 @@ use crate::synth_engine::{
     smooth::SmoothedSample,
     synth_module::SynthModule,
     voices::NUM_CHANNELS,
+    zip_map_in_place,
 };
 
 /// One cycle. Matches the oscillator table so [`Phase::wave_index`] lines up.
@@ -66,6 +73,8 @@ struct Params {
     steal_phase: bool,
     sync: bool,
     timebase: Timebase,
+    bipolar: bool,
+    smooth: Smp,
 }
 
 impl Params {
@@ -75,6 +84,8 @@ impl Params {
             steal_phase: c.steal_phase,
             sync: c.sync,
             timebase: c.timebase,
+            bipolar: c.bipolar,
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
         }
     }
 }
@@ -86,6 +97,7 @@ struct VoiceState {
 }
 
 pub struct Inputs {
+    pitch: Option<usize>,
     rate: MixedSlots,
     phase_shift: MixedSlots,
 }
@@ -93,6 +105,7 @@ pub struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         Self {
+            pitch: None,
             rate: MixedSlots::new(Input::Rate(0)),
             phase_shift: MixedSlots::new(Input::Phase(0)),
         }
@@ -104,14 +117,18 @@ impl Inputs {
         let mut result = Self::default();
 
         for input in inputs {
-            let InputSlots::Mixed(input) = input else {
-                continue;
-            };
-
-            match input.input_type {
-                Input::Rate(0) => result.rate = input.clone(),
-                Input::Phase(0) => result.phase_shift = input.clone(),
-                _ => (),
+            match input {
+                InputSlots::Direct { input_type, slot } => {
+                    if matches!(input_type, Input::Pitch(0)) {
+                        result.pitch = Some(*slot);
+                    }
+                }
+                InputSlots::Mixed(input) => match input.input_type {
+                    Input::Rate(0) => result.rate = input.clone(),
+                    Input::Phase(0) => result.phase_shift = input.clone(),
+                    _ => (),
+                },
+                InputSlots::Spectral { .. } => (),
             }
         }
 
@@ -148,6 +165,9 @@ pub struct Lfo<L: LfoLinks = stub::Links> {
     /// One cycle of [`RelSegments`], padded the same way as the oscillator wavetable.
     wave: [Smp; WAVEFORM_BUFFER_SIZE],
     buffers: Buffers,
+    smoothers: VoicesLayout<CtrlFilter>,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
     audio_end: L::AudioEnd,
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
@@ -182,6 +202,8 @@ impl<L: LfoLinks> Lfo<L> {
             }),
             wave: [0.0; WAVEFORM_BUFFER_SIZE],
             buffers: Buffers::new(buffer_size),
+            smoothers: new_voices_layout(),
+            coeffs: None,
             audio_end,
             ui_end,
             inputs: Inputs::default(),
@@ -202,6 +224,8 @@ impl<L: LfoLinks> Lfo<L> {
             timebase: self.params.timebase,
             rate: get_smoothed_param!(self, rate),
             phase_shift: get_smoothed_param!(self, phase_shift),
+            bipolar: self.params.bipolar,
+            smooth: self.params.smooth,
             segments: self.params.segments.clone(),
         }
     }
@@ -209,6 +233,8 @@ impl<L: LfoLinks> Lfo<L> {
     set_mono_param!(set_steal_phase, steal_phase, bool);
     set_mono_param!(set_sync, sync, bool);
     set_mono_param!(set_timebase, timebase, Timebase);
+    set_mono_param!(set_bipolar, bipolar, bool);
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
 
     set_smoothed_param!(set_rate, rate, rate.sanitized(MIN_RATE, MAX_RATE));
     set_smoothed_param!(
@@ -246,7 +272,22 @@ impl<L: LfoLinks> Lfo<L> {
         (a + c) + (b + d)
     }
 
-    /// Sync is the phase at note-on. A stolen voice keeps the phase it already has.
+    /// Replaces each rate with its phase increment. Pitch maps the input through [`pitch_to_freq`].
+    fn map_phase_inc(
+        timebase: Timebase,
+        rates: &mut [Smp],
+        pitch: &[Smp],
+        tempo_bpm: Smp,
+        phase_scale: Smp,
+    ) {
+        if timebase == Timebase::Pitch {
+            zip_map_in_place(rates, pitch, |rate, pitch| rate * pitch_to_freq_wide(pitch));
+        }
+
+        timebase.map_phase_inc(rates, tempo_bpm, phase_scale);
+    }
+
+    /// Sync is the phase at note-on for note timebases. A stolen voice keeps the phase it already has.
     fn sync_voice(
         params: &Params,
         voice: &mut VoiceState,
@@ -255,6 +296,7 @@ impl<L: LfoLinks> Lfo<L> {
         triggered: Option<usize>,
     ) {
         if params.sync
+            && params.timebase.is_note()
             && !voice.phase_stolen
             && let Some(offset) = triggered
         {
@@ -301,6 +343,9 @@ impl<L: LfoLinks> Lfo<L> {
             &channel.phase_shift,
             &mut self.buffers.phase_shift,
         );
+
+        let pitch = router.direct(inputs.pitch);
+
         Self::sync_voice(
             &self.params,
             voice,
@@ -308,8 +353,10 @@ impl<L: LfoLinks> Lfo<L> {
             router.timeline(),
             target.triggered,
         );
-        self.params.timebase.map_phase_inc(
+        Self::map_phase_inc(
+            self.params.timebase,
             &mut self.buffers.rate[..samples],
+            pitch,
             router.timeline().tempo(),
             Phase::freq_phase_mult(router.sample_rate()),
         );
@@ -317,13 +364,23 @@ impl<L: LfoLinks> Lfo<L> {
         let mut read = voice.phase;
 
         for (out, phase_inc, phase_shift) in izip!(
-            output,
+            &mut *output,
             &self.buffers.rate[..samples],
             &self.buffers.phase_shift[..samples],
         ) {
-            read = voice.phase.add_normalized(phase_shift.clamp(-1.0, 1.0));
+            read = voice.phase.add_normalized(phase_shift.clamp_bipolar());
             *out = Self::read_wave(&self.wave, read);
             voice.phase += *phase_inc;
+        }
+
+        if self.params.bipolar {
+            map_in_place(output, to_bipolar_wide);
+        }
+
+        if let Some(g) = self.coeffs.map(|coeffs| coeffs.g) {
+            self.smoothers
+                .at_mut(target.channel_idx, target.voice_idx)
+                .process(g, output, router.triggered());
         }
 
         read
@@ -341,6 +398,7 @@ impl<L: LfoLinks> Lfo<L> {
         let voice = self.voices.at_mut(target.channel_idx, target.voice_idx);
         let rate = router.scalar_param(&inputs.rate, &channel.rate);
         let phase_shift = router.scalar_param(&inputs.phase_shift, &channel.phase_shift);
+        let pitch = router.direct_scalar(inputs.pitch).0;
 
         Self::sync_voice(
             &self.params,
@@ -351,30 +409,42 @@ impl<L: LfoLinks> Lfo<L> {
         );
 
         let mut inc = [rate];
+        let pitch = [pitch];
 
-        self.params.timebase.map_phase_inc(
+        Self::map_phase_inc(
+            self.params.timebase,
             &mut inc,
+            &pitch,
             router.timeline().tempo(),
             Phase::freq_phase_mult(router.sample_rate()),
         );
 
         let inc = inc[0];
         let len = output.len();
-        let shift = phase_shift.clamp(-1.0, 1.0);
+        let shift = phase_shift.clamp_bipolar();
         let first = voice.phase.add_normalized(shift);
-
-        output[0] = Self::read_wave(&self.wave, first);
+        let mut first_sample = Self::read_wave(&self.wave, first);
 
         let at_last = voice.phase.add_steps(inc, len - 1);
         let last = at_last.add_normalized(shift);
+        let mut last_sample = Self::read_wave(&self.wave, last);
 
-        output[len - 1] = Self::read_wave(&self.wave, last);
+        if self.params.bipolar {
+            first_sample = first_sample.to_bipolar();
+            last_sample = last_sample.to_bipolar();
+        }
+
+        output[0] = first_sample;
+        output[len - 1] = last_sample;
         voice.phase = at_last + inc;
         last
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
+            .for_module(|rf| {
+                self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
+            })
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             })
@@ -393,6 +463,7 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
 
     fn inputs(&self) -> &'static [InputMeta] {
         static INPUTS: &[InputMeta] = &[
+            InputMeta::direct_control_audio(Input::Pitch(0)),
             InputMeta::control_audio(Input::Rate(0)),
             InputMeta::control_audio(Input::Phase(0)),
         ];
@@ -464,6 +535,8 @@ impl<L: LfoLinks> SynthModule for Lfo<L> {
                 UiEvent::StealPhase(value) => self.set_steal_phase(value),
                 UiEvent::Sync(value) => self.set_sync(value),
                 UiEvent::Timebase(timebase) => self.set_timebase(timebase),
+                UiEvent::Bipolar(value) => self.set_bipolar(value),
+                UiEvent::Smooth(value) => self.set_smooth(value),
             }
         }
     }

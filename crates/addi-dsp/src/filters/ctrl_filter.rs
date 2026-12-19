@@ -72,6 +72,18 @@ impl CtrlFilter {
         self.ic2eq = v2.mul_add(2.0, -self.ic2eq);
         v2
     }
+
+    /// Smooth `samples` in place. `reset` starts the filter at the first sample.
+    #[inline]
+    pub fn process(&mut self, g: Smp, samples: &mut [Smp], reset: bool) {
+        if reset && let Some(&first) = samples.first() {
+            self.reset(first);
+        }
+
+        for sample in samples {
+            *sample = self.tick(g, *sample);
+        }
+    }
 }
 
 #[cfg(test)]

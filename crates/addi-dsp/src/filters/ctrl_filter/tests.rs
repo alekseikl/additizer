@@ -59,3 +59,28 @@ fn min_time_is_the_time_constant_at_the_nyquist_limit() {
     assert!(CtrlFilter::coeffs(coeffs.min_time * 0.5, SAMPLE_RATE).is_none());
     assert!(CtrlFilter::coeffs(0.0, SAMPLE_RATE).is_none());
 }
+
+#[test]
+fn process_matches_tick_and_reset_starts_at_the_first_sample() {
+    let coeffs = CtrlFilter::coeffs(0.01, SAMPLE_RATE).unwrap();
+    let input = [0.0, 0.25, 1.0, 0.5];
+
+    let mut ticked = CtrlFilter::default();
+    ticked.reset(0.0);
+    let expected: Vec<_> = input
+        .iter()
+        .map(|&sample| ticked.tick(coeffs.g, sample))
+        .collect();
+
+    let mut processed = input;
+    let mut stage = CtrlFilter::default();
+    stage.process(coeffs.g, &mut processed, true);
+
+    assert_eq!(processed.as_slice(), expected.as_slice());
+    assert_eq!(processed[0], input[0]);
+
+    let mut continued = [0.75, 0.75];
+    stage.process(coeffs.g, &mut continued, false);
+
+    assert_ne!(continued[0], 0.75);
+}

@@ -4,7 +4,7 @@ use super::ModuleUiBridge;
 use crate::ui_bridge::ui_config::Tool;
 use addi_dsp::segments::rel_segments::RelSegments;
 use addi_engine::lfo::{Lfo, LfoConfig, LfoLinks, LfoUiEnd, Timebase};
-use addi_engine::{Input, ModuleId, StereoSample};
+use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
 /// Grid and paint tool of the LFO curve editor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +95,18 @@ impl<L: LfoLinks> LfoUiBridge<L> {
     pub fn set_timebase(&mut self, timebase: Timebase) {
         if self.ui_end.set_timebase(timebase) {
             self.config.timebase = timebase;
+        }
+    }
+
+    pub fn set_bipolar(&mut self, value: bool) {
+        if self.ui_end.set_bipolar(value) {
+            self.config.bipolar = value;
+        }
+    }
+
+    pub fn set_smooth(&mut self, value: Smp) {
+        if self.ui_end.set_smooth(value) {
+            self.config.smooth = value;
         }
     }
 }

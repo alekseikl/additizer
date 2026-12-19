@@ -10,6 +10,7 @@ addi-engine = { workspace = true }
 addi-ui-backend = { workspace = true }
 egui = { workspace = true }
 egui_extras = { version = "0.37.0", default-features = false }
+egui_taffy = "0.16.0"
 realfft = { workspace = true }
 rustc-hash = { workspace = true }
 smallvec = { workspace = true }

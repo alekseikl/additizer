@@ -19,3 +19,11 @@ fn sanitize_returns_zero_for_non_finite_samples_even_outside_the_range() {
         assert_eq!(value, 0.0);
     }
 }
+
+#[test]
+fn clamp_bipolar_limits_to_minus_one_and_one() {
+    assert_eq!((-1.5).clamp_bipolar(), -1.0);
+    assert_eq!((-0.25).clamp_bipolar(), -0.25);
+    assert_eq!(0.75.clamp_bipolar(), 0.75);
+    assert_eq!(1.5.clamp_bipolar(), 1.0);
+}

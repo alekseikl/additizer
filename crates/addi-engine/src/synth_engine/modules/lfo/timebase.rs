@@ -11,6 +11,8 @@ pub enum Timebase {
     #[default]
     Hertz,
     Kilohertz,
+    /// Follows the `Pitch` input. Rate is a multiple of that frequency.
+    Pitch,
     Bar,
     Half,
     Quarter,
@@ -31,9 +33,10 @@ pub enum Timebase {
 }
 
 impl Timebase {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Hertz,
         Self::Kilohertz,
+        Self::Pitch,
         Self::Bar,
         Self::Half,
         Self::Quarter,
@@ -57,6 +60,7 @@ impl Timebase {
         match self {
             Self::Hertz => "Hertz",
             Self::Kilohertz => "Kilohertz",
+            Self::Pitch => "Pitch",
             Self::Bar => "Bar",
             Self::Half => "Half note",
             Self::Quarter => "Quarter note",
@@ -80,7 +84,7 @@ impl Timebase {
     /// Hertz for a rate of `1` at `tempo_bpm`.
     pub fn hz_per_unit(self, tempo_bpm: Smp) -> Smp {
         match self {
-            Self::Hertz => 1.0,
+            Self::Hertz | Self::Pitch => 1.0,
             Self::Kilohertz => 1_000.0,
             Self::Hold => 0.0,
             _ => {
@@ -91,6 +95,11 @@ impl Timebase {
                 tempo_bpm * (den as Smp) / (60.0 * (num as Smp))
             }
         }
+    }
+
+    /// Musical units whose cycle length is a note value.
+    pub fn is_note(self) -> bool {
+        self.cycle_quarters().is_some()
     }
 
     /// Quarter-note length of one cycle at rate 1, as `(numerator, denominator)`.
@@ -112,14 +121,14 @@ impl Timebase {
             Self::TripletEighth => (1, 3),
             Self::TripletSixteenth => (1, 6),
             Self::TripletThirtySecond => (1, 12),
-            Self::Hertz | Self::Kilohertz | Self::Hold => return None,
+            Self::Hertz | Self::Kilohertz | Self::Pitch | Self::Hold => return None,
         })
     }
 
     /// Phase a steady `rate` would have reached at `timeline`.
     ///
-    /// Musical units follow beats. Hertz and kilohertz follow seconds. The rate is resolved the
-    /// same way as [`Self::map_phase_inc`], so a constant rate stays on this phase.
+    /// Musical units follow beats. Hertz, kilohertz, and pitch follow seconds. The rate is resolved
+    /// the same way as [`Self::map_phase_inc`], so a constant rate stays on this phase.
     pub(super) fn transport_phase(
         self,
         rate: Smp,

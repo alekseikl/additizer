@@ -11,6 +11,8 @@ pub enum UiEvent {
     StealPhase(bool),
     Sync(bool),
     Timebase(Timebase),
+    Bipolar(bool),
+    Smooth(Smp),
 }
 
 pub trait LfoAudioEnd: Send {
@@ -26,6 +28,8 @@ pub trait LfoUiEnd: Send {
     fn set_steal_phase(&mut self, value: bool) -> bool;
     fn set_sync(&mut self, value: bool) -> bool;
     fn set_timebase(&mut self, timebase: Timebase) -> bool;
+    fn set_bipolar(&mut self, value: bool) -> bool;
+    fn set_smooth(&mut self, value: Smp) -> bool;
 }
 
 pub trait LfoLinks: Send {

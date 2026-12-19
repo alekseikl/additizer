@@ -66,4 +66,12 @@ impl LfoUiEnd for NoUi {
     fn set_timebase(&mut self, _timebase: Timebase) -> bool {
         self.diverge()
     }
+
+    fn set_bipolar(&mut self, _value: bool) -> bool {
+        self.diverge()
+    }
+
+    fn set_smooth(&mut self, _value: Smp) -> bool {
+        self.diverge()
+    }
 }

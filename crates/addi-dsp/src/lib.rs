@@ -22,7 +22,7 @@ pub mod wave_shapers;
 pub use consts::{C4_NOTE, C4_PITCH, MAX_CUTOFF, MAX_DURATION, MIN_CUTOFF};
 pub use fast_math::{
     catmull_rom, catmull_rom_from_powers, db_to_gain_fast_wide, fast_exp2_wide, fast_tanh_wide,
-    pitch_to_freq_wide,
+    pitch_to_freq_wide, to_bipolar_wide,
 };
 pub use iir_decimator::IirDecimator;
 pub use level_ballistics::{LevelBallistics, StereoLevelBallistics};

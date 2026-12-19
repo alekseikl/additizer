@@ -70,6 +70,15 @@ pub fn pitch_to_freq_wide(pitch: WideSmp) -> WideSmp {
     fast_exp2_wide(pitch) * A4_FREQ_WIDE
 }
 
+/// Map a normalized sample from `[0, 1]` to `[-1, 1]` for each lane.
+#[inline(always)]
+pub fn to_bipolar_wide(sample: WideSmp) -> WideSmp {
+    const TWO: WideSmp = WideSmp::splat(2.0);
+    const BIAS: WideSmp = WideSmp::splat(-1.0);
+
+    sample.mul_add(TWO, BIAS)
+}
+
 /// `tanh(x)` for each lane, built on [`fast_exp2_wide`].
 ///
 /// `tanh(x) = (e^{2x} - 1) / (e^{2x} + 1)` and `e^{2x} = 2^{2x \log_2 e}`.

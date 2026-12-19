@@ -17,6 +17,9 @@ pub trait SmpUtils {
     /// Clamp into `[0, 1]`.
     fn clamp_norm(self) -> Self;
 
+    /// Clamp into `[-1, 1]`.
+    fn clamp_bipolar(self) -> Self;
+
     /// Map a normalized sample from `[0, 1]` to `[-1, 1]`.
     fn to_bipolar(self) -> Self;
 }
@@ -44,6 +47,11 @@ impl SmpUtils for Smp {
     #[inline]
     fn clamp_norm(self) -> Self {
         self.clamp(0.0, 1.0)
+    }
+
+    #[inline]
+    fn clamp_bipolar(self) -> Self {
+        self.clamp(-1.0, 1.0)
     }
 
     #[inline]

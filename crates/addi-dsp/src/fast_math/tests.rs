@@ -12,7 +12,7 @@ fn wide(values: &[f32]) -> WideSmp {
 
 use super::{
     db_to_gain_fast_wide, fast_exp2_wide, fast_sin_pi_wide, fast_tan_pi_wide, fast_tanh_wide,
-    pitch_to_freq_wide,
+    pitch_to_freq_wide, to_bipolar_wide,
 };
 
 fn fast_exp2(x: f32) -> f32 {
@@ -192,4 +192,12 @@ fn fast_pitch_to_freq_matches_pitch_to_freq() {
             "pitch {pitch}: {fast} vs {exact}"
         );
     }
+}
+
+#[test]
+fn to_bipolar_wide_maps_unit_interval_to_minus_one_one() {
+    let xs = [0.0f32, 0.25, 0.5, 1.0];
+    let out = to_bipolar_wide(wide(&xs)).to_array();
+
+    assert_eq!(out, [-1.0, -0.5, 0.0, 1.0]);
 }

@@ -2,10 +2,12 @@ use addi_dsp::segments::rel_segments::{RelSegments, SegPoint};
 
 use super::*;
 use crate::synth_engine::{
-    EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig, ModuleHandle,
-    ModuleId, Note, SmoothedSampleParams, SynthEngine, VoiceEvent,
+    DefaultTransport, EngineConfig, EngineParams, HostTimeline, Input, InputId, LinkConfig,
+    MAX_VOICES, ModuleConfig, ModuleHandle, ModuleId, Note, PITCH_MODULE_ID, SmoothedSampleParams,
+    SynthEngine, VoiceEvent,
     amplifier::AmplifierConfig,
-    routing::{OutputsArena, ProcessContext, ProcessParams},
+    note_to_pitch, pitch_to_freq,
+    routing::{InputSlots, OutputsArena, ProcessContext, ProcessParams},
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
@@ -129,6 +131,7 @@ fn sanitize_clamps_params() {
     let mut config = LfoConfig {
         rate: StereoSample::new(1_000.0, Smp::NAN),
         phase_shift: StereoSample::new(-4.0, 0.25),
+        smooth: 1.0,
         segments: RelSegments::from_points(&[(0.0, -2.0), (1.0, 3.0)], false),
         ..LfoConfig::default()
     };
@@ -136,6 +139,7 @@ fn sanitize_clamps_params() {
 
     assert_eq!(config.rate, StereoSample::new(100.0, 0.0));
     assert_eq!(config.phase_shift, StereoSample::new(-1.0, 0.25));
+    assert_eq!(config.smooth, super::MAX_SMOOTH);
     assert_eq!(config.segments.point(0).y, 0.0);
     assert_eq!(config.segments.point(1).y, 1.0);
 }
@@ -147,6 +151,8 @@ fn missing_timebase_defaults_to_hertz() {
     assert_eq!(config.timebase, Timebase::Hertz);
     assert_eq!(config.rate, StereoSample::splat(1.0));
     assert!(!config.sync);
+    assert!(!config.bipolar);
+    assert_eq!(config.smooth, 0.0);
 
     let legacy: LfoConfig =
         serde_json::from_str(r#"{"id":1,"frequency":{"channels":[2.0,3.0]}}"#).unwrap();
@@ -165,6 +171,15 @@ fn sync_round_trips() {
 
     assert!(loaded.sync);
     assert_eq!(loaded.timebase, Timebase::Hertz);
+
+    let pitch = LfoConfig {
+        id: 1,
+        timebase: Timebase::Pitch,
+        ..LfoConfig::default()
+    };
+    let loaded: LfoConfig = serde_json::from_str(&serde_json::to_string(&pitch).unwrap()).unwrap();
+
+    assert_eq!(loaded.timebase, Timebase::Pitch);
 }
 
 #[test]
@@ -320,6 +335,51 @@ fn sync_starts_a_triggered_voice_on_the_transport() {
 }
 
 #[test]
+fn sync_leaves_hertz_and_pitch_on_the_free_phase() {
+    let block = 16;
+    let pitch = note_to_pitch(60.0);
+
+    for timebase in [Timebase::Hertz, Timebase::Pitch] {
+        let mut lfo = Lfo::from_config(
+            &LfoConfig {
+                id: 1,
+                sync: true,
+                timebase,
+                rate: 1.0.into(),
+                ..LfoConfig::default()
+            },
+            128,
+        );
+        let mut rig = Rig::new(&mut lfo);
+
+        connect_constant_pitch(&mut lfo, &mut rig, pitch);
+        rig.process(&mut lfo, triggered_at(0, 0), 0.25, block, true);
+
+        let expected = if timebase == Timebase::Pitch {
+            advance_pitch(pitch, 1.0, block)
+        } else {
+            advance_hz(Phase::ZERO, 1.0, block)
+        };
+        let transport = timebase.transport_phase(
+            if timebase == Timebase::Pitch {
+                pitch_to_freq(pitch)
+            } else {
+                1.0
+            },
+            &timeline(0.25),
+            0,
+        );
+
+        assert_ne!(expected, transport, "{timebase:?}");
+        assert_eq!(
+            voice_phases(&lfo, 0),
+            [expected; NUM_CHANNELS],
+            "{timebase:?}"
+        );
+    }
+}
+
+#[test]
 fn sync_leaves_a_running_voice_free() {
     let mut lfo = quarter_lfo(true, false);
     let mut rig = Rig::new(&mut lfo);
@@ -380,12 +440,12 @@ fn steal_phase_wins_over_sync() {
     assert_eq!(voice_phases(&lfo, 1), [expected; NUM_CHANNELS]);
 }
 
-fn sine_lfo(rate: Smp, phase_shift: Smp) -> TestLfo {
+fn sine_lfo(timebase: Timebase, rate: Smp, phase_shift: Smp) -> TestLfo {
     Lfo::from_config(
         &LfoConfig {
             id: 1,
             sync: true,
-            timebase: Timebase::Hertz,
+            timebase,
             rate: rate.into(),
             phase_shift: phase_shift.into(),
             segments: test_sine(),
@@ -395,37 +455,67 @@ fn sine_lfo(rate: Smp, phase_shift: Smp) -> TestLfo {
     )
 }
 
+fn connect_constant_pitch(lfo: &mut TestLfo, rig: &mut Rig, pitch: Smp) {
+    let mut source = TestLfo::new(2, 128);
+
+    rig.arena.allocate_slot(&mut source);
+
+    let slot = source.output_slot();
+
+    for voice_idx in 0..MAX_VOICES {
+        for channel_idx in 0..NUM_CHANNELS {
+            rig.arena
+                .sample_buffer_mut(slot, channel_idx, voice_idx)
+                .fill(pitch);
+        }
+    }
+
+    SynthModule::set_input_slots(
+        lfo,
+        &[InputSlots::Direct {
+            input_type: Input::Pitch(0),
+            slot,
+        }],
+    );
+}
+
 fn assert_edges_match(
-    block_lfo: &TestLfo,
-    block_rig: &Rig,
-    audio_lfo: &TestLfo,
-    audio_rig: &Rig,
+    (block_lfo, block_rig): (&TestLfo, &Rig),
+    (audio_lfo, audio_rig): (&TestLfo, &Rig),
     voice_idx: usize,
     offset: usize,
     len: usize,
+    timebase: Timebase,
 ) {
     assert_eq!(
         voice_phases(block_lfo, voice_idx),
-        voice_phases(audio_lfo, voice_idx)
+        voice_phases(audio_lfo, voice_idx),
+        "{timebase:?} phases"
     );
 
     for channel in 0..NUM_CHANNELS {
         let block_buf = block_rig.samples(block_lfo, channel, voice_idx);
         let audio_buf = audio_rig.samples(audio_lfo, channel, voice_idx);
 
-        assert_eq!(block_buf[offset], audio_buf[offset]);
-        assert_eq!(block_buf[len - 1], audio_buf[len - 1]);
+        assert_eq!(
+            block_buf[offset], audio_buf[offset],
+            "{timebase:?} first edge"
+        );
+        assert_eq!(
+            block_buf[len - 1],
+            audio_buf[len - 1],
+            "{timebase:?} last edge"
+        );
 
         if offset + 1 < len - 1 && audio_buf[offset + 1] != 0.0 {
-            assert_eq!(block_buf[offset + 1], 0.0);
+            assert_eq!(block_buf[offset + 1], 0.0, "{timebase:?} interior");
         }
     }
 }
 
-#[test]
-fn block_rate_matches_audio_rate_at_edges() {
-    let mut block_lfo = sine_lfo(-3.0, 0.25);
-    let mut audio_lfo = sine_lfo(-3.0, 0.25);
+fn assert_block_and_audio_edges_match(timebase: Timebase, rate: Smp, phase_shift: Smp) {
+    let mut block_lfo = sine_lfo(timebase, rate, phase_shift);
+    let mut audio_lfo = sine_lfo(timebase, rate, phase_shift);
 
     audio_lfo.set_needs_audio_rate(true);
     assert!(!block_lfo.needs_audio_rate);
@@ -433,36 +523,65 @@ fn block_rate_matches_audio_rate_at_edges() {
 
     let mut block_rig = Rig::new(&mut block_lfo);
     let mut audio_rig = Rig::new(&mut audio_lfo);
+    let pitch = note_to_pitch(60.0);
+
+    connect_constant_pitch(&mut block_lfo, &mut block_rig, pitch);
+    connect_constant_pitch(&mut audio_lfo, &mut audio_rig, pitch);
+
     let block = 64;
     let offset = 8;
 
     block_rig.process(&mut block_lfo, triggered_at(0, offset), 1.25, block, true);
     audio_rig.process(&mut audio_lfo, triggered_at(0, offset), 1.25, block, true);
     assert_edges_match(
-        &block_lfo, &block_rig, &audio_lfo, &audio_rig, 0, offset, block,
+        (&block_lfo, &block_rig),
+        (&audio_lfo, &audio_rig),
+        0,
+        offset,
+        block,
+        timebase,
     );
 
     block_rig.process(&mut block_lfo, PlayingVoice::new(0, 60), 2.0, block, false);
     audio_rig.process(&mut audio_lfo, PlayingVoice::new(0, 60), 2.0, block, false);
-    assert_edges_match(&block_lfo, &block_rig, &audio_lfo, &audio_rig, 0, 0, block);
+    assert_edges_match(
+        (&block_lfo, &block_rig),
+        (&audio_lfo, &audio_rig),
+        0,
+        0,
+        block,
+        timebase,
+    );
 
     block_rig.process(&mut block_lfo, triggered_at(0, block - 1), 2.5, block, true);
     audio_rig.process(&mut audio_lfo, triggered_at(0, block - 1), 2.5, block, true);
     assert_edges_match(
-        &block_lfo,
-        &block_rig,
-        &audio_lfo,
-        &audio_rig,
+        (&block_lfo, &block_rig),
+        (&audio_lfo, &audio_rig),
         0,
         block - 1,
         block,
+        timebase,
     );
 }
 
 #[test]
+fn block_rate_matches_audio_rate_at_edges() {
+    for (timebase, rate) in [
+        (Timebase::Hertz, -3.0),
+        (Timebase::Kilohertz, -0.003),
+        (Timebase::Pitch, 1.0),
+        (Timebase::Quarter, 1.0),
+        (Timebase::Eighth, 0.5),
+    ] {
+        assert_block_and_audio_edges_match(timebase, rate, 0.25);
+    }
+}
+
+#[test]
 fn block_rate_holds_one_rate_for_the_block() {
-    let mut block_lfo = sine_lfo(1.0, 0.2);
-    let mut audio_lfo = sine_lfo(1.0, 0.2);
+    let mut block_lfo = sine_lfo(Timebase::Hertz, 1.0, 0.2);
+    let mut audio_lfo = sine_lfo(Timebase::Hertz, 1.0, 0.2);
 
     block_lfo.set_rate(4.0.into());
     audio_lfo.set_rate(4.0.into());
@@ -558,4 +677,199 @@ fn needs_audio_rate_follows_paths_to_an_audio_module() {
     );
 
     assert!(!lfo_in(&spectral).needs_audio_rate);
+}
+
+fn process_engine(engine: &mut SynthEngine, samples: usize) {
+    let mut left = vec![0.0; samples];
+    let mut right = vec![0.0; samples];
+    let mut terminated = Vec::new();
+
+    engine.process(
+        samples,
+        false,
+        &DefaultTransport,
+        &mut terminated,
+        [&mut left[..], &mut right[..]],
+    );
+}
+
+fn pitch_lfo_engine(rate: Smp) -> SynthEngine {
+    patched(
+        vec![ModuleConfig::Lfo(Box::new(LfoConfig {
+            id: 3,
+            timebase: Timebase::Pitch,
+            rate: rate.into(),
+            ..LfoConfig::default()
+        }))],
+        vec![],
+    )
+}
+
+fn advance_pitch(pitch: Smp, rate: Smp, count: usize) -> Phase {
+    let mut rates = [rate * pitch_to_freq(pitch)];
+
+    Timebase::Pitch.map_phase_inc(&mut rates, 120.0, Phase::freq_phase_mult(SAMPLE_RATE));
+
+    let mut phase = Phase::ZERO;
+
+    for _ in 0..count {
+        phase += rates[0];
+    }
+
+    phase
+}
+
+#[test]
+fn pitch_timebase_prewires_the_fixed_pitch() {
+    let engine = pitch_lfo_engine(1.0);
+
+    assert!(engine.get_links().iter().any(|link| {
+        link.is_hidden()
+            && link.src() == PITCH_MODULE_ID
+            && link.dst() == InputId::new(Input::Pitch(0), 3)
+    }));
+}
+
+#[test]
+fn pitch_timebase_follows_the_note() {
+    let mut engine = pitch_lfo_engine(1.0);
+    let block = 64;
+    let midi = 60;
+
+    engine.handle_note_on(note(midi), 0);
+    process_engine(&mut engine, block);
+
+    let expected = advance_pitch(note_to_pitch(midi as Smp), 1.0, block);
+
+    assert_eq!(voice_phases(lfo_in(&engine), 0), [expected; NUM_CHANNELS]);
+}
+
+#[test]
+fn pitch_timebase_rate_scales_the_note_frequency() {
+    let mut engine = pitch_lfo_engine(2.0);
+    let block = 64;
+    let midi = 69;
+
+    engine.handle_note_on(note(midi), 0);
+    process_engine(&mut engine, block);
+
+    let expected = advance_pitch(note_to_pitch(midi as Smp), 2.0, block);
+    let unscaled = advance_pitch(note_to_pitch(midi as Smp), 1.0, block);
+
+    assert_eq!(voice_phases(lfo_in(&engine), 0), [expected; NUM_CHANNELS]);
+    assert_ne!(expected, unscaled);
+}
+
+#[test]
+fn pitch_timebase_tracks_a_higher_note() {
+    let mut low = pitch_lfo_engine(1.0);
+    let mut high = pitch_lfo_engine(1.0);
+    let block = 64;
+
+    low.handle_note_on(note(60), 0);
+    high.handle_note_on(note(72), 0);
+    process_engine(&mut low, block);
+    process_engine(&mut high, block);
+
+    let low_phase = voice_phases(lfo_in(&low), 0)[0].normalized();
+    let high_phase = voice_phases(lfo_in(&high), 0)[0].normalized();
+
+    assert!(high_phase > low_phase);
+}
+
+fn constant_lfo(level: Smp, bipolar: bool, smooth: Smp) -> TestLfo {
+    Lfo::from_config(
+        &LfoConfig {
+            id: 1,
+            rate: 0.0.into(),
+            bipolar,
+            smooth,
+            segments: RelSegments::from_points(&[(0.0, level), (1.0, level)], false),
+            ..LfoConfig::default()
+        },
+        128,
+    )
+}
+
+#[test]
+fn bipolar_remaps_the_unipolar_wave() {
+    let mut unipolar = constant_lfo(0.0, false, 0.0);
+    let mut bipolar = constant_lfo(0.0, true, 0.0);
+
+    unipolar.set_needs_audio_rate(true);
+    bipolar.set_needs_audio_rate(true);
+
+    let mut unipolar_rig = Rig::new(&mut unipolar);
+    let mut bipolar_rig = Rig::new(&mut bipolar);
+    let block = 16;
+
+    unipolar_rig.process(&mut unipolar, PlayingVoice::new(0, 60), 0.0, block, false);
+    bipolar_rig.process(&mut bipolar, PlayingVoice::new(0, 60), 0.0, block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let uni = unipolar_rig.samples(&unipolar, channel, 0);
+        let bi = bipolar_rig.samples(&bipolar, channel, 0);
+
+        for index in 0..block {
+            assert!((uni[index] - 0.0).abs() < 1e-5);
+            assert!((bi[index] + 1.0).abs() < 1e-5);
+        }
+    }
+}
+
+#[test]
+fn bipolar_edges_match_between_block_and_audio_rate() {
+    let mut unipolar = sine_lfo(Timebase::Hertz, 1.0, 0.0);
+    let mut block_lfo = sine_lfo(Timebase::Hertz, 1.0, 0.0);
+    let mut audio_lfo = sine_lfo(Timebase::Hertz, 1.0, 0.0);
+
+    block_lfo.set_bipolar(true);
+    audio_lfo.set_bipolar(true);
+    unipolar.set_needs_audio_rate(true);
+    audio_lfo.set_needs_audio_rate(true);
+
+    let mut unipolar_rig = Rig::new(&mut unipolar);
+    let mut block_rig = Rig::new(&mut block_lfo);
+    let mut audio_rig = Rig::new(&mut audio_lfo);
+    let block = 64;
+
+    unipolar_rig.process(&mut unipolar, PlayingVoice::new(0, 60), 1.25, block, false);
+    block_rig.process(&mut block_lfo, PlayingVoice::new(0, 60), 1.25, block, false);
+    audio_rig.process(&mut audio_lfo, PlayingVoice::new(0, 60), 1.25, block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let uni = unipolar_rig.samples(&unipolar, channel, 0);
+        let block_buf = block_rig.samples(&block_lfo, channel, 0);
+        let audio_buf = audio_rig.samples(&audio_lfo, channel, 0);
+
+        assert_eq!(block_buf[0], audio_buf[0]);
+        assert_eq!(block_buf[block - 1], audio_buf[block - 1]);
+        assert!((block_buf[0] - (uni[0] * 2.0 - 1.0)).abs() < 1e-5);
+        assert!((block_buf[block - 1] - (uni[block - 1] * 2.0 - 1.0)).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn block_rate_skips_the_output_smoother() {
+    let mut block_lfo = constant_lfo(1.0, false, super::MAX_SMOOTH);
+    let mut audio_lfo = constant_lfo(1.0, false, super::MAX_SMOOTH);
+
+    audio_lfo.set_needs_audio_rate(true);
+
+    let mut block_rig = Rig::new(&mut block_lfo);
+    let mut audio_rig = Rig::new(&mut audio_lfo);
+    let block = 32;
+
+    block_rig.process(&mut block_lfo, PlayingVoice::new(0, 60), 0.0, block, false);
+    audio_rig.process(&mut audio_lfo, PlayingVoice::new(0, 60), 0.0, block, false);
+
+    for channel in 0..NUM_CHANNELS {
+        let block_buf = block_rig.samples(&block_lfo, channel, 0);
+        let audio_buf = audio_rig.samples(&audio_lfo, channel, 0);
+
+        assert_eq!(block_buf[0], 1.0);
+        assert_eq!(block_buf[block - 1], 1.0);
+        assert_eq!(block_buf[1], 0.0);
+        assert!((audio_buf[0] - 1.0).abs() > 0.5);
+    }
 }

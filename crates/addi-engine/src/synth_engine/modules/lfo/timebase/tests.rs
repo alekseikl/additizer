@@ -23,6 +23,7 @@ fn one_cycle_per_unit_at_120_bpm() {
     let cases = [
         (Timebase::Hertz, 1.0),
         (Timebase::Kilohertz, 1_000.0),
+        (Timebase::Pitch, 1.0),
         (Timebase::Bar, 0.5),
         (Timebase::Half, 1.0),
         (Timebase::Quarter, 2.0),
@@ -50,6 +51,18 @@ fn one_cycle_per_unit_at_120_bpm() {
 }
 
 #[test]
+fn note_timebases_are_the_musical_units() {
+    for timebase in Timebase::ALL {
+        let note = !matches!(
+            timebase,
+            Timebase::Hertz | Timebase::Kilohertz | Timebase::Pitch | Timebase::Hold
+        );
+
+        assert_eq!(timebase.is_note(), note, "{timebase:?}");
+    }
+}
+
+#[test]
 fn labels_follow_the_menu() {
     let labels: Vec<_> = Timebase::ALL
         .iter()
@@ -61,6 +74,7 @@ fn labels_follow_the_menu() {
         [
             "Hertz",
             "Kilohertz",
+            "Pitch",
             "Bar",
             "Half note",
             "Quarter note",
@@ -98,6 +112,7 @@ fn musical_rate_is_a_period_and_absolute_rate_is_a_frequency() {
 
     assert_hz(Timebase::Hertz, 2.5, 90.0, 2.5);
     assert_hz(Timebase::Kilohertz, -0.25, 90.0, -250.0);
+    assert_hz(Timebase::Pitch, 2.5, 90.0, 2.5);
     assert_hz(Timebase::Hold, -40.0, 120.0, 0.0);
 }
 
@@ -108,6 +123,7 @@ fn tempo_scales_musical_units_only() {
     assert_hz(Timebase::Quarter, 1.0, 90.0, 1.5);
     assert_hz(Timebase::Hertz, 3.0, 60.0, 3.0);
     assert_hz(Timebase::Kilohertz, 0.01, 200.0, 10.0);
+    assert_hz(Timebase::Pitch, 3.0, 60.0, 3.0);
     assert_hz(Timebase::Hold, 3.0, 200.0, 0.0);
 }
 
@@ -116,7 +132,12 @@ fn phase_scale_multiplies_the_increment() {
     let tempo = 120.0;
     let phase_scale = 48_000.0;
 
-    for timebase in [Timebase::Hertz, Timebase::Quarter, Timebase::Hold] {
+    for timebase in [
+        Timebase::Hertz,
+        Timebase::Pitch,
+        Timebase::Quarter,
+        Timebase::Hold,
+    ] {
         for rate in [2.0, 0.0, -0.5, 0.02] {
             let unit = phase_inc(timebase, rate, tempo, 1.0);
             let scaled = phase_inc(timebase, rate, tempo, phase_scale);
@@ -201,6 +222,7 @@ fn transport_phase_follows_beats_and_seconds() {
     assert_phase(Timebase::Hertz, 2.0, &seconds(0.25), 0, 0.5);
     assert_phase(Timebase::Hertz, -1.0, &seconds(0.25), 0, 0.75);
     assert_phase(Timebase::Kilohertz, 1.0, &seconds(0.0005), 0, 0.5);
+    assert_phase(Timebase::Pitch, 2.0, &seconds(0.25), 0, 0.5);
     assert_phase(Timebase::Hold, 4.0, &seconds(3.0), 0, 0.0);
     assert_phase(Timebase::Quarter, 1.0, &HostTimeline::default(), 0, 0.0);
 
@@ -223,6 +245,7 @@ fn steady_rate_matches_integrated_increments() {
     for timebase in [
         Timebase::Hertz,
         Timebase::Kilohertz,
+        Timebase::Pitch,
         Timebase::Quarter,
         Timebase::Eighth,
         Timebase::Hold,
