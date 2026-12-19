@@ -25,7 +25,7 @@ const DRAG_HANDLE: &str = "☰";
 const REMOVE_ICON: &str = "❌";
 const REMOVE_TINT: Color32 = Color32::from_rgb(0xe0, 0x6a, 0x6a);
 const BAND_DRAG_TINT: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
-const RESPONSE_MIN_HEIGHT: f32 = 160.0;
+const RESPONSE_HEIGHT: f32 = 160.0;
 const RESPONSE_PADDING: f32 = 4.0;
 
 #[derive(Clone, Copy)]
@@ -57,6 +57,19 @@ impl SvfEqUi {
             .num_columns(4)
             .spacing([8.0, 8.0])
             .show(ui, |ui| {
+                ui.label("Mode");
+                let mut mode = eq_bridge.config().mode;
+                ComboBox::from_id_salt(("svf-eq-mode", module_id))
+                    .selected_text(mode.label())
+                    .show_ui(ui, |ui| {
+                        for option in EqMode::ALL {
+                            ui.selectable_value(&mut mode, option, option.label());
+                        }
+                    });
+                if mode != eq_bridge.config().mode {
+                    eq_bridge.set_mode(mode);
+                }
+
                 ui.label("Position");
                 let mut position = eq_bridge.config().position;
                 if ui
@@ -70,20 +83,16 @@ impl SvfEqUi {
                 {
                     eq_bridge.set_param(Input::Position(0), position);
                 }
-
-                ui.label("Mode");
-                let mut mode = eq_bridge.config().mode;
-                ComboBox::from_id_salt(("svf-eq-mode", module_id))
-                    .selected_text(mode.label())
-                    .show_ui(ui, |ui| {
-                        for option in EqMode::ALL {
-                            ui.selectable_value(&mut mode, option, option.label());
-                        }
-                    });
-                if mode != eq_bridge.config().mode {
-                    eq_bridge.set_mode(mode);
-                }
                 ui.end_row();
+
+                ui.label("Keytrack");
+                let mut keytrack = eq_bridge.config().keytrack;
+                if ui
+                    .add(Slider::mono(&mut keytrack, 0.0..=1.0, None).default(0.0))
+                    .changed()
+                {
+                    eq_bridge.set_keytrack(keytrack);
+                }
 
                 ui.label("Cutoff");
                 let mut cutoff = eq_bridge.config().cutoff;
@@ -101,15 +110,6 @@ impl SvfEqUi {
                 {
                     eq_bridge.set_param(Input::Cutoff(0), cutoff);
                 }
-
-                ui.label("Keytrack");
-                let mut keytrack = eq_bridge.config().keytrack;
-                if ui
-                    .add(Slider::mono(&mut keytrack, 0.0..=1.0, None).default(0.0))
-                    .changed()
-                {
-                    eq_bridge.set_keytrack(keytrack);
-                }
                 ui.end_row();
             });
 
@@ -126,7 +126,7 @@ impl SvfEqUi {
         let mut rows = Vec::with_capacity(band_count);
 
         ui.horizontal_top(|ui| {
-            let grid_response = Grid::new(("svf_eq_filters", module_id))
+            Grid::new(("svf_eq_filters", module_id))
                 .num_columns(6)
                 .min_col_width(0.0)
                 .spacing([8.0, 6.0])
@@ -222,15 +222,14 @@ impl SvfEqUi {
                             });
                         }
                     }
-                })
-                .response;
+                });
 
             ui.add_space(8.0);
 
-            let height = grid_response.rect.height().max(RESPONSE_MIN_HEIGHT);
             let width = ui.available_width();
             if width > 0.0 {
-                let (response, painter) = ui.allocate_painter(vec2(width, height), Sense::hover());
+                let (response, painter) =
+                    ui.allocate_painter(vec2(width, RESPONSE_HEIGHT), Sense::hover());
                 let rect = response.rect.shrink2(vec2(0.0, RESPONSE_PADDING));
                 if rect.is_positive() && ui.is_rect_visible(rect) {
                     let filters = &eq_bridge.config().filters;
@@ -255,22 +254,13 @@ impl SvfEqUi {
         } else if let Some((from, to)) = moved {
             eq_bridge.edit(EqEdit::MoveFilter { from, to });
         }
-
-        ui.add_space(8.0);
-
-        if ui
-            .add_enabled(band_count < MAX_EQ_FILTERS, Button::new("Add filter"))
-            .clicked()
-        {
-            eq_bridge.edit(EqEdit::AddFilter(SvfType::Peaking, EqFilter::default()));
-        }
     }
 
     fn frame_controls(&self, eq: &mut SvfEqUiBridge, frame: &mut usize, ui: &mut Ui) {
         let count = eq.config().filters.frames().len();
         *frame = (*frame).min(count - 1);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Edit frame");
+            ui.label("Frame");
             ComboBox::from_id_salt(("svf-eq-frame", self.module_id))
                 .width(64.0)
                 .selected_text(format!("{} / {count}", *frame + 1))
@@ -303,6 +293,13 @@ impl SvfEqUi {
                     Input::Position(0),
                     (*frame as Smp / (count - 1) as Smp).into(),
                 );
+            }
+            let band_count = eq.config().filters.types().len();
+            if ui
+                .add_enabled(band_count < MAX_EQ_FILTERS, Button::new("Add filter"))
+                .clicked()
+            {
+                eq.edit(EqEdit::AddFilter(SvfType::Peaking, EqFilter::default()));
             }
         });
     }
