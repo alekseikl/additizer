@@ -44,7 +44,10 @@ impl LfoUi {
             .style(taffy::Style {
                 display: taffy::Display::Grid,
                 grid_template_columns: vec![auto(); 6],
-                gap: length(8.0),
+                gap: Size {
+                    width: length(16.0),
+                    height: length(8.0),
+                },
                 align_items: taffy::AlignItems::CENTER,
                 ..Default::default()
             })
@@ -95,29 +98,23 @@ impl LfoUi {
                     }
                 });
 
-                tui.style(taffy::Style {
-                    grid_column: span(2),
-                    ..Default::default()
-                })
-                .ui(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(timebase.is_note(), Checkbox::new(&mut sync, "Sync"))
-                            .on_hover_text("Sync to the host timeline")
-                            .changed()
-                        {
-                            lfo_bridge.set_sync(sync);
-                        }
+                tui.wrap_mode(TextWrapMode::Extend).ui(|ui| {
+                    if ui
+                        .add_enabled(timebase.is_note(), Checkbox::new(&mut sync, "Sync"))
+                        .on_hover_text("Sync to the host timeline")
+                        .changed()
+                    {
+                        lfo_bridge.set_sync(sync);
+                    }
+                });
 
-                        ui.add_space(8.0);
-
-                        if ui
-                            .add(Checkbox::new(&mut steal_phase, "Steal phase"))
-                            .changed()
-                        {
-                            lfo_bridge.set_steal_phase(steal_phase);
-                        }
-                    });
+                tui.wrap_mode(TextWrapMode::Extend).ui(|ui| {
+                    if ui
+                        .add(Checkbox::new(&mut steal_phase, "Steal phase"))
+                        .changed()
+                    {
+                        lfo_bridge.set_steal_phase(steal_phase);
+                    }
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend).label("Smooth");

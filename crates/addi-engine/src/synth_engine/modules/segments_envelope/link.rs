@@ -11,6 +11,8 @@ pub enum UiEvent {
     StealLevel(bool),
     KeepVoiceAlive(bool),
     Timebase(Timebase),
+    Bipolar(bool),
+    Smooth(Smp),
 }
 
 pub trait SegmentsEnvelopeAudioEnd: Send {
@@ -26,6 +28,8 @@ pub trait SegmentsEnvelopeUiEnd: Send {
     fn set_steal_level(&mut self, value: bool) -> bool;
     fn set_keep_voice_alive(&mut self, value: bool) -> bool;
     fn set_timebase(&mut self, timebase: Timebase) -> bool;
+    fn set_bipolar(&mut self, value: bool) -> bool;
+    fn set_smooth(&mut self, value: Smp) -> bool;
 }
 
 pub trait SegmentsEnvelopeLinks: Send {

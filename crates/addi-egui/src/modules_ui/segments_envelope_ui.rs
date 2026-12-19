@@ -1,13 +1,16 @@
 use addi_ui_backend::ui_bridge::modules::segments_envelope::{
     SegmentsEnvelopeUiBridge, SegmentsEnvelopeViewCfg,
 };
-use egui::{Checkbox, ComboBox, Grid, Ui};
+use egui::{Checkbox, ComboBox, TextWrapMode, Ui};
+use egui_taffy::{TuiBuilderLogic, taffy, tui};
+use taffy::prelude::*;
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor,
+    ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor, slider::Slider,
     stereo_input::StereoInput,
 };
-use addi_engine::segments_envelope::Timebase;
+use addi_dsp::Units;
+use addi_engine::segments_envelope::{MAX_SMOOTH, Timebase};
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -40,6 +43,140 @@ impl SegmentsEnvelopeUi {
         ));
         ui.add_space(12.0);
 
+        let mut rate = envelope_bridge.config().rate;
+        let mut phase_shift = envelope_bridge.config().phase_shift;
+        let mut steal_level = envelope_bridge.config().steal_level;
+        let mut keep_voice_alive = envelope_bridge.config().keep_voice_alive;
+        let has_release = envelope_bridge
+            .config()
+            .segments
+            .release_point_idx()
+            .is_some();
+        let mut timebase = envelope_bridge.config().timebase;
+        let mut bipolar = envelope_bridge.config().bipolar;
+        let mut smooth = envelope_bridge.config().smooth;
+
+        tui(
+            ui,
+            ui.scope_id().with(("segments_envelope_grid", module_id)),
+        )
+        .style(taffy::Style {
+            display: taffy::Display::Grid,
+            grid_template_columns: vec![auto(); 6],
+            gap: Size {
+                width: length(16.0),
+                height: length(8.0),
+            },
+            align_items: taffy::AlignItems::CENTER,
+            ..Default::default()
+        })
+        .show(|tui| {
+            tui.wrap_mode(TextWrapMode::Extend).label("Timebase");
+            tui.ui(|ui| {
+                ComboBox::from_id_salt(("segments-envelope-timebase", module_id))
+                    .selected_text(timebase.label())
+                    .show_ui(ui, |ui| {
+                        for option in Timebase::ALL {
+                            if ui
+                                .selectable_value(&mut timebase, option, option.label())
+                                .clicked()
+                            {
+                                envelope_bridge.set_timebase(option);
+                            }
+                        }
+                    });
+            });
+
+            tui.wrap_mode(TextWrapMode::Extend).label("Rate");
+            tui.ui(|ui| {
+                if ui
+                    .add(StereoInput::new(
+                        Input::Rate(0),
+                        module_id,
+                        &mut rate,
+                        bridge,
+                    ))
+                    .on_hover_text("Length of one pass, in the selected unit.")
+                    .changed()
+                {
+                    envelope_bridge.set_param(Input::Rate(0), rate);
+                }
+            });
+
+            tui.wrap_mode(TextWrapMode::Extend).label("Phase");
+            tui.ui(|ui| {
+                if ui
+                    .add(
+                        StereoInput::new(Input::Phase(0), module_id, &mut phase_shift, bridge)
+                            .slider(|slider| slider.without_inverse()),
+                    )
+                    .on_hover_text(
+                        "Starting point on the curve, from 0 to 1. Applied when the voice is triggered.",
+                    )
+                    .changed()
+                {
+                    envelope_bridge.set_param(Input::Phase(0), phase_shift);
+                }
+            });
+
+            tui.wrap_mode(TextWrapMode::Extend).ui(|ui| {
+                if ui
+                    .add(Checkbox::new(&mut steal_level, "Steal level"))
+                    .on_hover_text("New voice starts from the previous envelope level")
+                    .changed()
+                {
+                    envelope_bridge.set_steal_level(steal_level);
+                }
+            });
+
+            tui.wrap_mode(TextWrapMode::Extend).ui(|ui| {
+                if ui
+                    .add_enabled(
+                        has_release,
+                        Checkbox::new(&mut keep_voice_alive, "Keep alive"),
+                    )
+                    .on_hover_text("Keeps the voice alive until the release finishes")
+                    .on_disabled_hover_text(
+                        "Set a release point to hold the voice through the release",
+                    )
+                    .changed()
+                {
+                    envelope_bridge.set_keep_voice_alive(keep_voice_alive);
+                }
+            });
+
+            tui.wrap_mode(TextWrapMode::Extend).label("Smooth");
+            tui.ui(|ui| {
+                if ui
+                    .add(
+                        Slider::mono(&mut smooth, 0.0..=MAX_SMOOTH, None)
+                            .default(0.0)
+                            .skew(2.0)
+                            .units(Units::Time),
+                    )
+                    .changed()
+                {
+                    envelope_bridge.set_smooth(smooth);
+                }
+            });
+
+            tui.style(taffy::Style {
+                grid_column: span(2),
+                ..Default::default()
+            })
+            .ui(|ui| {
+                if ui
+                    .add(Checkbox::new(&mut bipolar, "Bipolar"))
+                    .on_hover_text("Remaps [0, 1] into [-1, 1]")
+                    .changed()
+                {
+                    envelope_bridge.set_bipolar(bipolar);
+                }
+            });
+        });
+
+        ui.add_space(12.0);
+
         let playhead = if bridge.has_active_voices() {
             let playhead = envelope_bridge.playhead();
             Some([
@@ -67,90 +204,6 @@ impl SegmentsEnvelopeUi {
                 tool: self.editor.segment_tool(),
             };
         }
-
-        ui.add_space(12.0);
-
-        let mut rate = envelope_bridge.config().rate;
-        let mut phase_shift = envelope_bridge.config().phase_shift;
-        let mut steal_level = envelope_bridge.config().steal_level;
-        let mut keep_voice_alive = envelope_bridge.config().keep_voice_alive;
-        let has_release = envelope_bridge
-            .config()
-            .segments
-            .release_point_idx()
-            .is_some();
-        let mut timebase = envelope_bridge.config().timebase;
-
-        Grid::new("segments_envelope_grid")
-            .num_columns(3)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Rate")
-                    .on_hover_text("Length of one pass, in the selected unit.");
-                if ui
-                    .add(StereoInput::new(Input::Rate(0), module_id, &mut rate, bridge))
-                    .changed()
-                {
-                    envelope_bridge.set_param(Input::Rate(0), rate);
-                }
-
-                ui.horizontal(|ui| {
-                    ui.label("Timebase");
-                    ComboBox::from_id_salt(("segments-envelope-timebase", module_id))
-                        .selected_text(timebase.label())
-                        .show_ui(ui, |ui| {
-                            for option in Timebase::ALL {
-                                if ui
-                                    .selectable_value(&mut timebase, option, option.label())
-                                    .clicked()
-                                {
-                                    envelope_bridge.set_timebase(option);
-                                }
-                            }
-                        });
-                });
-                ui.end_row();
-
-                ui.label("Phase").on_hover_text(
-                    "Starting point on the curve, from 0 to 1. Applied when the voice is triggered.",
-                );
-                if ui
-                    .add(
-                        StereoInput::new(Input::Phase(0), module_id, &mut phase_shift, bridge)
-                            .slider(|slider| slider.without_inverse()),
-                    )
-                    .changed()
-                {
-                    envelope_bridge.set_param(Input::Phase(0), phase_shift);
-                }
-
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(Checkbox::new(&mut steal_level, "Steal level"))
-                        .on_hover_text("New voice starts from the previous envelope level")
-                        .changed()
-                    {
-                        envelope_bridge.set_steal_level(steal_level);
-                    }
-
-                    ui.add_space(8.0);
-
-                    if ui
-                        .add_enabled(
-                            has_release,
-                            Checkbox::new(&mut keep_voice_alive, "Keep alive"),
-                        )
-                        .on_hover_text("Keeps the voice alive until the release finishes")
-                        .on_disabled_hover_text(
-                            "Set a release point to hold the voice through the release",
-                        )
-                        .changed()
-                    {
-                        envelope_bridge.set_keep_voice_alive(keep_voice_alive);
-                    }
-                });
-                ui.end_row();
-            });
     }
 }
 

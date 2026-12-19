@@ -5,8 +5,8 @@ mod link;
 pub mod stub;
 mod timebase;
 
-pub use config::SegmentsEnvelopeConfig;
 use config::{MAX_PHASE_SHIFT, MAX_RATE, MIN_PHASE_SHIFT, MIN_RATE};
+pub use config::{MAX_SMOOTH, SegmentsEnvelopeConfig};
 pub use link::{
     SegmentsEnvelopeAudioEnd, SegmentsEnvelopeLinks, SegmentsEnvelopeUiEnd, SegmentsEnvelopeUiLink,
     UiEvent,
@@ -14,6 +14,7 @@ pub use link::{
 pub use timebase::Timebase;
 
 use addi_dsp::{
+    filters::ctrl_filter::{CtrlFilter, CtrlFilterCoeffs},
     segments::{
         SpanOut,
         rel_segments::{RelSegments, SegPoint},
@@ -24,6 +25,8 @@ use addi_dsp::{
 use crate::synth_engine::{
     Input, ModuleId, Smp, StereoSample,
     buffer::{VoicesLayout, new_voices_layout},
+    fast_math::to_bipolar_wide,
+    map_in_place,
     routing::{
         ControlRouterType, DataType, InputMeta, InputSlots, MixedSlots, ProcessContext,
         RouterFactory, SamplesOutput, Units, VoiceEvent, VoiceTarget,
@@ -54,6 +57,8 @@ struct Params {
     steal_level: bool,
     keep_voice_alive: bool,
     timebase: Timebase,
+    bipolar: bool,
+    smooth: Smp,
 }
 
 impl Params {
@@ -63,6 +68,8 @@ impl Params {
             steal_level: c.steal_level,
             keep_voice_alive: c.keep_voice_alive,
             timebase: c.timebase,
+            bipolar: c.bipolar,
+            smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
         }
     }
 }
@@ -182,6 +189,9 @@ pub struct SegmentsEnvelope<L: SegmentsEnvelopeLinks = stub::Links> {
     id: ModuleId,
     params: Params,
     channel_params: [ChannelParams; NUM_CHANNELS],
+    smoothers: VoicesLayout<CtrlFilter>,
+    /// `None` disables smoothing. Set when the smooth time is below the Nyquist limit.
+    coeffs: Option<CtrlFilterCoeffs>,
     audio_end: L::AudioEnd,
     ui_end: Option<L::UiEnd>,
     inputs: Inputs,
@@ -220,6 +230,8 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
             channel_params: array::from_fn(|channel_idx| {
                 ChannelParams::from_config(config, channel_idx)
             }),
+            smoothers: new_voices_layout(),
+            coeffs: None,
             audio_end,
             ui_end,
             inputs: Inputs::default(),
@@ -237,6 +249,8 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
             timebase: self.params.timebase,
             rate: get_stereo_param!(self, rate),
             phase_shift: get_stereo_param!(self, phase_shift),
+            bipolar: self.params.bipolar,
+            smooth: self.params.smooth,
             segments: self.params.segments.clone(),
         }
     }
@@ -244,6 +258,8 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
     set_mono_param!(set_steal_level, steal_level, bool);
     set_mono_param!(set_keep_voice_alive, keep_voice_alive, bool);
     set_mono_param!(set_timebase, timebase, Timebase);
+    set_mono_param!(set_bipolar, bipolar, bool);
+    set_mono_param!(set_smooth, smooth, Smp, smooth.sanitized(0.0, MAX_SMOOTH));
 
     set_stereo_param!(set_rate, rate, rate.sanitized(MIN_RATE, MAX_RATE));
     set_stereo_param!(
@@ -538,7 +554,7 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
             }
         }
 
-        ctx.voice.last_level = ctx.output.last().copied().unwrap_or_default();
+        ctx.voice.last_level = ctx.output[ctx.output.len() - 1];
 
         if router.need_update_ui() {
             self.audio_end.update_phase(
@@ -547,10 +563,34 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelope<L> {
                 Self::playhead_level(ctx.segments, ctx.voice),
             );
         }
+
+        let output = &mut *ctx.output;
+        let audio_rate = ctx.audio_rate;
+
+        if self.params.bipolar {
+            if audio_rate {
+                map_in_place(output, to_bipolar_wide);
+            } else {
+                let last = output.len() - 1;
+                output[0] = output[0].to_bipolar();
+                if last > 0 {
+                    output[last] = output[last].to_bipolar();
+                }
+            }
+        }
+
+        if audio_rate && let Some(g) = self.coeffs.map(|coeffs| coeffs.g) {
+            self.smoothers
+                .at_mut(channel_idx, voice_idx)
+                .process(g, output, router.triggered());
+        }
     }
 
     pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.control(self.id, self.output_slot)
+            .for_module(|rf| {
+                self.coeffs = CtrlFilter::coeffs(self.params.smooth, rf.params().sample_rate);
+            })
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);
             });
@@ -657,6 +697,8 @@ impl<L: SegmentsEnvelopeLinks> SynthModule for SegmentsEnvelope<L> {
                 UiEvent::StealLevel(value) => self.set_steal_level(value),
                 UiEvent::KeepVoiceAlive(value) => self.set_keep_voice_alive(value),
                 UiEvent::Timebase(timebase) => self.set_timebase(timebase),
+                UiEvent::Bipolar(value) => self.set_bipolar(value),
+                UiEvent::Smooth(value) => self.set_smooth(value),
             }
         }
     }
