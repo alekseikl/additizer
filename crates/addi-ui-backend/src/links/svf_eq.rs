@@ -2,7 +2,7 @@ use triple_buffer::triple_buffer;
 
 use addi_engine::{Input, Smp, StereoSample, UI_TO_AUDIO_RING_CAPACITY};
 
-use addi_engine::svf_eq::{EqEdit, SvfEqAudioEnd, SvfEqLinks, SvfEqUiEnd, UiEvent};
+use addi_engine::svf_eq::{EqEdit, EqMode, SvfEqAudioEnd, SvfEqLinks, SvfEqUiEnd, UiEvent};
 
 pub struct UiEnd {
     tx: rtrb::Producer<UiEvent>,
@@ -16,6 +16,10 @@ impl SvfEqUiEnd for UiEnd {
 
     fn set_param(&mut self, input: Input, value: StereoSample) -> bool {
         self.tx.push(UiEvent::InputParam { input, value }).is_ok()
+    }
+
+    fn set_mode(&mut self, value: EqMode) -> bool {
+        self.tx.push(UiEvent::Mode(value)).is_ok()
     }
 
     fn set_keytrack(&mut self, value: Smp) -> bool {

@@ -298,6 +298,18 @@ fn svf_eq_adds_edits_and_saves_the_same_frames_as_the_engine() {
         assert!(eq.edit(EqEdit::AddFilter(SvfType::HighShelf24, EqFilter::default())));
         assert!(eq.edit(EqEdit::MoveFilter { from: 1, to: 0 }));
         assert!(eq.edit(EqEdit::RemoveFilter(1)));
+        assert!(eq.edit(EqEdit::SetType {
+            index: 0,
+            filter_type: SvfType::LowPass24,
+        }));
+        assert_eq!(
+            eq.config().filters.frames()[0][0].pre_q,
+            addi_dsp::filters::control::pre_q_from_q(eq.config().filters.frames()[0][0].q)
+        );
+        assert!(eq.edit(EqEdit::SetType {
+            index: 0,
+            filter_type: SvfType::HighShelf24,
+        }));
         assert!(eq.edit(EqEdit::SetParams {
             frame: 1,
             index: 0,
@@ -310,6 +322,7 @@ fn svf_eq_adds_edits_and_saves_the_same_frames_as_the_engine() {
         eq.set_param(Input::Position(0), StereoSample::new(0.25, 1.5));
         eq.set_param(Input::Cutoff(0), StereoSample::new(-1.0, 1.0));
         eq.set_keytrack(0.75);
+        eq.set_mode(addi_engine::svf_eq::EqMode::Parallel);
     });
     sync(&mut harness);
     let preset = harness.preset();
@@ -330,6 +343,7 @@ fn svf_eq_adds_edits_and_saves_the_same_frames_as_the_engine() {
     let saved = get_eq(preset.engine);
     let live = get_eq(harness.engine.get_config());
     assert_eq!(live.position, StereoSample::new(0.25, 1.0));
+    assert_eq!(live.mode, addi_engine::svf_eq::EqMode::Parallel);
     assert_eq!(live.filters.types(), &[SvfType::HighShelf24]);
     assert_eq!(
         live.filters.frames()[1][0].pre_q,

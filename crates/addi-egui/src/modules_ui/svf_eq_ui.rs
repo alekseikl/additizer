@@ -15,7 +15,7 @@ use crate::{
 use addi_dsp::{DisplayUnits, Units, filters::svf::SvfType};
 use addi_engine::{
     Input, ModuleId, ModuleType, Smp,
-    svf_eq::{EqEdit, EqFilter, MAX_EQ_FILTERS, MAX_EQ_FRAMES},
+    svf_eq::{EqEdit, EqFilter, EqMode, MAX_EQ_FILTERS, MAX_EQ_FRAMES},
 };
 use addi_ui_backend::ui_bridge::{
     ModuleBridge, ModuleViewCfg, UiBridge, modules::svf_eq::SvfEqUiBridge,
@@ -69,6 +69,19 @@ impl SvfEqUi {
                     .changed()
                 {
                     eq_bridge.set_param(Input::Position(0), position);
+                }
+
+                ui.label("Mode");
+                let mut mode = eq_bridge.config().mode;
+                ComboBox::from_id_salt(("svf-eq-mode", module_id))
+                    .selected_text(mode.label())
+                    .show_ui(ui, |ui| {
+                        for option in EqMode::ALL {
+                            ui.selectable_value(&mut mode, option, option.label());
+                        }
+                    });
+                if mode != eq_bridge.config().mode {
+                    eq_bridge.set_mode(mode);
                 }
                 ui.end_row();
 
@@ -229,6 +242,7 @@ impl SvfEqUi {
                             .iter()
                             .copied()
                             .zip(filters.frames()[frame].iter().copied()),
+                        eq_bridge.config().mode,
                     );
                 }
             }

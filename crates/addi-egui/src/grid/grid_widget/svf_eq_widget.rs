@@ -73,7 +73,7 @@ impl SvfEqWidget {
             })
             .collect();
 
-        self.plot.paint(ui.painter(), rect, bands);
+        self.plot.paint(ui.painter(), rect, bands, config.mode);
     }
 }
 

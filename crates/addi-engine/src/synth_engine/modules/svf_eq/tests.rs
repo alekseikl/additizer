@@ -1,5 +1,5 @@
 use super::*;
-use addi_dsp::filters::control::MIN_PRE_Q;
+use addi_dsp::filters::control::{MIN_PRE_Q, pre_q_from_q};
 use addi_dsp::filters::svf::SvfType;
 
 #[test]
@@ -73,13 +73,90 @@ fn preset_round_trips_without_spectral_controls() {
     config
         .filters
         .apply(EqEdit::AddFilter(SvfType::Peaking, EqFilter::default()));
+    config.mode = EqMode::Parallel;
     let json = serde_json::to_value(&config).unwrap();
     for field in ["linear_phase", "q_cutoff", "q_rolloff", "output_level"] {
         assert!(json.get(field).is_none());
     }
     let decoded = serde_json::from_value(json.clone()).unwrap();
     let module = <SvfEq>::from_config(&decoded, 32);
+    assert_eq!(module.get_config().mode, EqMode::Parallel);
     assert_eq!(serde_json::to_value(module.get_config()).unwrap(), json);
+}
+
+#[test]
+fn default_pre_q_follows_default_q() {
+    let band = EqFilter::default();
+    assert_eq!(band.q, addi_dsp::filters::control::ZERO_RESONANCE_Q);
+    assert_eq!(band.pre_q, pre_q_from_q(band.q));
+}
+
+#[test]
+fn changing_filter_type_refreshes_pre_q_from_q_in_every_frame() {
+    let mut filters = EqFilters::default();
+    assert!(filters.apply(EqEdit::AddFrame { copy_from: 0 }));
+    assert!(filters.apply(EqEdit::SetParams {
+        frame: 0,
+        index: 0,
+        params: EqFilter {
+            q: 4.0,
+            pre_q: 1.0,
+            ..Default::default()
+        },
+    }));
+    assert!(filters.apply(EqEdit::SetParams {
+        frame: 1,
+        index: 0,
+        params: EqFilter {
+            q: 2.0,
+            pre_q: 1.0,
+            ..Default::default()
+        },
+    }));
+
+    assert!(filters.apply(EqEdit::SetType {
+        index: 0,
+        filter_type: SvfType::LowPass24,
+    }));
+
+    assert_eq!(filters.types(), &[SvfType::LowPass24]);
+    assert_eq!(filters.frames()[0][0].q, 4.0);
+    assert_eq!(filters.frames()[1][0].q, 2.0);
+    assert_eq!(filters.frames()[0][0].pre_q, pre_q_from_q(4.0));
+    assert_eq!(filters.frames()[1][0].pre_q, pre_q_from_q(2.0));
+
+    let mut one_frame = EqFilters::default();
+    assert!(one_frame.apply(EqEdit::SetParams {
+        frame: 0,
+        index: 0,
+        params: EqFilter {
+            q: 4.0,
+            pre_q: 1.0,
+            ..Default::default()
+        },
+    }));
+    assert!(one_frame.apply(EqEdit::SetType {
+        index: 0,
+        filter_type: SvfType::LowPass24,
+    }));
+    let mut eq = <SvfEq>::from_config(
+        &SvfEqConfig {
+            filters: one_frame,
+            ..Default::default()
+        },
+        3,
+    );
+    eq.buffers.prepare_lane(&eq.params.filters, 0, 0, 3);
+    assert_eq!(&*eq.buffers.band.k[0], &[0.25; 3]);
+    assert_eq!(&*eq.buffers.band.pre_k[0], &[pre_q_from_q(4.0).recip(); 3]);
+}
+
+#[test]
+fn missing_mode_deserializes_as_serial() {
+    let mut value = serde_json::to_value(SvfEqConfig::default()).unwrap();
+    value.as_object_mut().unwrap().remove("mode");
+    let decoded: SvfEqConfig = serde_json::from_value(value).unwrap();
+    assert_eq!(decoded.mode, EqMode::Serial);
 }
 
 #[test]
@@ -215,4 +292,111 @@ fn modulated_position_interpolates_q_and_drive_per_sample() {
     for (&gain, db) in band.gain[0].iter().zip([-6.0, 0.0, 6.0]) {
         assert!((gain - db_to_gain_fast(db)).abs() < 1e-4);
     }
+}
+
+fn fill_audio(eq: &mut SvfEq, input: &[Smp]) {
+    for lane in &mut eq.buffers.audio {
+        lane[..input.len()].copy_from_slice(input);
+    }
+}
+
+fn filter_module(eq: &mut SvfEq, samples: usize) {
+    eq.buffers.load_wide(samples);
+    let mut voices = [None; VOICE_BLOCK_LEN];
+    voices[0] = Some(crate::synth_engine::PlayingVoice::new(0, 60));
+    voices[1] = Some(crate::synth_engine::PlayingVoice::new(1, 64));
+    let block = VoicesBlock {
+        block_idx: 0,
+        voices,
+        last_voice_idx: Some(1),
+    };
+    let sample_rate = 48_000.0;
+    let band_count = eq.states.len();
+
+    match eq.params.mode {
+        EqMode::Serial => {
+            for index in 0..band_count {
+                eq.prepare_band(&block, index, samples);
+                eq.buffers
+                    .filter_wide(&mut eq.states[index][0], sample_rate, samples);
+            }
+        }
+        EqMode::Parallel => {
+            eq.buffers.save_input(samples);
+            for index in 0..band_count {
+                eq.prepare_band(&block, index, samples);
+                if index == 0 {
+                    eq.buffers
+                        .filter_wide(&mut eq.states[index][0], sample_rate, samples);
+                } else {
+                    eq.buffers.restore_input_to_scratch(samples);
+                    eq.buffers
+                        .filter_scratch(&mut eq.states[index][0], sample_rate, samples);
+                    eq.buffers.add_scratch(samples);
+                }
+            }
+        }
+    }
+}
+
+fn band_output(kind: SvfType, input: &[Smp]) -> Vec<[Smp; SIMD_LANES]> {
+    let mut config = SvfEqConfig::default();
+    config.filters.apply(EqEdit::SetType {
+        index: 0,
+        filter_type: kind,
+    });
+    let mut eq = <SvfEq>::from_config(&config, input.len());
+    fill_audio(&mut eq, input);
+    filter_module(&mut eq, input.len());
+    eq.buffers.wide[..input.len()]
+        .iter()
+        .map(|sample| sample.to_array())
+        .collect()
+}
+
+#[test]
+fn parallel_mode_sums_each_band_from_the_module_input() {
+    let samples = 32;
+    let input: Vec<Smp> = (0..samples).map(|i| ((i as Smp) * 0.37).sin()).collect();
+    let low = band_output(SvfType::LowPass12, &input);
+    let high = band_output(SvfType::HighPass12, &input);
+
+    let mut serial = SvfEqConfig::default();
+    serial
+        .filters
+        .apply(EqEdit::AddFilter(SvfType::HighPass12, EqFilter::default()));
+    let mut serial_eq = <SvfEq>::from_config(&serial, samples);
+    fill_audio(&mut serial_eq, &input);
+    filter_module(&mut serial_eq, samples);
+
+    let mut parallel = serial.clone();
+    parallel.mode = EqMode::Parallel;
+    let mut parallel_eq = <SvfEq>::from_config(&parallel, samples);
+    fill_audio(&mut parallel_eq, &input);
+    filter_module(&mut parallel_eq, samples);
+
+    let mut serial_differs = false;
+    for (index, ((low, high), parallel)) in low
+        .iter()
+        .zip(&high)
+        .zip(parallel_eq.buffers.wide[..samples].iter())
+        .enumerate()
+    {
+        let summed: [Smp; SIMD_LANES] = std::array::from_fn(|lane| low[lane] + high[lane]);
+        let got = parallel.to_array();
+        for lane in 0..SIMD_LANES {
+            assert!(
+                (got[lane] - summed[lane]).abs() < 1e-5,
+                "sample {index} lane {lane}: {} vs {}",
+                got[lane],
+                summed[lane]
+            );
+        }
+        let serial_sample = serial_eq.buffers.wide[index].to_array();
+        serial_differs |= serial_sample
+            .iter()
+            .zip(summed)
+            .any(|(serial, summed)| (serial - summed).abs() > 1e-4);
+    }
+    assert!(serial_differs);
 }

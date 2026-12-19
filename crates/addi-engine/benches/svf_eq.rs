@@ -2,8 +2,9 @@
 //!
 //! `lowpass12_x4` ramps position across two frames, so every sample takes the
 //! interpolated path. `lowpass12_x4_one_frame` is that patch with a single
-//! frame: position stays wired, and each band copies its filter. Audio and
-//! position are written once; only `SvfEq::process` is timed.
+//! frame: position stays wired, and each band copies its filter. Each scenario
+//! runs in `Serial` and `Parallel` mode. Audio and position are written once;
+//! only `SvfEq::process` is timed.
 
 use std::{f32::consts::TAU, hint::black_box};
 
@@ -14,10 +15,10 @@ use addi_engine::{
         Input, InputSlot, InputSlots, MixedSlots, OutputsArena, ProcessContext, ProcessParams,
     },
     stub::AudioEnd,
-    svf_eq::{EqEdit, EqFilter, SvfEqConfig},
+    svf_eq::{EqEdit, EqFilter, EqMode, SvfEqConfig},
     synth_module::SynthModule,
 };
-use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 
 #[path = "aux/mod.rs"]
 mod aux;
@@ -116,6 +117,7 @@ fn ctx<'a>(
 }
 
 fn svf_eq(
+    mode: EqMode,
     frames: usize,
     audio_slot: usize,
     position_slot: usize,
@@ -125,6 +127,7 @@ fn svf_eq(
         &SvfEqConfig {
             id: 2,
             filters: filters(frames),
+            mode,
             ..SvfEqConfig::default()
         },
         BUFFER_SIZE,
@@ -180,25 +183,28 @@ fn bench_svf_eq(c: &mut Criterion) {
         smooth_params,
     ));
 
-    let mut eq = svf_eq(2, audio.output_slot(), position.output_slot(), &mut arena);
-    let mut one_frame = svf_eq(1, audio.output_slot(), position.output_slot(), &mut arena);
+    let scenarios = [("lowpass12_x4", 2), ("lowpass12_x4_one_frame", 1)];
 
-    group.bench_function("lowpass12_x4", |b| {
-        b.iter(|| {
-            let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
+    for mode in EqMode::ALL {
+        for (name, frames) in scenarios {
+            let mut eq = svf_eq(
+                mode,
+                frames,
+                audio.output_slot(),
+                position.output_slot(),
+                &mut arena,
+            );
 
-            eq.process(black_box(&mut ctx));
-            black_box(&ctx);
-        });
-    });
-    group.bench_function("lowpass12_x4_one_frame", |b| {
-        b.iter(|| {
-            let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
+            group.bench_function(BenchmarkId::new(mode.label(), name), |b| {
+                b.iter(|| {
+                    let mut ctx = ctx(&mut arena, &mut audio_end, &voices, timeline, smooth_params);
 
-            one_frame.process(black_box(&mut ctx));
-            black_box(&ctx);
-        });
-    });
+                    eq.process(black_box(&mut ctx));
+                    black_box(&ctx);
+                });
+            });
+        }
+    }
 
     group.finish();
 }

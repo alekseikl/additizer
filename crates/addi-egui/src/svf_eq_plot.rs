@@ -8,7 +8,7 @@ use addi_dsp::{
 };
 use addi_engine::{
     ComplexSample, Smp,
-    svf_eq::{EqFilter, MAX_EQ_FILTERS},
+    svf_eq::{EqFilter, EqMode, MAX_EQ_FILTERS},
 };
 
 const MAX_POINTS: usize = COLUMNS + MAX_EQ_FILTERS;
@@ -39,12 +39,13 @@ impl SvfEqPlot {
         painter: &Painter,
         rect: Rect,
         bands: impl IntoIterator<Item = (SvfType, EqFilter)>,
+        mode: EqMode,
     ) {
         if !rect.is_positive() {
             return;
         }
 
-        self.compute(bands);
+        self.compute(bands, mode);
         self.paint_response(painter, rect);
     }
 
@@ -54,29 +55,35 @@ impl SvfEqPlot {
         painter: &Painter,
         rect: Rect,
         bands: impl IntoIterator<Item = (SvfType, EqFilter)>,
+        mode: EqMode,
     ) {
         if !rect.is_positive() {
             return;
         }
 
-        self.compute(bands);
+        self.compute(bands, mode);
         response_axis::paint_grid(painter, rect);
         self.paint_response(painter, rect);
         response_axis::paint_labels(painter, rect);
         response_axis::paint_pointer_readout(painter, rect);
     }
 
-    fn compute(&mut self, bands: impl IntoIterator<Item = (SvfType, EqFilter)>) {
+    fn compute(&mut self, bands: impl IntoIterator<Item = (SvfType, EqFilter)>, mode: EqMode) {
         let bands: SmallVec<[_; MAX_EQ_FILTERS]> = bands.into_iter().collect();
         let cutoffs: SmallVec<[Smp; MAX_EQ_FILTERS]> =
             bands.iter().map(|(_, band)| band.cutoff).collect();
 
         response_axis::sample_curve(&mut self.cols, &mut self.freqs, &cutoffs);
-        self.responses
-            .resize(self.freqs.len(), ComplexSample::new(1.0, 0.0));
-        self.responses.fill(ComplexSample::new(1.0, 0.0));
+        let identity = match mode {
+            EqMode::Serial => ComplexSample::new(1.0, 0.0),
+            EqMode::Parallel => ComplexSample::ZERO,
+        };
+        self.responses.resize(self.freqs.len(), identity);
+        self.responses.fill(identity);
 
+        let mut any_band = false;
         for (filter_type, band) in bands {
+            any_band = true;
             // Only peaks and shelves include drive in the SVF prototype.
             let gain = db_to_gain_fast(band.drive);
             let filter = SvfResponse {
@@ -96,8 +103,16 @@ impl SvfEqPlot {
             };
 
             for (acc, &freq) in self.responses.iter_mut().zip(&self.freqs) {
-                *acc *= filter.at(freq) * scale;
+                let band_response = filter.at(freq) * scale;
+                match mode {
+                    EqMode::Serial => *acc *= band_response,
+                    EqMode::Parallel => *acc += band_response,
+                }
             }
+        }
+
+        if mode == EqMode::Parallel && !any_band {
+            self.responses.fill(ComplexSample::new(1.0, 0.0));
         }
     }
 

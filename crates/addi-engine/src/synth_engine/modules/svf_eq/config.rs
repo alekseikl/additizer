@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use smallvec::{SmallVec, smallvec};
 
 use addi_dsp::filters::{
-    control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q},
+    control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q, pre_q_from_q},
     svf::SvfType,
 };
 use addi_dsp::utils::SmpUtils;
@@ -13,6 +13,27 @@ pub const MAX_EQ_FILTERS: usize = 16;
 pub const MAX_EQ_FRAMES: usize = 16;
 pub const MIN_Q: Smp = 0.02;
 pub const MAX_Q: Smp = 40.0;
+
+/// How the EQ bands combine.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EqMode {
+    /// Each band filters the previous band's output.
+    #[default]
+    Serial,
+    /// Each band filters the module input; the results are summed.
+    Parallel,
+}
+
+impl EqMode {
+    pub const ALL: [Self; 2] = [Self::Serial, Self::Parallel];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Serial => "Serial",
+            Self::Parallel => "Parallel",
+        }
+    }
+}
 
 /// Parameters of one SVF band in one frame.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,7 +55,7 @@ impl Default for EqFilter {
         Self {
             cutoff: freq_to_c4_pitch(1_000.0),
             q: ZERO_RESONANCE_Q,
-            pre_q: default_pre_q(),
+            pre_q: pre_q_from_q(ZERO_RESONANCE_Q),
             drive: 0.0,
         }
     }
@@ -161,6 +182,10 @@ impl EqFilters {
         match edit {
             EqEdit::SetType { index, filter_type } if index < bands => {
                 self.types[index] = filter_type;
+                // Cascade types read pre-Q. Keep it on the same resonance curve as Q.
+                for frame in &mut self.frames {
+                    frame[index].pre_q = pre_q_from_q(frame[index].q);
+                }
             }
             EqEdit::SetParams {
                 frame,
@@ -226,6 +251,8 @@ pub struct SvfEqConfig {
     pub id: ModuleId,
     pub filters: EqFilters,
     pub position: StereoSample,
+    #[serde(default)]
+    pub mode: EqMode,
     pub keytrack: Smp,
     pub cutoff: StereoSample,
 }
@@ -236,6 +263,7 @@ impl Default for SvfEqConfig {
             id: -1,
             filters: EqFilters::default(),
             position: StereoSample::ZERO,
+            mode: EqMode::Serial,
             keytrack: 0.0,
             cutoff: 0.0.into(),
         }

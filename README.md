@@ -25,7 +25,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 - `Expressions`: Velocity, gain, pan, pitch, timbre, or pressure as a modulation source.
 - `Waveshaper`: Hard-clip or soft-clip distortion. Anti-aliasing is optional; hard clip uses second-order antiderivative anti-aliasing and soft clip uses first-order.
 - `SVF`: Time-domain state-variable filter with cutoff, resonance, drive, and keytrack.
-- `SVF EQ`: Chains up to 16 state-variable filters per voice on an audio input. Like Spectral EQ, it morphs between 1–16 frames. Position and cutoff offset support stereo audio-rate modulation. Keytrack follows the pitch input or the played note.
+- `SVF EQ`: Up to 16 state-variable filter bands per voice on an audio input. Serial chains the bands; Parallel applies each band to the input and sums the results. Like Spectral EQ, it morphs between 1–16 frames. Position and cutoff offset support stereo audio-rate modulation. Keytrack follows the pitch input or the played note.
 - `Amplifier`: Gain, level, and pan.
 - `Mixer`: Mixes up to six audio inputs.
 - `Output`: Master volume for the summed voices.

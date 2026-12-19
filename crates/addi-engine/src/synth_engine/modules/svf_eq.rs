@@ -30,12 +30,14 @@ use controls::{Controls, FilterControls};
 mod tests;
 
 pub use config::{
-    EqEdit, EqFilter, EqFilters, EqFrame, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q, SvfEqConfig,
+    EqEdit, EqFilter, EqFilters, EqFrame, EqMode, MAX_EQ_FILTERS, MAX_EQ_FRAMES, MAX_Q, MIN_Q,
+    SvfEqConfig,
 };
 pub use link::{SvfEqAudioEnd, SvfEqLinks, SvfEqUiEnd, SvfEqUiLink, UiEvent};
 
 struct Params {
     filters: EqFilters,
+    mode: EqMode,
     keytrack: Smp,
 }
 
@@ -106,8 +108,12 @@ impl BandLanes {
 
 struct Buffers {
     audio: Lanes,
-    // Packed audio for the cascade. Bands read and write it in place.
+    // Packed audio for the cascade. Serial bands read and write it in place.
     wide: Box<[WideSmp]>,
+    // Module input, kept while Parallel filters each band from it.
+    input: Box<[WideSmp]>,
+    // One Parallel band's output before it is summed into `wide`.
+    scratch: Box<[WideSmp]>,
     position: Lanes,
     stationary_position: [Option<Smp>; SIMD_LANES],
     offset: Lanes,
@@ -125,6 +131,8 @@ impl Buffers {
         Self {
             audio: lanes(),
             wide: vec![WideSmp::ZERO; buffer_size].into_boxed_slice(),
+            input: vec![WideSmp::ZERO; buffer_size].into_boxed_slice(),
+            scratch: vec![WideSmp::ZERO; buffer_size].into_boxed_slice(),
             position: lanes(),
             stationary_position: [None; SIMD_LANES],
             offset: lanes(),
@@ -234,18 +242,51 @@ impl Buffers {
         }
     }
 
-    /// One band over the packed buffer. The cascade calls this without leaving `WideSmp`.
-    fn filter_wide(&mut self, state: &mut SvfState, sample_rate: Smp, samples: usize) {
-        let Buffers { wide, band, .. } = self;
-
+    /// One band over a packed buffer. The cascade calls this without leaving `WideSmp`.
+    fn filter_packed(
+        band: &BandLanes,
+        audio: &mut [WideSmp],
+        state: &mut SvfState,
+        sample_rate: Smp,
+    ) {
         state.process_wide(
             sample_rate,
-            &mut wide[..samples],
+            audio,
             lane_refs(&band.cutoff),
             lane_refs(&band.k),
             lane_refs(&band.pre_k),
             lane_refs(&band.gain),
         );
+    }
+
+    /// One band over the packed buffer. The cascade calls this without leaving `WideSmp`.
+    fn filter_wide(&mut self, state: &mut SvfState, sample_rate: Smp, samples: usize) {
+        let Buffers { wide, band, .. } = self;
+
+        Self::filter_packed(band, &mut wide[..samples], state, sample_rate);
+    }
+
+    fn save_input(&mut self, samples: usize) {
+        self.input[..samples].copy_from_slice(&self.wide[..samples]);
+    }
+
+    fn restore_input_to_scratch(&mut self, samples: usize) {
+        self.scratch[..samples].copy_from_slice(&self.input[..samples]);
+    }
+
+    fn filter_scratch(&mut self, state: &mut SvfState, sample_rate: Smp, samples: usize) {
+        let Buffers { scratch, band, .. } = self;
+
+        Self::filter_packed(band, &mut scratch[..samples], state, sample_rate);
+    }
+
+    fn add_scratch(&mut self, samples: usize) {
+        for (out, filtered) in self.wide[..samples]
+            .iter_mut()
+            .zip(self.scratch[..samples].iter())
+        {
+            *out += *filtered;
+        }
     }
 }
 
@@ -296,6 +337,7 @@ impl<L: SvfEqLinks> SvfEq<L> {
             id: config.id,
             params: Params {
                 filters,
+                mode: config.mode,
                 keytrack: config.keytrack.clamp(0.0, 1.0),
             },
             channel_params: array::from_fn(|ch| ChannelParams {
@@ -316,11 +358,13 @@ impl<L: SvfEqLinks> SvfEq<L> {
             id: self.id,
             filters: self.params.filters.clone(),
             position: get_smoothed_param!(self, position),
+            mode: self.params.mode,
             keytrack: self.params.keytrack,
             cutoff: get_smoothed_param!(self, cutoff),
         }
     }
 
+    set_mono_param!(set_mode, mode, EqMode);
     set_mono_param!(set_keytrack, keytrack, Smp, keytrack.clamp(0.0, 1.0));
     set_smoothed_param!(set_position, position, position.clamp(0.0, 1.0));
     set_smoothed_param!(set_cutoff, cutoff, cutoff.clamp(MIN_CUTOFF, MAX_CUTOFF));
@@ -405,18 +449,54 @@ impl<L: SvfEqLinks> SvfEq<L> {
     ) {
         let params = rf.params();
         let samples = params.samples;
-        // Transpose at the boundary only. Each band overwrites `wide` for the next one.
+        let sample_rate = params.sample_rate;
+        // Transpose at the boundary only. Serial bands overwrite `wide` for the next one.
         self.buffers.load_wide(samples);
-        for (index, states) in self.states.iter_mut().enumerate() {
-            for lane_idx in block.lane_indices() {
-                self.buffers
-                    .prepare_lane(&self.params.filters, lane_idx, index, samples);
+        let block_idx = block.block_idx;
+        let band_count = self.states.len();
+
+        match self.params.mode {
+            EqMode::Serial => {
+                for index in 0..band_count {
+                    self.prepare_band(block, index, samples);
+                    self.buffers.filter_wide(
+                        &mut self.states[index][block_idx],
+                        sample_rate,
+                        samples,
+                    );
+                }
             }
-            self.buffers
-                .filter_wide(&mut states[block.block_idx], params.sample_rate, samples);
+            EqMode::Parallel => {
+                self.buffers.save_input(samples);
+                for index in 0..band_count {
+                    self.prepare_band(block, index, samples);
+                    if index == 0 {
+                        self.buffers.filter_wide(
+                            &mut self.states[index][block_idx],
+                            sample_rate,
+                            samples,
+                        );
+                    } else {
+                        self.buffers.restore_input_to_scratch(samples);
+                        self.buffers.filter_scratch(
+                            &mut self.states[index][block_idx],
+                            sample_rate,
+                            samples,
+                        );
+                        self.buffers.add_scratch(samples);
+                    }
+                }
+            }
         }
         self.buffers
             .store_wide(samples, outputs.buffers_block_mut(block.block_idx));
+    }
+
+    fn prepare_band(&mut self, block: &VoicesBlock, index: usize, samples: usize) {
+        for lane_idx in block.lane_indices() {
+            self.buffers
+                .prepare_lane(&self.params.filters, lane_idx, index, samples);
+        }
     }
 
     pub fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
@@ -505,6 +585,7 @@ impl<L: SvfEqLinks> SynthModule for SvfEq<L> {
                     Input::Cutoff(0) => self.set_cutoff(value),
                     _ => {}
                 },
+                UiEvent::Mode(value) => self.set_mode(value),
                 UiEvent::Keytrack(value) => self.set_keytrack(value),
                 UiEvent::Edit(edit) => self.edit(edit),
             }

@@ -1,7 +1,9 @@
 use super::ModuleUiBridge;
 use addi_dsp::filters::control::pre_q_from_q;
 use addi_dsp::utils::SmpUtils;
-use addi_engine::svf_eq::{EqEdit, MAX_EQ_FRAMES, SvfEq, SvfEqConfig, SvfEqLinks, SvfEqUiEnd};
+use addi_engine::svf_eq::{
+    EqEdit, EqMode, MAX_EQ_FRAMES, SvfEq, SvfEqConfig, SvfEqLinks, SvfEqUiEnd,
+};
 use addi_engine::{Input, MAX_CUTOFF, MIN_CUTOFF, ModuleId, Smp, StereoSample};
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +49,12 @@ impl<L: SvfEqLinks> SvfEqUiBridge<L> {
         value.sanitize(min, max);
         if self.ui_end.set_param(input, value) {
             *target = value;
+        }
+    }
+
+    pub fn set_mode(&mut self, value: EqMode) {
+        if self.ui_end.set_mode(value) {
+            self.config.mode = value;
         }
     }
 
