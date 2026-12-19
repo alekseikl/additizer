@@ -225,7 +225,6 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
             .scalar(&inputs.output_level, channel.output_level)
             .clamp(MIN_LEVEL_DB, MAX_LEVEL_DB);
         let linear_phase = self.params.linear_phase;
-        let mode = self.params.mode;
         let pitch = router
             .direct_opt(inputs.pitch)
             .unwrap_or_else(|| target.note_pitch());
@@ -258,7 +257,7 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
                 )
             });
 
-        match mode {
+        match self.params.mode {
             EqMode::Serial => {
                 output.copy_from_slice(&input[..len]);
                 for filter in filters {
@@ -295,7 +294,8 @@ impl<L: SpectralEqLinks> SpectralEq<L> {
             }
         }
     }
-    pub(crate) fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
+
+    pub fn process(&mut self, ctx: &mut ProcessContext<L::EngineEnd>) {
         ctx.spectral(self.id, self.output_slot)
             .for_voices(|rf, target, outputs| {
                 self.process_voice(target, outputs, rf);

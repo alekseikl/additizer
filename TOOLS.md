@@ -6,9 +6,10 @@ Commands and workflows for benchmarks and test coverage in this repository.
 
 Performance benchmarks use [Criterion](https://github.com/bheisler/criterion.rs).
 `crates/addi-engine/benches/synth_engine.rs` exercises the full `SynthEngine::process` path (same as the
-audio thread). `crates/addi-engine/benches/svf.rs` and `crates/addi-engine/benches/spectral_filter.rs` time
-those modules at 16 voices. `crates/addi-dsp/benches/svf.rs` and
-`crates/addi-dsp/benches/spectral_filter.rs` measure the filter implementations on their own.
+audio thread). `crates/addi-engine/benches/svf.rs`, `crates/addi-engine/benches/spectral_filter.rs`, and
+`crates/addi-engine/benches/spectral_eq.rs` time those modules at 16 voices.
+`crates/addi-dsp/benches/svf.rs` and `crates/addi-dsp/benches/spectral_filter.rs` measure
+the filter implementations on their own.
 
 **Patch under test:** HarmonicEditor → Oscillator → Output (minimum config; `Output` is
 added automatically by `SynthEngine::try_new`).
@@ -24,6 +25,7 @@ cargo bench --workspace
 cargo bench -p addi-engine --bench synth_engine
 cargo bench -p addi-engine --bench svf
 cargo bench -p addi-engine --bench spectral_filter
+cargo bench -p addi-engine --bench spectral_eq
 cargo bench -p addi-engine --bench wave_shaper
 cargo bench -p addi-dsp --bench svf
 cargo bench -p addi-dsp --bench spectral_filter
@@ -33,6 +35,7 @@ cargo bench -p addi-engine --bench synth_engine -- heavy_patch
 cargo bench -p addi-engine --bench synth_engine -- 'unison/16'
 cargo bench -p addi-engine --bench svf -- LowPass24
 cargo bench -p addi-engine --bench spectral_filter -- LowPass24
+cargo bench -p addi-engine --bench spectral_eq -- Parallel
 cargo bench -p addi-dsp --bench svf -- LowPass24
 cargo bench -p addi-dsp --bench spectral_filter -- 'linear_phase/LowPass24'
 
@@ -76,6 +79,7 @@ cargo bench -p addi-engine --bench synth_engine -- oscillator_render
 |-----------|------------------|
 | `addi-dsp` `svf/<type>` | One channel, 128-sample block, cutoff +2 octaves from C4, Q = 1 |
 | `addi-engine` `synth_engine/svf/<type>` | `Svf::process`, 16 voices, stereo, same cutoff and Q |
+| `addi-engine` `synth_engine/spectral_eq/<mode>/<scenario>` | `SpectralEq::process`, four 12 dB low-pass bands, 16 voices, Serial and Parallel, two-frame interpolation and one frame |
 | `addi-engine` `synth_engine/wave_shaper/<type>/<aa>/<voices>` | `WaveShaper::process`, hard and soft clip, anti-aliasing on and off, 1 and 2 voices, stereo, 256-sample block, +12 dB distortion |
 | `spectral_filter/linear_phase/<type>` | 1024-bin spectrum, `apply_response`, magnitude-only |
 
