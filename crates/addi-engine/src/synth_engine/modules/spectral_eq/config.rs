@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use smallvec::{SmallVec, smallvec};
 
 use addi_dsp::filters::{
-    control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q},
+    control::{MAX_DRIVE, MAX_PRE_Q, MIN_DRIVE, MIN_PRE_Q, ZERO_RESONANCE_Q, pre_q_from_q},
     spectral_filter::FilterType,
 };
 use addi_dsp::utils::SmpUtils;
@@ -59,7 +59,7 @@ impl Default for EqFilter {
         Self {
             cutoff: freq_to_c4_pitch(1_000.0),
             q: ZERO_RESONANCE_Q,
-            pre_q: default_pre_q(),
+            pre_q: pre_q_from_q(ZERO_RESONANCE_Q),
             drive: 0.0,
         }
     }
@@ -169,6 +169,10 @@ impl EqFilters {
         match edit {
             EqEdit::SetType { index, filter_type } if index < bands => {
                 self.types[index] = filter_type;
+                // Cascade types read pre-Q. Keep it on the same resonance curve as Q.
+                for frame in &mut self.frames {
+                    frame[index].pre_q = pre_q_from_q(frame[index].q);
+                }
             }
             EqEdit::SetParams {
                 frame,

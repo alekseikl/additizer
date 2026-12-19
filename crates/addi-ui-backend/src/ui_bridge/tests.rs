@@ -390,6 +390,14 @@ fn spectral_eq_caches_pre_q_per_frame_before_sending_edits() {
         index: 0,
         filter_type: FilterType::HighPass12,
     });
+    assert_eq!(
+        bridge.config().filters.frames()[0][0].pre_q,
+        addi_dsp::filters::control::pre_q_from_q(first.q)
+    );
+    assert_eq!(
+        bridge.config().filters.frames()[1][0].pre_q,
+        addi_dsp::filters::control::pre_q_from_q(second.q)
+    );
     bridge.set_param(Input::Position(0), StereoSample::new(0.25, 1.5));
 
     eq.process_ui_events();

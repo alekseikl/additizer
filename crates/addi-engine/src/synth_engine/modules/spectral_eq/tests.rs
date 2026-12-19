@@ -170,6 +170,48 @@ fn frames_and_position_round_trip() {
 }
 
 #[test]
+fn default_pre_q_follows_default_q() {
+    let band = EqFilter::default();
+    assert_eq!(band.q, addi_dsp::filters::control::ZERO_RESONANCE_Q);
+    assert_eq!(band.pre_q, pre_q_from_q(band.q));
+}
+
+#[test]
+fn changing_filter_type_refreshes_pre_q_from_q_in_every_frame() {
+    let mut filters = EqFilters::default();
+    assert!(filters.apply(EqEdit::AddFrame { copy_from: 0 }));
+    assert!(filters.apply(EqEdit::SetParams {
+        frame: 0,
+        index: 0,
+        params: EqFilter {
+            q: 4.0,
+            pre_q: 1.0,
+            ..Default::default()
+        },
+    }));
+    assert!(filters.apply(EqEdit::SetParams {
+        frame: 1,
+        index: 0,
+        params: EqFilter {
+            q: 2.0,
+            pre_q: 1.0,
+            ..Default::default()
+        },
+    }));
+
+    assert!(filters.apply(EqEdit::SetType {
+        index: 0,
+        filter_type: FilterType::LowPass24,
+    }));
+
+    assert_eq!(filters.types(), &[FilterType::LowPass24]);
+    assert_eq!(filters.frames()[0][0].q, 4.0);
+    assert_eq!(filters.frames()[1][0].q, 2.0);
+    assert_eq!(filters.frames()[0][0].pre_q, pre_q_from_q(4.0));
+    assert_eq!(filters.frames()[1][0].pre_q, pre_q_from_q(2.0));
+}
+
+#[test]
 fn missing_mode_deserializes_as_serial() {
     let mut value = serde_json::to_value(SpectralEqConfig::default()).unwrap();
     value.as_object_mut().unwrap().remove("mode");
