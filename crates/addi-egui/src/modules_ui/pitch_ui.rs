@@ -4,7 +4,8 @@ use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput, utils::with_unbounded_height,
+    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput,
+    utils::{field_label, with_unbounded_height},
 };
 use addi_dsp::{DisplayUnits, Units};
 use addi_engine::{Input, ModuleId, ModuleType};
@@ -47,7 +48,7 @@ impl PitchUi {
             })
             .show(|tui| {
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Pitch shift")
+                    .label(field_label("Pitch shift"))
                     .on_hover_text("Offset added to the note pitch.");
                 tui.ui(|ui| {
                     if ui
@@ -71,7 +72,7 @@ impl PitchUi {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Glide")
+                    .label(field_label("Glide"))
                     .on_hover_text("Time to slide from the previous pitch to the new pitch.");
                 tui.ui(|ui| {
                     if ui
@@ -88,7 +89,7 @@ impl PitchUi {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Glide slope")
+                    .label(field_label("Glide slope"))
                     .on_hover_text(
                         "Curves the glide. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
                     );

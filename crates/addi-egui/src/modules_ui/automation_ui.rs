@@ -1,9 +1,14 @@
 use std::time::Duration;
 
 use addi_ui_backend::ui_bridge::modules::automation::AutomationUiBridge;
-use egui::{Checkbox, ComboBox, DragValue, Id, Ui};
+use egui::{Checkbox, ComboBox, DragValue, Id, TextWrapMode, Ui};
+use egui_taffy::{TuiBuilderLogic, taffy, tui};
+use taffy::prelude::*;
 
-use crate::{ModuleUi, debounce::Debounce, module_label::ModuleLabel, slider::Slider};
+use crate::{
+    ModuleUi, debounce::Debounce, module_label::ModuleLabel, slider::Slider,
+    utils::{field_label, with_unbounded_height},
+};
 use addi_dsp::{DisplayUnits, Units};
 use addi_engine::automation::{
     DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, RATE_UPPER_MAX, RATE_UPPER_MIN, UnitsMap,
@@ -24,15 +29,11 @@ const SEMITONES_PER_OCTAVE: i32 = 12;
 
 pub struct AutomationUI {
     module_id: ModuleId,
-    height_ready: bool,
 }
 
 impl AutomationUI {
     pub fn new(module_id: ModuleId) -> Self {
-        Self {
-            module_id,
-            height_ready: false,
-        }
+        Self { module_id }
     }
 
     fn paint_ui(
@@ -50,38 +51,93 @@ impl AutomationUI {
             .unwrap_or(param_bridge.config().units_map);
 
         ui.add(ModuleLabel::new(module_id, ModuleType::Automation, bridge));
+        ui.add_space(12.0);
 
-        ui.add_space(16.0);
+        let param_index = param_bridge.config().param_index;
+        let slot_name = match param_index {
+            Some(index) => format!("#{}", index + 1),
+            None => "Unassigned".to_string(),
+        };
+        let mut selected = units_map.units();
+        let mut smooth = param_bridge.config().smooth;
+        let mut units_changed = false;
 
-        ui.horizontal(|ui| {
-            let param_index = param_bridge.config().param_index;
-            let name = match param_index {
-                Some(index) => format!("Param #{}", index + 1),
-                None => "Unassigned".to_string(),
-            };
-            let response = ui.label(name);
-            if param_index.is_none() {
-                response.on_hover_text("All host parameters are in use");
-            }
+        let grid_id = ui.scope_id().with(("automation_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
+                .style(taffy::Style {
+                    display: taffy::Display::Grid,
+                    grid_template_columns: vec![auto(); 8],
+                    gap: Size {
+                        width: length(16.0),
+                        height: length(8.0),
+                    },
+                    align_items: taffy::AlignItems::CENTER,
+                    ..Default::default()
+                })
+                .show(|tui| {
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Slot"))
+                        .on_hover_text("Host parameter this automation module is bound to.");
+                    tui.style(value_style())
+                        .wrap_mode(TextWrapMode::Extend)
+                        .ui(|ui| {
+                            let response = ui.label(slot_name);
+                            if param_index.is_none() {
+                                response.on_hover_text("All host parameters are in use");
+                            }
+                        });
 
-            ui.add_space(8.0);
-            ui.label("Smooth");
-            let mut smooth = param_bridge.config().smooth;
-            if ui
-                .add(
-                    Slider::mono(&mut smooth, 0.0..=MAX_SMOOTH, None)
-                        .default(0.0)
-                        .skew(2.0)
-                        .units(Units::Time),
-                )
-                .changed()
-            {
-                param_bridge.set_smooth(smooth);
-            }
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Units"))
+                        .on_hover_text("Unit of the automation output.");
+                    tui.style(value_style()).ui(|ui| {
+                        ComboBox::from_id_salt(("automation-units", module_id))
+                            .selected_text(unit_label(selected))
+                            .show_ui(ui, |ui| {
+                                for units in OUTPUT_UNITS {
+                                    if ui
+                                        .selectable_value(&mut selected, units, unit_label(units))
+                                        .clicked()
+                                        && units != units_map.units()
+                                    {
+                                        units_map = UnitsMap::from_units(units);
+                                        units_changed = true;
+                                    }
+                                }
+                            });
+                    });
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Range"))
+                        .on_hover_text(
+                            "How the host [0, 1] value is mapped into the selected unit.",
+                        );
+                    tui.style(value_style()).ui(|ui| {
+                        ui.horizontal(|ui| {
+                            units_changed |= edit_mapped_value(&mut units_map, ui);
+                        });
+                    });
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Smooth"))
+                        .on_hover_text("Lowpass time applied to the automation output.");
+                    tui.style(value_style()).ui(|ui| {
+                        if ui
+                            .add(
+                                Slider::mono(&mut smooth, 0.0..=MAX_SMOOTH, None)
+                                    .default(0.0)
+                                    .skew(2.0)
+                                    .units(Units::Time),
+                            )
+                            .changed()
+                        {
+                            param_bridge.set_smooth(smooth);
+                        }
+                    });
+                });
         });
 
-        ui.add_space(8.0);
-        let units_changed = self.output_ui(&mut units_map, ui);
         if debounce.update(ui.ctx(), state_id, units_changed) {
             param_bridge.set_units_map(units_map);
         }
@@ -89,33 +145,15 @@ impl AutomationUI {
             ui.data_mut(|d| d.insert_temp(state_id, units_map));
         }
     }
+}
 
-    fn output_ui(&mut self, units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
-        let module_id = self.module_id;
-        let mut changed = false;
-        let mut selected = units_map.units();
-
-        ui.horizontal(|ui| {
-            ui.label("Units");
-            ComboBox::from_id_salt(("automation-units", module_id))
-                .selected_text(unit_label(selected))
-                .show_ui(ui, |ui| {
-                    for units in OUTPUT_UNITS {
-                        if ui
-                            .selectable_value(&mut selected, units, unit_label(units))
-                            .clicked()
-                            && units != units_map.units()
-                        {
-                            *units_map = UnitsMap::from_units(units);
-                            changed = true;
-                        }
-                    }
-                });
-
-            changed |= edit_mapped_value(units_map, ui);
-        });
-
-        changed
+fn value_style() -> taffy::Style {
+    taffy::Style {
+        margin: Rect {
+            right: length(16.0),
+            ..Rect::zero()
+        },
+        ..Default::default()
     }
 }
 
@@ -297,11 +335,6 @@ impl ModuleUi for AutomationUI {
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {
-        if !self.height_ready {
-            self.height_ready = true;
-            ui.ctx().request_discard("automation initial height");
-        }
-
         bridge.with_module_bridge(self.module_id, |bridge, module_bridge| {
             if let ModuleBridge::Automation(param_bridge) = module_bridge {
                 self.paint_ui(bridge, param_bridge, ui);

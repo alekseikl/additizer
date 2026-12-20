@@ -5,7 +5,7 @@ use taffy::prelude::*;
 
 use crate::{
     ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput,
-    utils::with_unbounded_height,
+    utils::{field_label, with_unbounded_height},
 };
 use addi_dsp::Units;
 use addi_engine::envelope::MAX_SMOOTH;
@@ -56,7 +56,7 @@ impl EnvelopeUI {
             })
             .show(|tui| {
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Delay")
+                    .label(field_label("Delay"))
                     .on_hover_text("Wait after the note starts before the attack begins.");
                 tui.ui(|ui| {
                     if ui
@@ -73,7 +73,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Hold")
+                    .label(field_label("Hold"))
                     .on_hover_text("Time to stay at full level after the attack.");
                 tui.ui(|ui| {
                     if ui
@@ -90,7 +90,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Sustain")
+                    .label(field_label("Sustain"))
                     .on_hover_text("Level held while the note is down, after decay.");
                 tui.ui(|ui| {
                     if ui
@@ -107,7 +107,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Attack")
+                    .label(field_label("Attack"))
                     .on_hover_text("Time to rise from the start level to full.");
                 tui.ui(|ui| {
                     if ui
@@ -124,7 +124,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Decay")
+                    .label(field_label("Decay"))
                     .on_hover_text("Time to fall from full level to sustain.");
                 tui.ui(|ui| {
                     if ui
@@ -141,7 +141,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Release")
+                    .label(field_label("Release"))
                     .on_hover_text("Time to fall to zero after the note is released.");
                 tui.ui(|ui| {
                     if ui
@@ -158,7 +158,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Attack Slope")
+                    .label(field_label("Attack Slope"))
                     .on_hover_text(
                         "Curves the attack. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
                     );
@@ -172,7 +172,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Decay Slope")
+                    .label(field_label("Decay Slope"))
                     .on_hover_text(
                         "Curves the decay. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
                     );
@@ -186,7 +186,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Release Slope")
+                    .label(field_label("Release Slope"))
                     .on_hover_text(
                         "Curves the release. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
                     );
@@ -228,7 +228,7 @@ impl EnvelopeUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Smooth")
+                    .label(field_label("Smooth"))
                     .on_hover_text("Lowpass time applied to the envelope output.");
                 tui.ui(|ui| {
                     if ui

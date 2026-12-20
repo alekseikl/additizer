@@ -5,7 +5,7 @@ use taffy::prelude::*;
 
 use crate::{
     ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput,
-    utils::with_unbounded_height,
+    utils::{field_label, with_unbounded_height},
 };
 use addi_dsp::{
     DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units, filters::spectral_filter::FilterType, from_st,
@@ -64,7 +64,7 @@ impl SpectralFilterUI {
         })
         .show(|tui| {
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Type")
+                .label(field_label("Type"))
                 .on_hover_text(
                     "Filter response: lowpass, highpass, bandpass, peaking, notch, or shelf. The number is the slope in dB per octave.",
                 );
@@ -84,7 +84,7 @@ impl SpectralFilterUI {
             });
 
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Cutoff")
+                .label(field_label("Cutoff"))
                 .on_hover_text(
                     "Corner frequency of the filter. With keytrack, it follows the played note.",
                 );
@@ -103,7 +103,7 @@ impl SpectralFilterUI {
             });
 
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Resonance")
+                .label(field_label("Resonance"))
                 .on_hover_text(
                     "Peak around the cutoff. Positive values sharpen it; negative values flatten it.",
                 );
@@ -122,7 +122,7 @@ impl SpectralFilterUI {
             });
 
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Drive")
+                .label(field_label("Drive"))
                 .on_hover_text("Gain applied by the filter, in dB.");
             tui.ui(|ui| {
                 if ui
@@ -139,7 +139,7 @@ impl SpectralFilterUI {
             });
 
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Q Cutoff")
+                .label(field_label("Q Cutoff"))
                 .on_hover_text(
                     "Frequency at and above which resonance is left unchanged. Below it, Q is reduced.",
                 );
@@ -158,7 +158,7 @@ impl SpectralFilterUI {
             });
 
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Q Rolloff")
+                .label(field_label("Q Rolloff"))
                 .on_hover_text(
                     "How quickly resonance falls below Q Cutoff, in dB per octave.",
                 );
@@ -176,7 +176,7 @@ impl SpectralFilterUI {
             });
 
             tui.wrap_mode(TextWrapMode::Extend)
-                .label("Keytrack")
+                .label(field_label("Keytrack"))
                 .on_hover_text(
                     "How much cutoff follows the played note. 0 is relative to C4; 1 tracks the note fully.",
                 );

@@ -1,13 +1,24 @@
 use std::sync::{Arc, Weak};
 
 use egui::{
-    Color32, ColorImage, Context, Order, Response, TextureHandle, TextureId, TextureOptions, Ui,
+    Color32, ColorImage, Context, FontFamily, FontId, Order, Response, RichText, TextureHandle,
+    TextureId, TextureOptions, Ui,
     ecolor::Hsva,
     epaint::{TextureManager, mutex::RwLock},
 };
 
 pub const fn hsva(h: f32, s: f32, v: f32, a: f32) -> Hsva {
     Hsva { h, s, v, a }
+}
+
+/// Slightly blue-tinted gray, near the default label brightness.
+const FIELD_LABEL_COLOR: Hsva = hsva(0.08, 0.5, 0.42, 1.0);
+
+/// Field name in a module detail panel: bold, with a slight blue tint.
+pub(crate) fn field_label(text: &str) -> RichText {
+    RichText::new(text)
+        .font(FontId::new(12.0, FontFamily::Name("Bold".into())))
+        .color(Color32::from(FIELD_LABEL_COLOR))
 }
 
 /// True if a click hit a nested popup/menu layer above `response`.

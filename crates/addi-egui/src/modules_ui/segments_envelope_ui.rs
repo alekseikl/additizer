@@ -7,7 +7,7 @@ use taffy::prelude::*;
 
 use crate::{
     ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor, slider::Slider,
-    stereo_input::StereoInput, utils::with_unbounded_height,
+    stereo_input::StereoInput, utils::{field_label, with_unbounded_height},
 };
 use addi_dsp::Units;
 use addi_engine::segments_envelope::{MAX_SMOOTH, Timebase};
@@ -70,7 +70,8 @@ impl SegmentsEnvelopeUi {
             ..Default::default()
         })
         .show(|tui| {
-            tui.wrap_mode(TextWrapMode::Extend).label("Timebase");
+            tui.wrap_mode(TextWrapMode::Extend)
+                .label(field_label("Timebase"));
             tui.ui(|ui| {
                 ComboBox::from_id_salt(("segments-envelope-timebase", module_id))
                     .selected_text(timebase.label())
@@ -86,7 +87,7 @@ impl SegmentsEnvelopeUi {
                     });
             });
 
-            tui.wrap_mode(TextWrapMode::Extend).label("Rate");
+            tui.wrap_mode(TextWrapMode::Extend).label(field_label("Rate"));
             tui.ui(|ui| {
                 if ui
                     .add(StereoInput::new(
@@ -102,7 +103,7 @@ impl SegmentsEnvelopeUi {
                 }
             });
 
-            tui.wrap_mode(TextWrapMode::Extend).label("Phase");
+            tui.wrap_mode(TextWrapMode::Extend).label(field_label("Phase"));
             tui.ui(|ui| {
                 if ui
                     .add(
@@ -144,7 +145,7 @@ impl SegmentsEnvelopeUi {
                 }
             });
 
-            tui.wrap_mode(TextWrapMode::Extend).label("Smooth");
+            tui.wrap_mode(TextWrapMode::Extend).label(field_label("Smooth"));
             tui.ui(|ui| {
                 if ui
                     .add(

@@ -4,7 +4,8 @@ use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput, utils::with_unbounded_height,
+    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput,
+    utils::{field_label, with_unbounded_height},
 };
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -43,7 +44,7 @@ impl AmplifierUI {
             })
             .show(|tui| {
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Level")
+                    .label(field_label("Level"))
                     .on_hover_text(
                         "Linear gain applied to the input. 0 is silence; 1 is unity; negative values invert polarity.",
                     );
@@ -60,7 +61,7 @@ impl AmplifierUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Level dB")
+                    .label(field_label("Level dB"))
                     .on_hover_text("Additional gain in decibels. 0 dB is unity.");
                 tui.ui(|ui| {
                     if ui
@@ -75,7 +76,7 @@ impl AmplifierUI {
                 });
 
                 tui.wrap_mode(TextWrapMode::Extend)
-                    .label("Pan")
+                    .label(field_label("Pan"))
                     .on_hover_text("Stereo position from -1 (left) through 0 (center) to 1 (right).");
                 tui.ui(|ui| {
                     if ui

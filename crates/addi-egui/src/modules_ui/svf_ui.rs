@@ -1,7 +1,12 @@
 use addi_ui_backend::ui_bridge::modules::svf::SvfUiBridge;
-use egui::{ComboBox, Grid, Ui};
+use egui::{ComboBox, TextWrapMode, Ui};
+use egui_taffy::{TuiBuilderLogic, taffy, tui};
+use taffy::prelude::*;
 
-use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use crate::{
+    ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput,
+    utils::{field_label, with_unbounded_height},
+};
 use addi_dsp::filters::svf::SvfType;
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -17,84 +22,122 @@ impl SvfUi {
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, svf_bridge: &mut SvfUiBridge, ui: &mut Ui) {
         let module_id = self.module_id;
-        let mut config = svf_bridge.config().clone();
 
         ui.add(ModuleLabel::new(module_id, ModuleType::Svf, bridge));
+        ui.add_space(12.0);
 
-        ui.add_space(16.0);
+        let mut filter_type = svf_bridge.config().filter_type;
+        let mut cutoff = svf_bridge.config().cutoff;
+        let mut resonance = svf_bridge.config().resonance;
+        let mut drive = svf_bridge.config().drive;
+        let mut keytrack = svf_bridge.config().keytrack;
 
-        Grid::new("svf_grid")
-            .num_columns(4)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Type");
-                ComboBox::from_id_salt("svf-type")
-                    .selected_text(config.filter_type.label())
-                    .show_ui(ui, |ui| {
-                        for filter_type in SvfType::ALL {
-                            if ui
-                                .selectable_value(
-                                    &mut config.filter_type,
-                                    filter_type,
-                                    filter_type.label(),
-                                )
-                                .clicked()
-                            {
-                                svf_bridge.set_filter_type(filter_type);
+        let grid_id = ui.scope_id().with(("svf_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
+            .style(taffy::Style {
+                display: taffy::Display::Grid,
+                grid_template_columns: vec![auto(); 6],
+                gap: Size {
+                    width: length(16.0),
+                    height: length(8.0),
+                },
+                align_items: taffy::AlignItems::CENTER,
+                ..Default::default()
+            })
+            .show(|tui| {
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label(field_label("Type"))
+                    .on_hover_text(
+                        "Filter response: lowpass, highpass, bandpass, peaking, notch, or shelf. The number is the slope in dB per octave.",
+                    );
+                tui.ui(|ui| {
+                    ComboBox::from_id_salt(("svf-type", module_id))
+                        .selected_text(filter_type.label())
+                        .show_ui(ui, |ui| {
+                            for option in SvfType::ALL {
+                                if ui
+                                    .selectable_value(&mut filter_type, option, option.label())
+                                    .clicked()
+                                {
+                                    svf_bridge.set_filter_type(option);
+                                }
                             }
-                        }
-                    });
+                        });
+                });
 
-                ui.label("Cutoff");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Cutoff(0),
-                        module_id,
-                        &mut config.cutoff,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    svf_bridge.set_param(Input::Cutoff(0), config.cutoff);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label(field_label("Cutoff"))
+                    .on_hover_text(
+                        "Corner frequency of the filter. With keytrack, it follows the played note.",
+                    );
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Cutoff(0),
+                            module_id,
+                            &mut cutoff,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        svf_bridge.set_param(Input::Cutoff(0), cutoff);
+                    }
+                });
 
-                ui.label("Resonance");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Resonance(0),
-                        module_id,
-                        &mut config.resonance,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    svf_bridge.set_param(Input::Resonance(0), config.resonance);
-                }
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label(field_label("Resonance"))
+                    .on_hover_text(
+                        "Peak around the cutoff. Positive values sharpen it; negative values flatten it.",
+                    );
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Resonance(0),
+                            module_id,
+                            &mut resonance,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        svf_bridge.set_param(Input::Resonance(0), resonance);
+                    }
+                });
 
-                ui.label("Drive");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Drive(0),
-                        module_id,
-                        &mut config.drive,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    svf_bridge.set_param(Input::Drive(0), config.drive);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label(field_label("Drive"))
+                    .on_hover_text(
+                        "Gain in dB. Lowpass, highpass, bandpass, and notch apply it to the input. Peaking and shelves use it as boost or cut.",
+                    );
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(
+                            Input::Drive(0),
+                            module_id,
+                            &mut drive,
+                            bridge,
+                        ))
+                        .changed()
+                    {
+                        svf_bridge.set_param(Input::Drive(0), drive);
+                    }
+                });
 
-                ui.label("Keytrack");
-                if ui
-                    .add(Slider::mono(&mut config.keytrack, 0.0..=1.0, None).default(0.0))
-                    .changed()
-                {
-                    svf_bridge.set_keytrack(config.keytrack);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label(field_label("Keytrack"))
+                    .on_hover_text(
+                        "How much cutoff follows the played note. 0 is relative to C4; 1 tracks the note fully.",
+                    );
+                tui.ui(|ui| {
+                    if ui
+                        .add(Slider::mono(&mut keytrack, 0.0..=1.0, None).default(0.0))
+                        .changed()
+                    {
+                        svf_bridge.set_keytrack(keytrack);
+                    }
+                });
             });
+        });
     }
 }
 
