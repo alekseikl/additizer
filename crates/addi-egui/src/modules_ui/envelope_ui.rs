@@ -3,7 +3,10 @@ use egui::{Checkbox, TextWrapMode, Ui};
 use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
-use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use crate::{
+    ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput,
+    utils::with_unbounded_height,
+};
 use addi_dsp::Units;
 use addi_engine::envelope::MAX_SMOOTH;
 use addi_engine::{Input, ModuleId, ModuleType};
@@ -38,7 +41,9 @@ impl EnvelopeUI {
         let mut smooth = env_bridge.config().smooth;
         let mut bipolar = env_bridge.config().bipolar;
 
-        tui(ui, ui.scope_id().with(("env_grid", module_id)))
+        let grid_id = ui.scope_id().with(("env_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
             .style(taffy::Style {
                 display: taffy::Display::Grid,
                 grid_template_columns: vec![auto(); 6],
@@ -50,7 +55,9 @@ impl EnvelopeUI {
                 ..Default::default()
             })
             .show(|tui| {
-                tui.wrap_mode(TextWrapMode::Extend).label("Delay");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Delay")
+                    .on_hover_text("Wait after the note starts before the attack begins.");
                 tui.ui(|ui| {
                     if ui
                         .add(StereoInput::new(
@@ -65,7 +72,9 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Hold");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Hold")
+                    .on_hover_text("Time to stay at full level after the attack.");
                 tui.ui(|ui| {
                     if ui
                         .add(StereoInput::new(
@@ -80,7 +89,9 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Sustain");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Sustain")
+                    .on_hover_text("Level held while the note is down, after decay.");
                 tui.ui(|ui| {
                     if ui
                         .add(StereoInput::new(
@@ -95,7 +106,9 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Attack");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Attack")
+                    .on_hover_text("Time to rise from the start level to full.");
                 tui.ui(|ui| {
                     if ui
                         .add(StereoInput::new(
@@ -110,7 +123,9 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Decay");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Decay")
+                    .on_hover_text("Time to fall from full level to sustain.");
                 tui.ui(|ui| {
                     if ui
                         .add(StereoInput::new(
@@ -125,7 +140,9 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Release");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Release")
+                    .on_hover_text("Time to fall to zero after the note is released.");
                 tui.ui(|ui| {
                     if ui
                         .add(StereoInput::new(
@@ -140,7 +157,11 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Attack Slope");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Attack Slope")
+                    .on_hover_text(
+                        "Curves the attack. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
+                    );
                 tui.ui(|ui| {
                     if ui
                         .add(Slider::mono(&mut attack_slope, 0.0..=1.0, Some(-1.0)))
@@ -150,7 +171,11 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Decay Slope");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Decay Slope")
+                    .on_hover_text(
+                        "Curves the decay. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
+                    );
                 tui.ui(|ui| {
                     if ui
                         .add(Slider::mono(&mut decay_slope, 0.0..=1.0, Some(-1.0)))
@@ -160,7 +185,11 @@ impl EnvelopeUI {
                     }
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Release Slope");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Release Slope")
+                    .on_hover_text(
+                        "Curves the release. 0 is linear; positive starts fast and eases out, negative starts slow and eases in.",
+                    );
                 tui.ui(|ui| {
                     if ui
                         .add(Slider::mono(&mut release_slope, 0.0..=1.0, Some(-1.0)))
@@ -178,7 +207,7 @@ impl EnvelopeUI {
                     ui.horizontal(|ui| {
                         if ui
                             .add(Checkbox::new(&mut keep_voice_alive, "Keep alive"))
-                            .on_hover_text("Keeps voice alive")
+                            .on_hover_text("Keeps the voice alive until the release finishes.")
                             .changed()
                         {
                             env_bridge.set_keep_voice_alive(keep_voice_alive);
@@ -188,7 +217,9 @@ impl EnvelopeUI {
 
                         if ui
                             .add(Checkbox::new(&mut steal_level, "Steal level"))
-                            .on_hover_text("New voice starts from the previous envelope level")
+                            .on_hover_text(
+                                "New voice starts from the previous envelope level.",
+                            )
                             .changed()
                         {
                             env_bridge.set_steal_level(steal_level);
@@ -196,7 +227,9 @@ impl EnvelopeUI {
                     });
                 });
 
-                tui.wrap_mode(TextWrapMode::Extend).label("Smooth");
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Smooth")
+                    .on_hover_text("Lowpass time applied to the envelope output.");
                 tui.ui(|ui| {
                     if ui
                         .add(
@@ -218,13 +251,14 @@ impl EnvelopeUI {
                 .ui(|ui| {
                     if ui
                         .add(Checkbox::new(&mut bipolar, "Bipolar"))
-                        .on_hover_text("Remaps [0, 1] into [-1, 1]")
+                        .on_hover_text("Remaps the output from [0, 1] into [-1, 1].")
                         .changed()
                     {
                         env_bridge.set_bipolar(bipolar);
                     }
                 });
             });
+        });
     }
 }
 

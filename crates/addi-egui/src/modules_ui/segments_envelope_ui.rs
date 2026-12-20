@@ -7,7 +7,7 @@ use taffy::prelude::*;
 
 use crate::{
     ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor, slider::Slider,
-    stereo_input::StereoInput,
+    stereo_input::StereoInput, utils::with_unbounded_height,
 };
 use addi_dsp::Units;
 use addi_engine::segments_envelope::{MAX_SMOOTH, Timebase};
@@ -56,10 +56,9 @@ impl SegmentsEnvelopeUi {
         let mut bipolar = envelope_bridge.config().bipolar;
         let mut smooth = envelope_bridge.config().smooth;
 
-        tui(
-            ui,
-            ui.scope_id().with(("segments_envelope_grid", module_id)),
-        )
+        let grid_id = ui.scope_id().with(("segments_envelope_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
         .style(taffy::Style {
             display: taffy::Display::Grid,
             grid_template_columns: vec![auto(); 6],
@@ -173,6 +172,7 @@ impl SegmentsEnvelopeUi {
                     envelope_bridge.set_bipolar(bipolar);
                 }
             });
+        });
         });
 
         ui.add_space(12.0);

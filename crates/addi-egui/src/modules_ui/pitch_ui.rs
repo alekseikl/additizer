@@ -3,7 +3,9 @@ use egui::{Checkbox, TextWrapMode, Ui};
 use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
-use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
+use crate::{
+    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput, utils::with_unbounded_height,
+};
 use addi_dsp::{DisplayUnits, Units};
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -30,7 +32,9 @@ impl PitchUi {
         let mut glide_always = pitch_bridge.config().glide_always;
         let mut glide_per_octave = pitch_bridge.config().glide_per_octave;
 
-        tui(ui, ui.scope_id().with(("pitch_grid", module_id)))
+        let grid_id = ui.scope_id().with(("pitch_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
             .style(taffy::Style {
                 display: taffy::Display::Grid,
                 grid_template_columns: vec![auto(); 6],
@@ -144,6 +148,7 @@ impl PitchUi {
                     });
                 });
             });
+        });
     }
 }
 

@@ -1,7 +1,7 @@
 use std::sync::{Arc, Weak};
 
 use egui::{
-    Color32, ColorImage, Context, Order, Response, TextureHandle, TextureId, TextureOptions,
+    Color32, ColorImage, Context, Order, Response, TextureHandle, TextureId, TextureOptions, Ui,
     ecolor::Hsva,
     epaint::{TextureManager, mutex::RwLock},
 };
@@ -26,6 +26,20 @@ fn clicked_nested_popup(response: &Response) -> bool {
 
 pub fn popup_should_close(response: &Response) -> bool {
     response.should_close() && !clicked_nested_popup(response)
+}
+
+/// Lay out min-content UI with an unbounded available height.
+///
+/// `egui_taffy` records `available_rect_before_wrap` and calls `request_discard`
+/// whenever that size changes. The module detail panel sits in a vertical scroll
+/// area whose available height is the viewport, so resizing the panel would
+/// otherwise discard every frame.
+pub(crate) fn with_unbounded_height<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.set_max_height(f32::INFINITY);
+        add(ui)
+    })
+    .inner
 }
 
 const FILL_TOP_ALPHA: u8 = 0x47;
