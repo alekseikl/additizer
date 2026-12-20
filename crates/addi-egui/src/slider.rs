@@ -6,7 +6,7 @@ use egui::{
     Widget,
     ecolor::Hsva,
     emath::GuiRounding,
-    epaint::{PathStroke, Vertex},
+    epaint::{PathStroke, TextShape, Vertex},
     text::CCursorRange,
     vec2,
 };
@@ -43,6 +43,13 @@ const LABEL_TEXT_COLOR: Hsva = hsva(0.115, 0.05, 0.5, 1.0);
 const LABEL_PADDING: f32 = 6.0;
 const LABEL_MARGIN: f32 = 1.0;
 const HOVER_DELAY: f64 = 0.5;
+
+const VALUE_LABEL_SIZE: f32 = 10.0;
+const VALUE_LABEL_GAP: f32 = 3.0;
+const VALUE_LABEL_INSET: f32 = 3.0;
+const VALUE_LABEL_TEXT_COLOR: Hsva = hsva(0.115, 0.05, 0.3, 1.0);
+/// Extra gap and inset when the in-slider value sits on the fill.
+const VALUE_LABEL_OVER_FILL_PADDING: f32 = 2.0;
 
 /// Track orientation.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -438,6 +445,11 @@ impl<'a> Slider<'a> {
             Value::Mono(value) => StereoSample::splat(**value),
             Value::Stereo(value) => **value,
         }
+    }
+
+    fn channels_equal(&self) -> bool {
+        let value = self.stereo_value();
+        value.left() == value.right()
     }
 
     fn context_menu(&mut self, ui: &Ui, response: &mut Response) {
@@ -869,6 +881,123 @@ impl<'a> Slider<'a> {
         };
     }
 
+    /// Outer along-track edge of the fill, including the tip.
+    ///
+    /// Returns `(edge, negative)` where `edge` is in `[0, span]`.
+    fn fill_outer_edge(&self, rect: Rect, norm_value: Smp) -> (f32, bool) {
+        let span = self.orientation.along_span(rect);
+        let abs_position = norm_value.abs() * span;
+        let visible_tip_width = if (0.0..TIP_WIDTH).contains(&abs_position) {
+            abs_position
+        } else {
+            TIP_WIDTH
+        };
+
+        if norm_value < 0.0 {
+            let fill_start = span - abs_position;
+            ((fill_start - visible_tip_width).max(0.0), true)
+        } else {
+            ((abs_position + visible_tip_width).min(span), false)
+        }
+    }
+
+    /// True when the preferred side of the fill cannot hold the label.
+    fn value_label_over_fill(
+        span: f32,
+        outer_edge: f32,
+        label_len: f32,
+        negative: bool,
+        gap: f32,
+        inset: f32,
+    ) -> bool {
+        if negative {
+            outer_edge < inset + label_len + gap
+        } else {
+            span - outer_edge < inset + label_len + gap
+        }
+    }
+
+    /// Along-track start of the in-slider value label (`0` = start end).
+    fn value_label_start(
+        span: f32,
+        outer_edge: f32,
+        label_len: f32,
+        negative: bool,
+        gap: f32,
+        inset: f32,
+    ) -> f32 {
+        let over_fill =
+            Self::value_label_over_fill(span, outer_edge, label_len, negative, gap, inset);
+        let (gap, inset) = if over_fill {
+            (
+                gap + VALUE_LABEL_OVER_FILL_PADDING,
+                inset + VALUE_LABEL_OVER_FILL_PADDING,
+            )
+        } else {
+            (gap, inset)
+        };
+
+        let min_start = inset.min(span);
+        let max_start = (span - inset - label_len).max(min_start);
+
+        let start = if negative {
+            if over_fill {
+                outer_edge + gap
+            } else {
+                outer_edge - gap - label_len
+            }
+        } else if over_fill {
+            outer_edge - gap - label_len
+        } else {
+            outer_edge + gap
+        };
+
+        start.clamp(min_start, max_start)
+    }
+
+    fn paint_value_label(&self, painter: &Painter, rect: Rect, norm_value: Smp) {
+        if !self.channels_equal() {
+            return;
+        }
+
+        let font = FontId::new(VALUE_LABEL_SIZE, FontFamily::Name("Bold".into()));
+        let text_color = Color32::from(VALUE_LABEL_TEXT_COLOR);
+        let galley = painter.layout_no_wrap(self.format_label(), font, text_color);
+        if galley.is_empty() {
+            return;
+        }
+
+        let o = self.orientation;
+        let span = o.along_span(rect);
+        let label_len = galley.size().x;
+        let (outer_edge, negative) = self.fill_outer_edge(rect, norm_value);
+        let start = Self::value_label_start(
+            span,
+            outer_edge,
+            label_len,
+            negative,
+            VALUE_LABEL_GAP,
+            VALUE_LABEL_INSET,
+        );
+
+        let clip = painter.with_clip_rect(rect.shrink(BORDER_WIDTH));
+        match o {
+            Orientation::Horizontal => {
+                let x = rect.left() + start;
+                let y = rect.center().y - galley.size().y * 0.5;
+                clip.galley(Pos2::new(x, y), galley, text_color);
+            }
+            Orientation::Vertical => {
+                let visual_top = o.along_screen(rect, start + label_len);
+                let visual_center = Pos2::new(rect.center().x, visual_top + galley.size().x * 0.5);
+                clip.add(
+                    TextShape::new(visual_center, galley, text_color)
+                        .with_angle_and_anchor(-std::f32::consts::FRAC_PI_2, Align2::CENTER_CENTER),
+                );
+            }
+        }
+    }
+
     fn paint_bars(&self, painter: &Painter, rect: Rect, norm_value: StereoSample) {
         if self.is_stereo() {
             self.paint_stereo_bars(painter, rect, norm_value);
@@ -1064,6 +1193,7 @@ impl<'a> Slider<'a> {
             painter.rect_filled(rect, CORNER_RADIUS, Color32::from(BG_COLOR));
             self.paint_bars(painter, rect, normalized_value);
             self.paint_track_stroke(painter, rect, Color32::from(BORDER_COLOR));
+            self.paint_value_label(painter, rect, normalized_value.left());
         }
 
         self.context_menu(ui, &mut response);

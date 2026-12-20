@@ -6,8 +6,12 @@ use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor, slider::Slider,
-    stereo_input::StereoInput, utils::{field_label, with_unbounded_height},
+    ModuleUi,
+    module_label::ModuleLabel,
+    segments_editor::RelSegmentsEditor,
+    slider::Slider,
+    stereo_input::StereoInput,
+    utils::{field_label, with_unbounded_height},
 };
 use addi_dsp::Units;
 use addi_engine::segments_envelope::{MAX_SMOOTH, Timebase};

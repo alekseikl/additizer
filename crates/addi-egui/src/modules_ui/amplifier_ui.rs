@@ -4,7 +4,9 @@ use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput,
+    ModuleUi,
+    module_label::ModuleLabel,
+    stereo_input::StereoInput,
     utils::{field_label, with_unbounded_height},
 };
 use addi_engine::{Input, ModuleId, ModuleType};
