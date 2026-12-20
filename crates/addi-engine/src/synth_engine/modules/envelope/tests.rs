@@ -4,11 +4,17 @@ use super::*;
 use crate::synth_engine::{
     DefaultTransport, EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig,
     ModuleHandle, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
-    SmoothedSampleParams, SynthEngine, amplifier::AmplifierConfig,
-    harmonic_editor::HarmonicEditorConfig, lfo::LfoConfig, mod_map::ModMapConfig,
-    oscillator::OscillatorConfig, power_scale,
+    SmoothedSampleParams, SynthEngine,
+    amplifier::AmplifierConfig,
+    harmonic_editor::HarmonicEditorConfig,
+    lfo::LfoConfig,
+    mod_map::ModMapConfig,
+    oscillator::OscillatorConfig,
+    power_scale,
     routing::{OutputsArena, ProcessContext, ProcessParams, VoiceEvent},
-    spectral_filter::SpectralFilterConfig, stub::AudioEnd, synth_module::SynthModule,
+    spectral_filter::SpectralFilterConfig,
+    stub::AudioEnd,
+    synth_module::SynthModule,
     voices_handler::PlayingVoice,
 };
 

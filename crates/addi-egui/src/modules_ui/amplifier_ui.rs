@@ -1,7 +1,11 @@
 use addi_ui_backend::ui_bridge::modules::amplifier::AmplifierUiBridge;
-use egui::{Grid, Ui};
+use egui::{TextWrapMode, Ui};
+use egui_taffy::{TuiBuilderLogic, taffy, tui};
+use taffy::prelude::*;
 
-use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
+use crate::{
+    ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput, utils::with_unbounded_height,
+};
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
@@ -16,53 +20,73 @@ impl AmplifierUI {
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, amp_bridge: &mut AmplifierUiBridge, ui: &mut Ui) {
         let module_id = self.module_id;
-        let mut config = amp_bridge.config().clone();
 
         ui.add(ModuleLabel::new(module_id, ModuleType::Amplifier, bridge));
+        ui.add_space(12.0);
 
-        ui.add_space(16.0);
+        let mut gain = amp_bridge.config().gain;
+        let mut level = amp_bridge.config().level;
+        let mut pan = amp_bridge.config().pan;
 
-        Grid::new("amp_grid")
-            .num_columns(4)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Level");
-                if ui
-                    .add(
-                        StereoInput::new(Input::LinLevel(0), module_id, &mut config.gain, bridge)
-                            .default(0.0),
-                    )
-                    .changed()
-                {
-                    amp_bridge.set_param(Input::LinLevel(0), config.gain);
-                }
+        let grid_id = ui.scope_id().with(("amp_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
+            .style(taffy::Style {
+                display: taffy::Display::Grid,
+                grid_template_columns: vec![auto(); 6],
+                gap: Size {
+                    width: length(16.0),
+                    height: length(8.0),
+                },
+                align_items: taffy::AlignItems::CENTER,
+                ..Default::default()
+            })
+            .show(|tui| {
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Level")
+                    .on_hover_text(
+                        "Linear gain applied to the input. 0 is silence; 1 is unity; negative values invert polarity.",
+                    );
+                tui.ui(|ui| {
+                    if ui
+                        .add(
+                            StereoInput::new(Input::LinLevel(0), module_id, &mut gain, bridge)
+                                .default(0.0),
+                        )
+                        .changed()
+                    {
+                        amp_bridge.set_param(Input::LinLevel(0), gain);
+                    }
+                });
 
-                ui.label("Level dB");
-                if ui
-                    .add(
-                        StereoInput::new(Input::Level(0), module_id, &mut config.level, bridge)
-                            .default(0.0),
-                    )
-                    .changed()
-                {
-                    amp_bridge.set_param(Input::Level(0), config.level);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Level dB")
+                    .on_hover_text("Additional gain in decibels. 0 dB is unity.");
+                tui.ui(|ui| {
+                    if ui
+                        .add(
+                            StereoInput::new(Input::Level(0), module_id, &mut level, bridge)
+                                .default(0.0),
+                        )
+                        .changed()
+                    {
+                        amp_bridge.set_param(Input::Level(0), level);
+                    }
+                });
 
-                ui.label("Pan");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Pan(0),
-                        module_id,
-                        &mut config.pan,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    amp_bridge.set_param(Input::Pan(0), config.pan);
-                }
-                ui.end_row();
+                tui.wrap_mode(TextWrapMode::Extend)
+                    .label("Pan")
+                    .on_hover_text("Stereo position from -1 (left) through 0 (center) to 1 (right).");
+                tui.ui(|ui| {
+                    if ui
+                        .add(StereoInput::new(Input::Pan(0), module_id, &mut pan, bridge))
+                        .changed()
+                    {
+                        amp_bridge.set_param(Input::Pan(0), pan);
+                    }
+                });
             });
+        });
     }
 }
 
