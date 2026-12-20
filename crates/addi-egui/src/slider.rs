@@ -1198,7 +1198,10 @@ impl<'a> Slider<'a> {
 
         self.context_menu(ui, &mut response);
 
-        if !self.show_enter_input(ui, &mut response) && self.label_visible(ui, &response) {
+        if !self.show_enter_input(ui, &mut response)
+            && self.label_visible(ui, &response)
+            && !self.channels_equal()
+        {
             self.paint_label(ui, response.rect);
         }
 

@@ -17,6 +17,7 @@ const REMOVE_TINT: Color32 = Color32::from_rgb(0xe0, 0x6a, 0x6a);
 
 const BG_COLOR: Hsva = hsva(0.115, 0.05, 0.0075, 1.0);
 const BORDER_COLOR: Hsva = hsva(0.115, 0.05, 0.2, 1.0);
+const TEXT_COLOR: Hsva = hsva(0.115, 0.05, 0.3, 1.0);
 const LABEL_DEBOUNCE: Duration = Duration::from_secs(1);
 
 pub struct ModuleLabel<'a> {
@@ -64,15 +65,19 @@ impl Widget for ModuleLabel<'_> {
                         Stroke::new(1.0, Color32::from(BORDER_COLOR));
 
                     let font = FontId::new(11.0, FontFamily::Name("Bold".into()));
+                    let text_color = Color32::from(TEXT_COLOR);
                     ui.add(
                         TextEdit::singleline(&mut buffer)
                             .id(input_id)
                             .desired_width(200.0)
                             .align(Align2::LEFT_CENTER)
                             .hint_text(
-                                RichText::new(module_type.default_label()).font(font.clone()),
+                                RichText::new(module_type.default_label())
+                                    .font(font.clone())
+                                    .color(text_color),
                             )
                             .font(font)
+                            .text_color(text_color)
                             .background_color(Color32::from(BG_COLOR)),
                     )
                 })
