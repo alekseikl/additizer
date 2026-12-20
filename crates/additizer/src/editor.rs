@@ -46,6 +46,11 @@ impl NiceEguiApp for PluginEditor {
         egui_ctx.global_style_mut(|style| style.debug.warn_if_rect_changes_id = false);
 
         install_fonts(&egui_ctx);
+        // The envelope `tui` grid sits in a shrink-to-fit scroll area, so the
+        // first layout needs more than egui's default two passes to settle.
+        egui_ctx.options_mut(|options| {
+            options.max_passes = std::num::NonZeroUsize::new(4).unwrap();
+        });
         self.gui_context = Some(nice_gui_ctx);
         Ok(())
     }

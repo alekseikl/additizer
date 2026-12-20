@@ -11,15 +11,11 @@ use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 pub struct EnvelopeUI {
     module_id: ModuleId,
-    height_ready: bool,
 }
 
 impl EnvelopeUI {
     pub fn new(module_id: ModuleId) -> Self {
-        Self {
-            module_id,
-            height_ready: false,
-        }
+        Self { module_id }
     }
 
     fn paint_ui(&mut self, bridge: &mut UiBridge, env_bridge: &mut EnvelopeUiBridge, ui: &mut Ui) {
@@ -238,11 +234,6 @@ impl ModuleUi for EnvelopeUI {
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {
-        if !self.height_ready {
-            self.height_ready = true;
-            ui.ctx().request_discard("envelope initial height");
-        }
-
         bridge.with_module_bridge(self.module_id, |bridge, module_bridge| {
             if let ModuleBridge::Envelope(env_bridge) = module_bridge {
                 self.paint_ui(bridge, env_bridge, ui);
