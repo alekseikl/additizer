@@ -99,23 +99,39 @@ impl AutomationUI {
                         .label(field_label("Units"))
                         .on_hover_text("Unit of the automation output.");
                     tui.style(value_style()).ui(|ui| {
-                        ComboBox::from_id_salt(("automation-units", module_id))
-                            .selected_text(unit_label(selected))
-                            .show_ui(ui, |ui| {
-                                for units in OUTPUT_UNITS {
-                                    if ui
-                                        .selectable_value(&mut selected, units, unit_label(units))
-                                        .clicked()
-                                        && units != units_map.units()
-                                    {
-                                        units_map = UnitsMap::from_units(units);
-                                        units_changed = true;
+                        ui.horizontal(|ui| {
+                            ComboBox::from_id_salt(("automation-units", module_id))
+                                .selected_text(unit_label(selected))
+                                .show_ui(ui, |ui| {
+                                    for units in OUTPUT_UNITS {
+                                        if ui
+                                            .selectable_value(
+                                                &mut selected,
+                                                units,
+                                                unit_label(units),
+                                            )
+                                            .clicked()
+                                            && units != units_map.units()
+                                        {
+                                            units_map = UnitsMap::from_units(units);
+                                            units_changed = true;
+                                        }
                                     }
-                                }
-                            });
+                                });
+
+                            if let UnitsMap::Normalized { mut bipolar } = units_map
+                                && ui
+                                    .add(Checkbox::new(&mut bipolar, "Bipolar"))
+                                    .on_hover_text("Maps [0, 1] to [-1, 1]")
+                                    .changed()
+                            {
+                                units_map = UnitsMap::Normalized { bipolar };
+                                units_changed = true;
+                            }
+                        });
                     });
 
-                    if units_map.units() != Units::Bool {
+                    if !matches!(units_map, UnitsMap::Bool | UnitsMap::Normalized { .. }) {
                         tui.wrap_mode(TextWrapMode::Extend)
                             .label(field_label("Range"))
                             .on_hover_text(
@@ -183,16 +199,7 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
     let current = *units_map;
 
     match current {
-        UnitsMap::Normalized { mut bipolar } => {
-            let changed = ui
-                .add(Checkbox::new(&mut bipolar, "Bipolar"))
-                .on_hover_text("Maps [0, 1] to [-1, 1]")
-                .changed();
-            if changed {
-                *units_map = UnitsMap::Normalized { bipolar };
-            }
-            changed
-        }
+        UnitsMap::Normalized { .. } | UnitsMap::Bool => false,
         UnitsMap::Integer { min, max } => edit_bounds(
             ui,
             units_map,
@@ -253,7 +260,6 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
             }
             changed
         }
-        UnitsMap::Bool => false,
         UnitsMap::Rate { max } => {
             let lower = max.recip();
             ui.label(Units::Rate.format(lower, DisplayUnits::Semitones))

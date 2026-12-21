@@ -1335,6 +1335,7 @@ fn input_unit_follows_parameter_unit() {
     assert_eq!(Input::FrequencyShift(0).unit(), Units::Frequency);
     assert_eq!(Input::Rate(0).unit(), Units::Rate);
     assert_eq!(Input::Unison(0).unit(), Units::Integer);
+    assert_eq!(Input::PhaseSteal(0).unit(), Units::Bool);
     assert_eq!(Input::Glide(0).unit(), Units::Time);
     assert_eq!(Input::Attack(0).unit(), Units::Time);
     assert_eq!(Input::Duration(3).unit(), Units::Time);

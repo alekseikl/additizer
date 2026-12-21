@@ -174,7 +174,9 @@ impl InputUi for Input {
                 .units(Units::Time),
             Self::GlideSlope(_) => bipolar(amount),
             Self::Phase(_) => bipolar(amount),
-            Self::PhaseSteal(_) => bipolar(amount),
+            Self::PhaseSteal(_) => Slider::stereo(amount, 0.0..=1.0, None)
+                .units(Units::Bool)
+                .default(0.0),
             Self::FrequencyShift(_) => Slider::stereo(amount, 0.0..=880.0, Some(-880.0))
                 .default(0.0)
                 .skew(2.0)
@@ -250,7 +252,9 @@ impl InputUi for Input {
                 .units(Units::Time),
             Self::GlideSlope(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
             Self::Phase(_) => Slider::stereo(value, 0.0..=1.0, Some(-1.0)).default(0.0),
-            Self::PhaseSteal(_) => Slider::stereo(value, 0.0..=1.0, None).default(0.0),
+            Self::PhaseSteal(_) => Slider::stereo(value, 0.0..=1.0, None)
+                .units(Units::Bool)
+                .default(0.0),
             Self::FrequencyShift(_) => Slider::stereo(value, 0.0..=1_000.0, Some(-1_000.0))
                 .default(0.0)
                 .skew(2.0)

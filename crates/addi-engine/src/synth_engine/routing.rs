@@ -64,7 +64,7 @@ pub enum Input {
     Glide(u8),
     GlideSlope(u8),
     Phase(u8),
-    /// [0.0, 1.0]
+    /// On at 0.5 and above.
     PhaseSteal(u8),
     FrequencyShift(u8),
     Spectrum(u8),
@@ -151,6 +151,7 @@ impl Input {
             Self::FrequencyShift(_) => Units::Frequency,
             Self::Rate(_) => Units::Rate,
             Self::Unison(_) => Units::Integer,
+            Self::PhaseSteal(_) => Units::Bool,
             Self::Glide(_)
             | Self::Delay(_)
             | Self::Attack(_)
@@ -165,7 +166,6 @@ impl Input {
             | Self::DetuneFocus(_)
             | Self::GlideSlope(_)
             | Self::Phase(_)
-            | Self::PhaseSteal(_)
             | Self::Spectrum(_)
             | Self::SpectrumTo(_)
             | Self::Blend(_)
