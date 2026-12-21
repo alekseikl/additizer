@@ -12,6 +12,7 @@ enum DisplayValue {
     Secs(Smp),
     Rolloff(Smp),
     Integer(Smp),
+    Bool(Smp),
 }
 
 impl DisplayValue {
@@ -56,6 +57,7 @@ impl DisplayValue {
             Self::Secs(value) => format!("{:.2} s", Self::without_signed_zero(*value)),
             Self::Rolloff(value) => format!("{:.1} dB/oct", value),
             Self::Integer(value) => format!("{:.0}", Self::without_signed_zero(value.trunc())),
+            Self::Bool(value) => Self::bool_label(*value).to_string(),
         }
     }
 
@@ -94,7 +96,12 @@ impl DisplayValue {
             Self::Secs(value) => format!("{:.3}", Self::without_signed_zero(*value)),
             Self::Rolloff(value) => format!("{:.1}", value),
             Self::Integer(value) => format!("{:.0}", Self::without_signed_zero(value.trunc())),
+            Self::Bool(value) => Self::bool_label(*value).to_string(),
         }
+    }
+
+    fn bool_label(value: Smp) -> &'static str {
+        if value < 0.5 { "off" } else { "on" }
     }
 
     fn without_signed_zero(value: Smp) -> Smp {
@@ -142,6 +149,7 @@ pub enum Units {
     Rate,
     Time,
     Integer,
+    Bool,
 }
 
 impl Units {
@@ -186,6 +194,7 @@ impl Units {
                 }
             }
             Self::Integer => DisplayValue::Integer(value),
+            Self::Bool => DisplayValue::Bool(value),
         }
     }
 
@@ -210,7 +219,7 @@ impl Units {
             Self::Frequency => "Hz",
             Self::Rate => "",
             Self::Time => "s",
-            Self::Integer => "",
+            Self::Integer | Self::Bool => "",
         }
     }
 
@@ -228,6 +237,7 @@ impl Units {
             Self::Rate => DisplayValue::Rate(value),
             Self::Time => DisplayValue::Secs(value),
             Self::Integer => DisplayValue::Integer(value),
+            Self::Bool => DisplayValue::Bool(value),
         };
 
         display_value.format_fixed()
@@ -255,6 +265,10 @@ impl Units {
     }
 
     fn parse_one(&self, text: &str, display: DisplayUnits) -> Option<Smp> {
+        if matches!(self, Self::Bool) {
+            return parse_bool(text);
+        }
+
         let (number, unit) = split_number_and_unit(text)?;
 
         match self {
@@ -289,6 +303,17 @@ impl Units {
             Self::Integer if unit.is_empty() => Some(number),
             _ => None,
         }
+    }
+}
+
+fn parse_bool(text: &str) -> Option<Smp> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("off") {
+        Some(0.0)
+    } else if text.eq_ignore_ascii_case("on") {
+        Some(1.0)
+    } else {
+        None
     }
 }
 

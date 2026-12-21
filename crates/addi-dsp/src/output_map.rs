@@ -55,6 +55,7 @@ pub enum UnitsMap {
         min: i32,
         max: i32,
     },
+    Bool,
 }
 
 impl Default for UnitsMap {
@@ -84,6 +85,7 @@ impl UnitsMap {
                 min: DEFAULT_INTEGER_MIN,
                 max: DEFAULT_INTEGER_MAX,
             },
+            Units::Bool => Self::Bool,
             Units::Normalized | Units::Rolloff | Units::Frequency => Self::default(),
         }
     }
@@ -96,6 +98,7 @@ impl UnitsMap {
             Self::Time { .. } => Units::Time,
             Self::Rate { .. } => Units::Rate,
             Self::Integer { .. } => Units::Integer,
+            Self::Bool => Units::Bool,
         }
     }
 
@@ -112,13 +115,14 @@ impl UnitsMap {
     pub fn step_count(self) -> Option<usize> {
         match self {
             Self::Integer { min, max } => Some(max.abs_diff(min) as usize),
+            Self::Bool => Some(1),
             _ => None,
         }
     }
 
     pub fn snap_normalized(self, value: Smp) -> Smp {
         match self {
-            Self::Integer { .. } => self.unmap_signal(self.map(value)),
+            Self::Integer { .. } | Self::Bool => self.unmap_signal(self.map(value)),
             _ => value.clamp(0.0, 1.0),
         }
     }
@@ -151,6 +155,7 @@ impl UnitsMap {
                     max: max.max(min + 1),
                 }
             }
+            Self::Bool => Self::Bool,
         }
     }
 
@@ -207,6 +212,7 @@ impl UnitsMap {
             Self::Normalized { bipolar: true } => t.mul_add(2.0, -1.0),
             Self::Db { min, max } | Self::Octaves { min, max } => lerp(t, min, max),
             Self::Integer { min, max } => lerp(t, min as Smp, max as Smp).round(),
+            Self::Bool => bool_signal(t),
             Self::Time { max } => map_time(t, max),
             Self::Rate { max } => max.powf(t.mul_add(2.0, -1.0)),
         }
@@ -220,6 +226,7 @@ impl UnitsMap {
             Self::Normalized { bipolar: true } => apply_span(samples, -1.0, 1.0),
             Self::Db { min, max } | Self::Octaves { min, max } => apply_span(samples, min, max),
             Self::Integer { min, max } => apply_integer(samples, min, max),
+            Self::Bool => apply_bool(samples),
             Self::Time { max } => apply_time(samples, max),
             Self::Rate { max } => apply_rate(samples, max),
         }
@@ -278,6 +285,7 @@ impl UnitsMap {
             Self::Normalized { bipolar: true } => (signal.clamp(-1.0, 1.0) + 1.0) * 0.5,
             Self::Db { min, max } | Self::Octaves { min, max } => unlerp(signal, min, max),
             Self::Integer { min, max } => unlerp(signal.round(), min as Smp, max as Smp),
+            Self::Bool => bool_signal(signal),
             Self::Time { max } => unmap_time(signal, max),
             Self::Rate { max } => unmap_rate(signal, max),
         }
@@ -298,6 +306,7 @@ impl Hash for UnitsMap {
                 min.hash(state);
                 max.hash(state);
             }
+            Self::Bool => {}
             Self::Time { max } | Self::Rate { max } => max.to_bits().hash(state),
         }
     }
@@ -327,6 +336,15 @@ fn apply_integer(samples: &mut [Smp], min: i32, max: i32) {
     let delta = WideSmp::splat((max - min) as Smp);
 
     map_in_place(samples, |t| clamp_unit(t).mul_add(delta, origin).round());
+}
+
+#[inline(always)]
+fn apply_bool(samples: &mut [Smp]) {
+    apply_integer(samples, 0, 1);
+}
+
+fn bool_signal(value: Smp) -> Smp {
+    if value < 0.5 { 0.0 } else { 1.0 }
 }
 
 #[inline(always)]

@@ -362,6 +362,33 @@ fn integer_output_snaps_pending_automation_and_modulation_at_both_rates() {
 }
 
 #[test]
+fn bool_output_snaps_pending_automation_and_modulation_at_both_rates() {
+    for audio_rate in [false, true] {
+        let mut module = module();
+        module.set_needs_audio_rate(audio_rate);
+        let mut arena = OutputsArena::new(SAMPLES);
+        arena.allocate_slot(&mut module);
+        let slot = module.output_slot();
+
+        module.handle_mono_automation(0, 0, 0.13);
+        module.handle_mono_automation(0, 4, 0.87);
+        assert!(module.set_units_map(UnitsMap::Bool));
+        assert_eq!(module.output_type(), DataType::Control(crate::Units::Bool));
+        assert_eq!(module.get_config().automation_value, 0.87);
+        render(&mut module, &mut arena);
+        assert_eq!(voice_sample(&arena, slot, 0), 0.0);
+        assert_eq!(voice_sample_at(&arena, slot, 0, SAMPLES - 1), 0.0);
+
+        module.handle_mono_automation(0, 0, 0.4);
+        module.handle_poly_modulation(0, 1, 0, 0.6);
+        render(&mut module, &mut arena);
+        assert_eq!(module.get_config().automation_value, 0.0);
+        assert_eq!(voice_sample(&arena, slot, 0), 0.0);
+        assert_eq!(voice_sample(&arena, slot, 1), 1.0);
+    }
+}
+
+#[test]
 fn polyphonic_output_map_follows_each_voice() {
     let mut module = Automation::from_config(
         &AutomationConfig {

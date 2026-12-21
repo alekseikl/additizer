@@ -150,6 +150,29 @@ fn only_integer_parameters_advertise_steps_across_activation() {
 }
 
 #[test]
+fn bool_parameters_advertise_one_step_and_format_on_off() {
+    let state = AddiState::new();
+    let mut preset = preset_with_params(vec![(1, 0, "Gate", 0.6)]);
+    if let ModuleConfig::Automation(config) = &mut preset.engine.modules[0] {
+        config.units_map = UnitsMap::Bool;
+    }
+    store_preset(&state, &preset);
+
+    assert_eq!(state.param_step_count(0), Some(1));
+    assert_eq!(state.param_default_normalized(0), 0.0);
+    assert_eq!(state.param_normalized_value(0), 1.0);
+    assert_eq!(state.param_normalized_to_plain(0, 0.0), 0.0);
+    assert_eq!(state.param_normalized_to_plain(0, 0.49), 0.0);
+    assert_eq!(state.param_normalized_to_plain(0, 0.5), 1.0);
+    assert_eq!(state.param_plain_to_normalized(0, 0.0), 0.0);
+    assert_eq!(state.param_plain_to_normalized(0, 1.0), 1.0);
+    assert_eq!(state.param_value_to_text(0, 0.2, false), "off");
+    assert_eq!(state.param_value_to_text(0, 0.8, true), "on");
+    assert_eq!(state.param_text_to_normalized(0, "off"), Some(0.0));
+    assert_eq!(state.param_text_to_normalized(0, "on"), Some(1.0));
+}
+
+#[test]
 fn host_params_follow_the_preset_across_activation() {
     let state = AddiState::new();
     store_preset(&state, &preset_with_params(vec![(1, 2, "Cutoff", 0.5)]));

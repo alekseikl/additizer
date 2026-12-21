@@ -33,7 +33,7 @@ const CORNER_RADIUS: f32 = 2.0;
 
 const BORDER_WIDTH: f32 = 1.0;
 const LENGTH: f32 = 160.0;
-const THICKNESS: f32 = 14.0;
+const THICKNESS: f32 = 16.0;
 
 /// Flat fill for a link that has no adjustable amount.
 const PLACEHOLDER_FILL: Hsva = hsva(0.115, 0.05, 0.06, 1.0);

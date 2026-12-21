@@ -49,6 +49,32 @@ fn integer_range_snaps_and_round_trips_every_step() {
 }
 
 #[test]
+fn bool_snaps_at_half_and_steps_like_an_integer() {
+    let output = UnitsMap::from_units(Units::Bool);
+    assert_eq!(output.units(), Units::Bool);
+    assert_eq!(output, UnitsMap::Bool);
+    assert_eq!(output.step_count(), Some(1));
+    assert_eq!(output.default_normalized(), 0.0);
+    assert_eq!(output.param_unit(), "");
+    assert_eq!(output.map(0.0), 0.0);
+    assert_eq!(output.map(0.49), 0.0);
+    assert_eq!(output.map(0.5), 1.0);
+    assert_eq!(output.map(1.0), 1.0);
+    assert_eq!(output.snap_normalized(0.2), 0.0);
+    assert_eq!(output.snap_normalized(0.5), 1.0);
+    assert_eq!(output.plain(0.49), 0.0);
+    assert_eq!(output.plain(0.5), 1.0);
+    assert_eq!(output.normalize_plain(0.0), 0.0);
+    assert_eq!(output.normalize_plain(1.0), 1.0);
+    assert_eq!(output.format_normalized(0.2, true), "off");
+    assert_eq!(output.format_normalized(0.8, true), "on");
+    assert_eq!(output.format_normalized(0.2, false), "off");
+    assert_eq!(output.parse_text("off"), Some(0.0));
+    assert_eq!(output.parse_text("on"), Some(1.0));
+    assert_eq!(output.parse_text("1"), None);
+}
+
+#[test]
 fn integer_bounds_are_ordered_whole_numbers_with_at_least_one_step() {
     let output = UnitsMap::Integer {
         min: 200,
@@ -152,6 +178,7 @@ fn apply_maps_whole_blocks_including_a_partial_tail() {
         UnitsMap::Rate { max: 8.0 },
         UnitsMap::Rate { max: 50.0 },
         UnitsMap::Integer { min: -3, max: 3 },
+        UnitsMap::Bool,
     ];
 
     for output in maps {

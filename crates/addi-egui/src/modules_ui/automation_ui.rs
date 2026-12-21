@@ -21,13 +21,14 @@ use addi_engine::automation::{
 use addi_engine::{MAX_DURATION, ModuleId, ModuleType, Smp};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
-const OUTPUT_UNITS: [Units; 6] = [
+const OUTPUT_UNITS: [Units; 7] = [
     Units::Normalized,
     Units::Db,
     Units::Octaves,
     Units::Time,
     Units::Rate,
     Units::Integer,
+    Units::Bool,
 ];
 
 const UNITS_DEBOUNCE: Duration = Duration::from_secs(1);
@@ -114,16 +115,18 @@ impl AutomationUI {
                             });
                     });
 
-                    tui.wrap_mode(TextWrapMode::Extend)
-                        .label(field_label("Range"))
-                        .on_hover_text(
-                            "How the normalized value is mapped into the selected unit.",
-                        );
-                    tui.style(value_style()).ui(|ui| {
-                        ui.horizontal(|ui| {
-                            units_changed |= edit_mapped_value(&mut units_map, ui);
+                    if units_map.units() != Units::Bool {
+                        tui.wrap_mode(TextWrapMode::Extend)
+                            .label(field_label("Range"))
+                            .on_hover_text(
+                                "How the normalized value is mapped into the selected unit.",
+                            );
+                        tui.style(value_style()).ui(|ui| {
+                            ui.horizontal(|ui| {
+                                units_changed |= edit_mapped_value(&mut units_map, ui);
+                            });
                         });
-                    });
+                    }
 
                     tui.wrap_mode(TextWrapMode::Extend)
                         .label(field_label("Smooth"))
@@ -171,6 +174,7 @@ fn unit_label(units: Units) -> &'static str {
         Units::Time => "Time",
         Units::Rate => "Rate",
         Units::Integer => "Integer",
+        Units::Bool => "Bool",
         Units::Rolloff | Units::Frequency => "Normalized",
     }
 }
@@ -249,6 +253,7 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
             }
             changed
         }
+        UnitsMap::Bool => false,
         UnitsMap::Rate { max } => {
             let lower = max.recip();
             ui.label(Units::Rate.format(lower, DisplayUnits::Semitones))

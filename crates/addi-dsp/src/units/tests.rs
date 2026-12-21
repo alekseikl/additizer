@@ -163,6 +163,47 @@ fn format_integer_truncates_toward_zero() {
 }
 
 #[test]
+fn format_bool_is_off_below_half_and_on_from_half() {
+    assert_eq!(Units::Bool.format(0.0, DisplayUnits::default()), "off");
+    assert_eq!(Units::Bool.format(0.49, DisplayUnits::default()), "off");
+    assert_eq!(Units::Bool.format(0.5, DisplayUnits::default()), "on");
+    assert_eq!(Units::Bool.format(1.0, DisplayUnits::default()), "on");
+    assert_eq!(Units::Bool.format(-0.2, DisplayUnits::default()), "off");
+    assert_eq!(
+        Units::Bool.format_input(0.2, DisplayUnits::default()),
+        "off"
+    );
+    assert_eq!(Units::Bool.format_input(0.5, DisplayUnits::default()), "on");
+    assert_eq!(
+        Units::Bool.format_fixed_scale(0.0, DisplayUnits::default()),
+        "off"
+    );
+    assert_eq!(
+        Units::Bool.format_fixed_scale(0.5, DisplayUnits::default()),
+        "on"
+    );
+}
+
+#[test]
+fn parse_bool_accepts_on_and_off() {
+    let value = Units::Bool
+        .parse_one("off", DisplayUnits::default())
+        .unwrap();
+    assert!(approx(value, 0.0));
+
+    let value = Units::Bool
+        .parse_one("ON", DisplayUnits::default())
+        .unwrap();
+    assert!(approx(value, 1.0));
+
+    assert!(
+        Units::Bool
+            .parse_one("1", DisplayUnits::default())
+            .is_none()
+    );
+}
+
+#[test]
 fn parse_integer_keeps_the_typed_number() {
     let value = Units::Integer
         .parse_one("3.7", DisplayUnits::default())
@@ -293,6 +334,7 @@ fn fixed_scale_unit_is_the_host_label() {
     assert_eq!(Units::Rate.fixed_scale_unit(DisplayUnits::default()), "");
     assert_eq!(Units::Time.fixed_scale_unit(DisplayUnits::default()), "s");
     assert_eq!(Units::Integer.fixed_scale_unit(DisplayUnits::default()), "");
+    assert_eq!(Units::Bool.fixed_scale_unit(DisplayUnits::default()), "");
 }
 
 #[test]
@@ -381,7 +423,7 @@ fn format_parse_roundtrip() {
     }
 }
 
-fn roundtrip_cases() -> [(Units, DisplayUnits, Smp); 18] {
+fn roundtrip_cases() -> [(Units, DisplayUnits, Smp); 20] {
     [
         (Units::Normalized, DisplayUnits::default(), 0.5),
         (Units::Db, DisplayUnits::default(), -6.0),
@@ -405,5 +447,7 @@ fn roundtrip_cases() -> [(Units, DisplayUnits, Smp); 18] {
         (Units::Time, DisplayUnits::default(), 1.4),
         (Units::Integer, DisplayUnits::default(), 1.0),
         (Units::Integer, DisplayUnits::default(), 16.0),
+        (Units::Bool, DisplayUnits::default(), 0.0),
+        (Units::Bool, DisplayUnits::default(), 1.0),
     ]
 }
