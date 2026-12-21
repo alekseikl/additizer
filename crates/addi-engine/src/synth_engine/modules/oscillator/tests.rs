@@ -666,6 +666,48 @@ fn coherent_unison_scales_single_voice_by_sqrt_n() {
     }
 }
 
+#[test]
+fn unison_count_changes_ramp_over_one_block_per_channel() {
+    let coherent = |count: Smp| OscillatorConfig {
+        id: OSCILLATOR_ID,
+        unison_voices: count.into(),
+        detune: 0.0.into(),
+        ..OscillatorConfig::default()
+    };
+    let mut single = make_engine_with(default_harmonics(), coherent(1.0));
+    let mut engine = make_engine_with(default_harmonics(), coherent(5.0));
+    play(&mut single);
+    play(&mut engine);
+
+    // Reverse each change immediately, while the fading voices are still phase-aligned.
+    let mut previous = [5.0_f32; NUM_CHANNELS];
+    for counts in [[1.0, 3.0], [5.0, 5.0], [5.0, 5.0], [2.0, 1.0], [2.0, 1.0]] {
+        let Some(ModuleHandle::Oscillator(osc)) = engine.get_module_mut(OSCILLATOR_ID) else {
+            panic!("oscillator");
+        };
+        osc.set_unison(StereoSample::new(counts[0], counts[1]));
+        let (left, right) = process_block(&mut engine, 64);
+        let (single_left, single_right) = process_block(&mut single, 64);
+
+        for (ch, (reference, actual)) in [(single_left, left), (single_right, right)]
+            .iter()
+            .enumerate()
+        {
+            let from = previous[ch].sqrt();
+            let to = counts[ch].sqrt();
+            for (i, (&sample, &out)) in reference.iter().zip(actual).enumerate() {
+                let t = i as Smp / reference.len() as Smp;
+                let expected = sample * (from + (to - from) * t);
+                assert!(
+                    (out - expected).abs() < 1e-4,
+                    "channel {ch}, sample {i}: {out} != {expected}"
+                );
+            }
+        }
+        previous = counts;
+    }
+}
+
 fn wave_cutoff(frequency: Smp, sample_rate: Smp, spectrum_len: usize) -> usize {
     let max_frequency = 0.5 * sample_rate;
     ((max_frequency / frequency).ceil() as usize).min(spectrum_len)

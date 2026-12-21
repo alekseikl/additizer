@@ -106,6 +106,7 @@ struct VoiceRenderCtx {
 #[derive(Default)]
 struct Voice {
     phase_reset: Option<PhaseReset>,
+    unison_count: usize,
     unison: [UnisonVoice; MAX_UNISON_VOICES],
     phases: [Phase; MAX_UNISON_VOICES],
 }
@@ -490,7 +491,21 @@ impl<L: OscillatorLinks> Oscillator<L> {
         voice_idx: usize,
         unison: usize,
         router: &mut Router<'_, '_, '_, L::EngineEnd>,
-    ) {
+    ) -> usize {
+        let voice = self.voices.at_mut(channel_idx, voice_idx);
+        let previous = if router.triggered() {
+            // A new note starts at its requested gains, even when reusing a voice slot.
+            unison
+        } else {
+            for state in &mut voice.unison[..voice.unison_count] {
+                state.rate.advance();
+                state.phase_shift.advance();
+                state.gain.advance();
+            }
+            voice.unison_count
+        };
+        voice.unison_count = unison;
+
         match self.params.unison_style {
             UnisonStyle::Manual => {
                 self.fill_unison_voices(channel_idx, voice_idx, unison, router, &ManualUnison);
@@ -505,7 +520,20 @@ impl<L: OscillatorLinks> Oscillator<L> {
             }
         }
 
-        self.store_unison_lanes(channel_idx, voice_idx, unison);
+        // Render both layouts for this block, interpolating only gain on entering/leaving lanes.
+        let render_count = previous.max(unison);
+        let voice = self.voices.at_mut(channel_idx, voice_idx);
+        for state in &mut voice.unison[previous..render_count] {
+            state.rate.advance();
+            state.phase_shift.advance();
+            state.gain.from = 0.0;
+        }
+        for state in &mut voice.unison[unison..render_count] {
+            state.gain.to = 0.0;
+        }
+
+        self.store_unison_lanes(channel_idx, voice_idx, render_count);
+        render_count
     }
 
     fn fill_unison_voices(
@@ -520,8 +548,15 @@ impl<L: OscillatorLinks> Oscillator<L> {
         let channel = &self.channel_params[channel_idx];
         let voice = self.voices.at_mut(channel_idx, voice_idx);
 
-        if unison < 2 {
-            voice.unison[0] = UnisonVoice::default();
+        if unison == 1 {
+            let state = &mut voice.unison[0];
+            if router.triggered() {
+                *state = UnisonVoice::default();
+            } else {
+                state.rate.to = 1.0;
+                state.phase_shift.to = 0.0;
+                state.gain.to = 1.0;
+            }
             return;
         }
 
@@ -533,12 +568,6 @@ impl<L: OscillatorLinks> Oscillator<L> {
                 state.rate.from = update.rate;
                 state.phase_shift.from = update.phase_shift;
                 state.gain.from = update.gain;
-            }
-        } else {
-            for state in voice.unison.iter_mut().take(unison) {
-                state.rate.advance();
-                state.phase_shift.advance();
-                state.gain.advance();
             }
         }
 
@@ -780,7 +809,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
             true,
         ));
         self.process_phase_reset(channel_idx, voice_idx, unison, &mut router);
-        self.process_unison(channel_idx, voice_idx, unison, &mut router);
+        let render_count = self.process_unison(channel_idx, voice_idx, unison, &mut router);
 
         let samples = router.samples();
         let channel = &self.channel_params[channel_idx];
@@ -842,7 +871,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
         for steal in &steals {
             let offset = (steal.offset as usize).min(ctx.samples);
 
-            self.render_samples(&ctx, unison, output, start, offset);
+            self.render_samples(&ctx, render_count, output, start, offset);
 
             let phases = self.voices.at(channel_idx, voice_idx).phases;
             let requester = self.voices.at_mut(channel_idx, steal.voice_idx as usize);
@@ -855,7 +884,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
             start = offset;
         }
 
-        self.render_samples(&ctx, unison, output, start, ctx.samples);
+        self.render_samples(&ctx, render_count, output, start, ctx.samples);
 
         if stereo_spectrum || channel_idx == RIGHT_CHANNEL {
             mem::swap(
