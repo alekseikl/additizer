@@ -164,23 +164,23 @@ fn format_integer_truncates_toward_zero() {
 
 #[test]
 fn format_bool_is_off_below_half_and_on_from_half() {
-    assert_eq!(Units::Bool.format(0.0, DisplayUnits::default()), "off");
-    assert_eq!(Units::Bool.format(0.49, DisplayUnits::default()), "off");
-    assert_eq!(Units::Bool.format(0.5, DisplayUnits::default()), "on");
-    assert_eq!(Units::Bool.format(1.0, DisplayUnits::default()), "on");
-    assert_eq!(Units::Bool.format(-0.2, DisplayUnits::default()), "off");
+    assert_eq!(Units::Bool.format(0.0, DisplayUnits::default()), "Off");
+    assert_eq!(Units::Bool.format(0.49, DisplayUnits::default()), "Off");
+    assert_eq!(Units::Bool.format(0.5, DisplayUnits::default()), "On");
+    assert_eq!(Units::Bool.format(1.0, DisplayUnits::default()), "On");
+    assert_eq!(Units::Bool.format(-0.2, DisplayUnits::default()), "Off");
     assert_eq!(
         Units::Bool.format_input(0.2, DisplayUnits::default()),
-        "off"
+        "Off"
     );
-    assert_eq!(Units::Bool.format_input(0.5, DisplayUnits::default()), "on");
+    assert_eq!(Units::Bool.format_input(0.5, DisplayUnits::default()), "On");
     assert_eq!(
         Units::Bool.format_fixed_scale(0.0, DisplayUnits::default()),
-        "off"
+        "Off"
     );
     assert_eq!(
         Units::Bool.format_fixed_scale(0.5, DisplayUnits::default()),
-        "on"
+        "On"
     );
 }
 

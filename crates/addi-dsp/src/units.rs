@@ -101,7 +101,7 @@ impl DisplayValue {
     }
 
     fn bool_label(value: Smp) -> &'static str {
-        if value < 0.5 { "off" } else { "on" }
+        if value < 0.5 { "Off" } else { "On" }
     }
 
     fn without_signed_zero(value: Smp) -> Smp {

@@ -166,8 +166,8 @@ fn bool_parameters_advertise_one_step_and_format_on_off() {
     assert_eq!(state.param_normalized_to_plain(0, 0.5), 1.0);
     assert_eq!(state.param_plain_to_normalized(0, 0.0), 0.0);
     assert_eq!(state.param_plain_to_normalized(0, 1.0), 1.0);
-    assert_eq!(state.param_value_to_text(0, 0.2, false), "off");
-    assert_eq!(state.param_value_to_text(0, 0.8, true), "on");
+    assert_eq!(state.param_value_to_text(0, 0.2, false), "Off");
+    assert_eq!(state.param_value_to_text(0, 0.8, true), "On");
     assert_eq!(state.param_text_to_normalized(0, "off"), Some(0.0));
     assert_eq!(state.param_text_to_normalized(0, "on"), Some(1.0));
 }

@@ -66,9 +66,9 @@ fn bool_snaps_at_half_and_steps_like_an_integer() {
     assert_eq!(output.plain(0.5), 1.0);
     assert_eq!(output.normalize_plain(0.0), 0.0);
     assert_eq!(output.normalize_plain(1.0), 1.0);
-    assert_eq!(output.format_normalized(0.2, true), "off");
-    assert_eq!(output.format_normalized(0.8, true), "on");
-    assert_eq!(output.format_normalized(0.2, false), "off");
+    assert_eq!(output.format_normalized(0.2, true), "Off");
+    assert_eq!(output.format_normalized(0.8, true), "On");
+    assert_eq!(output.format_normalized(0.2, false), "Off");
     assert_eq!(output.parse_text("off"), Some(0.0));
     assert_eq!(output.parse_text("on"), Some(1.0));
     assert_eq!(output.parse_text("1"), None);

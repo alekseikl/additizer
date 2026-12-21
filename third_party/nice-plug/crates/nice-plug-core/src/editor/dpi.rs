@@ -52,8 +52,8 @@ impl<P: Pixel> NativeSize<P> {
             let _ = physical_size;
 
             Self {
-                width: logical_size.width.cast(),
-                height: logical_size.height.cast(),
+                width: Pixel::cast(logical_size.width),
+                height: Pixel::cast(logical_size.height),
             }
         }
 
@@ -62,8 +62,8 @@ impl<P: Pixel> NativeSize<P> {
             let _ = logical_size;
 
             Self {
-                width: physical_size.width.cast(),
-                height: physical_size.height.cast(),
+                width: Pixel::cast(physical_size.width),
+                height: Pixel::cast(physical_size.height),
             }
         }
     }
@@ -71,8 +71,8 @@ impl<P: Pixel> NativeSize<P> {
     #[inline]
     pub fn cast<X: Pixel>(&self) -> NativeSize<X> {
         NativeSize {
-            width: self.width.cast(),
-            height: self.height.cast(),
+            width: Pixel::cast(self.width),
+            height: Pixel::cast(self.height),
         }
     }
 
