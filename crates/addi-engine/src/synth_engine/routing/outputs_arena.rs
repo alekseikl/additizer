@@ -194,13 +194,13 @@ impl OutputsArena {
         slot: usize,
         channel_idx: usize,
         voice_idx: usize,
-        this_frame: Option<usize>,
+        first: Option<usize>,
         block_samples: usize,
     ) -> Smp {
         self.assert_control_rate(slot);
         self.samples[slot]
             .at(channel_idx, voice_idx)
-            .scalar(this_frame, block_samples)
+            .scalar(first, block_samples)
     }
 
     pub(super) fn get_scalar(
@@ -208,7 +208,7 @@ impl OutputsArena {
         slots: &[InputSlot],
         channel_idx: usize,
         voice_idx: usize,
-        this_frame: Option<usize>,
+        first: Option<usize>,
         block_samples: usize,
     ) -> Option<Smp> {
         if slots.is_empty() {
@@ -222,7 +222,7 @@ impl OutputsArena {
                 slot.src_slot,
                 channel_idx,
                 voice_idx,
-                this_frame,
+                first,
                 block_samples,
             ) * slot.mix_amount(channel_idx);
         }

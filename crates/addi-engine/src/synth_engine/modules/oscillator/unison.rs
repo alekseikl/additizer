@@ -50,7 +50,7 @@ pub struct UnisonStateUpdate {
 pub trait UnisonType {
     fn process<'a, A: EngineAudioEnd>(
         &self,
-        this_frame: bool,
+        first: bool,
         unison: usize,
         channel: &'a ChannelParams,
         inputs: &Inputs,
@@ -76,24 +76,24 @@ impl ManualUnison {
 impl UnisonType for ManualUnison {
     fn process<'a, A: EngineAudioEnd>(
         &self,
-        this_frame: bool,
+        first: bool,
         unison: usize,
         channel: &'a ChannelParams,
         inputs: &Inputs,
         router: &mut Router<'_, '_, '_, A>,
     ) -> impl Iterator<Item = UnisonStateUpdate> + 'a {
         let detune = router
-            .scalar(&inputs.detune, channel.detune, this_frame)
+            .scalar(&inputs.detune, channel.detune, first)
             .clamp(0.0, MAX_DETUNE);
         let detune_power = router
-            .scalar(&inputs.detune_focus, channel.detune_focus, this_frame)
+            .scalar(&inputs.detune_focus, channel.detune_focus, first)
             .clamp(-1.0, 1.0)
             * MAX_DETUNE_POWER;
         let phases_blend = router
-            .scalar(&inputs.phases_blend, channel.phases_blend, this_frame)
+            .scalar(&inputs.phases_blend, channel.phases_blend, first)
             .clamp(0.0, 1.0);
         let gains_blend = router
-            .scalar(&inputs.gains_blend, channel.gains_blend, this_frame)
+            .scalar(&inputs.gains_blend, channel.gains_blend, first)
             .clamp(0.0, 1.0);
 
         let mut gains = [0.0; MAX_UNISON_VOICES];
@@ -197,24 +197,24 @@ impl FlatUnison {
 impl UnisonType for FlatUnison {
     fn process<'a, A: EngineAudioEnd>(
         &self,
-        this_frame: bool,
+        first: bool,
         unison: usize,
         channel: &'a ChannelParams,
         inputs: &Inputs,
         router: &mut Router<'_, '_, '_, A>,
     ) -> impl Iterator<Item = UnisonStateUpdate> + 'a {
         let detune = router
-            .scalar(&inputs.detune, channel.detune, this_frame)
+            .scalar(&inputs.detune, channel.detune, first)
             .clamp(0.0, MAX_DETUNE);
         let detune_power = router
-            .scalar(&inputs.detune_focus, channel.detune_focus, this_frame)
+            .scalar(&inputs.detune_focus, channel.detune_focus, first)
             .clamp(-1.0, 1.0)
             * MAX_DETUNE_POWER;
         let phases_blend = router
-            .scalar(&inputs.phases_blend, channel.phases_blend, this_frame)
+            .scalar(&inputs.phases_blend, channel.phases_blend, first)
             .clamp(0.0, 1.0);
         let gains_blend = router
-            .scalar(&inputs.gains_blend, channel.gains_blend, this_frame)
+            .scalar(&inputs.gains_blend, channel.gains_blend, first)
             .clamp(0.0, 1.0);
         let amplitudes = Self::amplitudes(unison, gains_blend);
         let style = *self;
@@ -326,21 +326,21 @@ impl ConvexUnison {
 impl UnisonType for ConvexUnison {
     fn process<'a, A: EngineAudioEnd>(
         &self,
-        this_frame: bool,
+        first: bool,
         unison: usize,
         channel: &'a ChannelParams,
         inputs: &Inputs,
         router: &mut Router<'_, '_, '_, A>,
     ) -> impl Iterator<Item = UnisonStateUpdate> + 'a {
         let detune = router
-            .scalar(&inputs.detune, channel.detune, this_frame)
+            .scalar(&inputs.detune, channel.detune, first)
             .clamp(0.0, MAX_DETUNE);
         let detune_power = router
-            .scalar(&inputs.detune_focus, channel.detune_focus, this_frame)
+            .scalar(&inputs.detune_focus, channel.detune_focus, first)
             .clamp(-1.0, 1.0)
             * MAX_DETUNE_POWER;
         let phases_blend = router
-            .scalar(&inputs.phases_blend, channel.phases_blend, this_frame)
+            .scalar(&inputs.phases_blend, channel.phases_blend, first)
             .clamp(0.0, 1.0);
         let adjustment = Self::adjustment(unison);
         let style = *self;

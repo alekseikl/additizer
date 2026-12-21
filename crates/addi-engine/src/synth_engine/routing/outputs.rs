@@ -58,8 +58,8 @@ impl SamplesOutput {
 
     /// `Some(offset)` is that sample. `None` is the last sample of the block,
     /// which spectral modules use as the next frame.
-    pub(super) fn scalar(&self, this_frame: Option<usize>, block_samples: usize) -> Smp {
-        let index = this_frame.unwrap_or(block_samples - 1);
+    pub(super) fn scalar(&self, first: Option<usize>, block_samples: usize) -> Smp {
+        let index = first.unwrap_or(block_samples - 1);
 
         self.buffer()[index]
     }

@@ -543,13 +543,13 @@ impl<'v, 'f, 'c, A: EngineAudioEnd, D: RouterDataType> VoiceRouter<'v, 'f, 'c, D
         &mut self,
         input: &MixedSlots,
         param: Smp,
-        this_frame: Option<usize>,
+        first: Option<usize>,
     ) -> Smp {
         if let Some(modulated_amount) = self.factory.ctx.outputs_arena.get_scalar(
             &input.slots,
             self.target.channel_idx,
             self.target.voice_idx,
-            this_frame,
+            first,
             self.factory.ctx.params.samples,
         ) {
             let value = param + modulated_amount;
@@ -661,8 +661,12 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, AudioRouterType, A> 
         }
     }
 
-    pub fn scalar(&mut self, input: &MixedSlots, param: Smp, this_frame: bool) -> Smp {
-        self.scalar_param_impl(input, param, this_frame.then_some(self.state.offset))
+    /// One modulated value for this voice.
+    ///
+    /// `first`: `true` reads the mixed input at this voice's first sample;
+    /// `false` reads the last sample of the block.
+    pub fn scalar(&mut self, input: &MixedSlots, param: Smp, first: bool) -> Smp {
+        self.scalar_param_impl(input, param, first.then_some(self.state.offset))
     }
 }
 
@@ -829,7 +833,7 @@ impl<'v> VoiceOutput<'v, ControlRouterType> {
 
 impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, SpectralRouterType, A> {
     pub fn direct_opt(&self, slot: Option<usize>) -> Option<Smp> {
-        let this_frame = self
+        let first = self
             .factory
             .params()
             .trigger_stage
@@ -841,21 +845,21 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, SpectralRouterType, 
                 slot,
                 self.target.channel_idx,
                 self.target.voice_idx,
-                this_frame,
+                first,
                 self.factory.params().samples,
             )
         })
     }
 
     pub fn scalar(&mut self, input: &MixedSlots, param: Smp) -> Smp {
-        let this_frame = self
+        let first = self
             .factory
             .params()
             .trigger_stage
             .then_some(self.target.triggered)
             .flatten();
 
-        self.scalar_param_impl(input, param, this_frame)
+        self.scalar_param_impl(input, param, first)
     }
 }
 

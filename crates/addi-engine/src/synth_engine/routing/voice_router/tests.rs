@@ -910,7 +910,7 @@ fn audio_param_reports_modulation_for_the_last_voice() {
 }
 
 #[test]
-fn audio_scalar_reads_this_frame_or_the_last_sample() {
+fn audio_scalar_reads_first_or_the_last_sample() {
     let mut rig = Rig::new(vec![]);
     let slot = rig.alloc_audio();
     let input = rig.alloc_control();
