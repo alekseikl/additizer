@@ -12,7 +12,7 @@ pub const fn hsva(h: f32, s: f32, v: f32, a: f32) -> Hsva {
 }
 
 /// Slightly blue-tinted gray, near the default label brightness.
-const FIELD_LABEL_COLOR: Hsva = hsva(0.08, 0.5, 0.42, 1.0);
+const FIELD_LABEL_COLOR: Hsva = hsva(0.08, 0.25, 0.35, 1.0);
 
 /// Field name in a module detail panel: bold, with a slight blue tint.
 pub(crate) fn field_label(text: &str) -> RichText {

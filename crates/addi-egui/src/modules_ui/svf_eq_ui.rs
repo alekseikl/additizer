@@ -11,6 +11,7 @@ use crate::{
     slider::Slider,
     stereo_input::StereoInput,
     svf_eq_plot::SvfEqPlot,
+    utils::field_label,
 };
 use addi_dsp::{DisplayUnits, Units, filters::svf::SvfType};
 use addi_engine::{
@@ -57,7 +58,7 @@ impl SvfEqUi {
             .num_columns(4)
             .spacing([8.0, 8.0])
             .show(ui, |ui| {
-                ui.label("Mode");
+                ui.label(field_label("Mode"));
                 let mut mode = eq_bridge.config().mode;
                 ComboBox::from_id_salt(("svf-eq-mode", module_id))
                     .selected_text(mode.label())
@@ -70,7 +71,7 @@ impl SvfEqUi {
                     eq_bridge.set_mode(mode);
                 }
 
-                ui.label("Position");
+                ui.label(field_label("Position"));
                 let mut position = eq_bridge.config().position;
                 if ui
                     .add(StereoInput::new(
@@ -85,7 +86,7 @@ impl SvfEqUi {
                 }
                 ui.end_row();
 
-                ui.label("Keytrack");
+                ui.label(field_label("Keytrack"));
                 let mut keytrack = eq_bridge.config().keytrack;
                 if ui
                     .add(Slider::mono(&mut keytrack, 0.0..=1.0, None).default(0.0))
@@ -94,7 +95,7 @@ impl SvfEqUi {
                     eq_bridge.set_keytrack(keytrack);
                 }
 
-                ui.label("Cutoff");
+                ui.label(field_label("Cutoff"));
                 let mut cutoff = eq_bridge.config().cutoff;
                 if ui
                     .add(
@@ -132,10 +133,11 @@ impl SvfEqUi {
                 .spacing([8.0, 6.0])
                 .show(ui, |ui| {
                     ui.label("");
-                    ui.label("Type").on_hover_text("Shared by all frames");
-                    ui.label("Cutoff");
-                    ui.label("Q");
-                    ui.label("Drive");
+                    ui.label(field_label("Type"))
+                        .on_hover_text("Shared by all frames");
+                    ui.label(field_label("Cutoff"));
+                    ui.label(field_label("Q"));
+                    ui.label(field_label("Drive"));
                     ui.label("");
                     ui.end_row();
 
@@ -260,7 +262,7 @@ impl SvfEqUi {
         let count = eq.config().filters.frames().len();
         *frame = (*frame).min(count - 1);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Frame");
+            ui.label(field_label("Frame"));
             ComboBox::from_id_salt(("svf-eq-frame", self.module_id))
                 .width(64.0)
                 .selected_text(format!("{} / {count}", *frame + 1))

@@ -14,7 +14,7 @@ use addi_engine::{
 };
 use addi_ui_backend::ui_bridge::modules::oscillator::OscillatorUiBridge;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
-use egui::{ComboBox, FontFamily, Grid, Id, Modal, RichText, Sides, TextWrapMode, Ui};
+use egui::{ComboBox, Grid, Id, Modal, Sides, TextWrapMode, Ui};
 use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
@@ -87,7 +87,7 @@ impl OscillatorUI {
                 .spacing([40.0, 24.0])
                 .striped(true)
                 .show(ui, |ui| {
-                    ui.label("Center");
+                    ui.label(field_label("Center"));
                     ui.add(
                         Slider::stereo(&mut state.center, 0.0..=1.0, None)
                             .default(0.5)
@@ -95,7 +95,7 @@ impl OscillatorUI {
                     );
                     ui.end_row();
 
-                    ui.label("Level");
+                    ui.label(field_label("Level"));
                     ui.add(
                         Slider::stereo(&mut state.level, MIN_LEVEL_DB..=6.0, None)
                             .over(0.0)
@@ -146,7 +146,7 @@ impl OscillatorUI {
                 .spacing([40.0, 24.0])
                 .striped(true)
                 .show(ui, |ui| {
-                    ui.label("Amount");
+                    ui.label(field_label("Amount"));
                     ui.add(
                         Slider::mono(&mut state.amount, 0.0..=1.0, None)
                             .default(0.2)
@@ -154,7 +154,7 @@ impl OscillatorUI {
                     );
                     ui.end_row();
 
-                    ui.label("Stereo spread");
+                    ui.label(field_label("Stereo spread"));
                     ui.add(
                         Slider::mono(&mut state.stereo_spread, 0.0..=1.0, None)
                             .default(0.5)
@@ -243,8 +243,7 @@ impl OscillatorUI {
     }
 
     fn block_label(ui: &mut Ui, text: &str, tip: &str) {
-        ui.label(RichText::new(text).family(FontFamily::Name("Bold".into())))
-            .on_hover_text(tip);
+        ui.label(field_label(text)).on_hover_text(tip);
         ui.add_space(4.0);
     }
 

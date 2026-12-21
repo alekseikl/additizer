@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc};
 
 use egui::{ComboBox, DragValue, Grid, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
+use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput, utils::field_label};
 use addi_engine::{Input, LevelType, ModuleId, ModuleType, OUTPUT_LEVEL};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
@@ -27,7 +27,7 @@ impl MixerUi {
         ui.add_space(16.0);
 
         ui.horizontal(|ui| {
-            ui.label("Inputs");
+            ui.label(field_label("Inputs"));
             if ui
                 .add(
                     DragValue::new(&mut config.num_inputs)
@@ -59,7 +59,7 @@ impl MixerUi {
                         LevelType::Linear => Input::LinLevel(input_idx),
                     };
 
-                    ui.label(format!("Input {}", input_idx + 1));
+                    ui.label(field_label(&format!("Input {}", input_idx + 1)));
 
                     ui.horizontal(|ui| {
                         ComboBox::from_id_salt(format!("volume-type-{}", input_idx))
@@ -112,7 +112,7 @@ impl MixerUi {
                     LevelType::Linear => (Input::LinLevel(OUTPUT_LEVEL), &mut config.output_gain),
                 };
 
-                ui.label("Output");
+                ui.label(field_label("Output"));
 
                 let output_volume_type_change = Rc::clone(&output_volume_type_change);
                 ui.horizontal(|ui| {

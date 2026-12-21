@@ -1,7 +1,9 @@
 use addi_ui_backend::ui_bridge::modules::expressions::ExpressionsUiBridge;
 use egui::{ComboBox, Ui};
 
-use crate::{ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider};
+use crate::{
+    ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider, utils::field_label,
+};
 use addi_dsp::Units;
 use addi_engine::expressions::MAX_SMOOTH;
 use addi_engine::{Expression, ModuleId, ModuleType};
@@ -47,7 +49,7 @@ impl ExpressionsUi {
         ui.add_space(16.0);
 
         ui.horizontal(|ui| {
-            ui.label("Expression");
+            ui.label(field_label("Expression"));
             ComboBox::from_id_salt("expressions-combo")
                 .selected_text(config.expression.label())
                 .show_ui(ui, |ui| {
@@ -88,7 +90,7 @@ impl ExpressionsUi {
             }
 
             ui.add_space(8.0);
-            ui.label("Smooth");
+            ui.label(field_label("Smooth"));
             let mut smooth = config.smooth;
             if ui
                 .add(

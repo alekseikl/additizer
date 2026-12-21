@@ -5,8 +5,10 @@ use egui::{
 
 use super::utils::hsva;
 
-/// SVF response orange, same as the slider tip.
-const CHECKED_FILL: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x3a);
+/// SVF response orange at 40% opacity, same as the slider fill.
+const CHECKED_FILL: Color32 = Color32::from_rgba_unmultiplied_const(0xe0, 0x8a, 0x3a, 0x66);
+/// Solid SVF response orange, same as the slider tip.
+const MODULATED_OUTLINE: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x3a);
 
 /// Same font and color as the value label painted inside the slider.
 const LABEL_SIZE: f32 = 11.0;
@@ -104,7 +106,7 @@ impl Widget for Checkbox<'_> {
             };
             let hover_stroke = ui.visuals().widgets.hovered.bg_stroke;
             let stroke = if self.modulated == Some(true) && !*self.checked {
-                Stroke::new(hover_stroke.width, CHECKED_FILL)
+                Stroke::new(hover_stroke.width, MODULATED_OUTLINE)
             } else {
                 ui.visuals().widgets.inactive.bg_stroke
             };

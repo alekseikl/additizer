@@ -1,6 +1,6 @@
 use egui::{Grid, Ui};
 
-use crate::{ModuleUi, slider::Slider};
+use crate::{ModuleUi, slider::Slider, utils::field_label};
 use addi_dsp::{Units, db_to_gain, gain_to_db};
 use addi_engine::{ModuleId, OUTPUT_MODULE_ID, StereoSample};
 use addi_ui_backend::ui_bridge::UiBridge;
@@ -29,7 +29,7 @@ impl OutputUi {
             .spacing([40.0, 24.0])
             .striped(true)
             .show(ui, |ui| {
-                ui.label("Volume");
+                ui.label(field_label("Volume"));
                 if ui
                     .add(
                         Slider::stereo(&mut gain_db, -100.0..=6.0, None)

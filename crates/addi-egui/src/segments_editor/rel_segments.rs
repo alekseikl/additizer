@@ -10,7 +10,7 @@ use addi_dsp::{
 use addi_engine::{Smp, StereoSample};
 use addi_ui_backend::ui_bridge::tool::Tool;
 
-use crate::utils::FillTexture;
+use crate::utils::{FillTexture, field_label};
 use crate::value_entry::ValueEntryEvent;
 use addi_dsp::{DisplayUnits, Units};
 
@@ -487,7 +487,7 @@ impl RelSegmentsEditor {
 
     fn toolbar(&mut self, ui: &mut Ui) -> bool {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Grid")
+            ui.label(field_label("Grid"))
                 .on_hover_text("Snap points while dragging. Hold Shift to place them freely.");
             let mut changed = ui
                 .add(DragValue::new(&mut self.grid_x).range(1..=32))

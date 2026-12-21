@@ -316,10 +316,12 @@ impl<'a> Slider<'a> {
 
     /// Non-interactive track with the default slider size and border.
     pub fn placeholder(ui: &mut Ui) -> Response {
-        let response = ui.allocate_response(vec2(LENGTH, THICKNESS), Sense::hover());
+        let height = THICKNESS.max(ui.spacing().interact_size.y);
+        let response = ui.allocate_response(vec2(LENGTH, height), Sense::hover());
 
         if ui.is_rect_visible(response.rect) {
-            let rect = response.rect.round_to_pixel_center(ui.pixels_per_point());
+            let rect = Rect::from_center_size(response.rect.center(), vec2(LENGTH, THICKNESS))
+                .round_to_pixel_center(ui.pixels_per_point());
             ui.painter().rect(
                 rect,
                 CORNER_RADIUS,
@@ -330,6 +332,30 @@ impl<'a> Slider<'a> {
         }
 
         response
+    }
+
+    fn allocated_size(&self, ui: &Ui) -> egui::Vec2 {
+        match self.orientation {
+            Orientation::Horizontal => vec2(
+                self.length,
+                self.thickness.max(ui.spacing().interact_size.y),
+            ),
+            Orientation::Vertical => vec2(self.thickness, self.length),
+        }
+    }
+
+    /// Painted track inside the allocated widget rect.
+    ///
+    /// A horizontal slider shorter than `interact_size.y` keeps its thickness
+    /// and sits in the vertical center, with padding above and below.
+    fn track_rect(&self, allocated: Rect) -> Rect {
+        match self.orientation {
+            Orientation::Horizontal => Rect::from_center_size(
+                allocated.center(),
+                vec2(allocated.width(), self.thickness.min(allocated.height())),
+            ),
+            Orientation::Vertical => allocated,
+        }
     }
 
     /// Normalize so zero stays zero; scale by the larger of `|from|` and `|to|`.
@@ -572,7 +598,7 @@ impl<'a> Slider<'a> {
             return false;
         };
 
-        let (pivot, pos) = self.enter_anchor(ui, response.rect);
+        let (pivot, pos) = self.enter_anchor(ui, self.track_rect(response.rect));
         let font = FontId::new(11.0, FontFamily::Name("Bold".into()));
         let text_id = response.id.with("enter-text");
         let text_color = Color32::from(LABEL_TEXT_COLOR);
@@ -1154,11 +1180,8 @@ impl<'a> Slider<'a> {
     }
 
     fn add_contents(&mut self, ui: &mut Ui) -> Response {
-        let size = match self.orientation {
-            Orientation::Horizontal => vec2(self.length, self.thickness),
-            Orientation::Vertical => vec2(self.thickness, self.length),
-        };
-        let mut response = ui.allocate_response(size, Sense::click_and_drag());
+        let mut response = ui.allocate_response(self.allocated_size(ui), Sense::click_and_drag());
+        let track_rect = self.track_rect(response.rect);
         let normalized_value = self.normalized_value();
 
         if response.dragged() {
@@ -1227,7 +1250,7 @@ impl<'a> Slider<'a> {
 
         if ui.is_rect_visible(response.rect) {
             let painter = ui.painter();
-            let rect = response.rect.round_to_pixel_center(ui.pixels_per_point());
+            let rect = track_rect.round_to_pixel_center(ui.pixels_per_point());
 
             painter.rect_filled(rect, CORNER_RADIUS, Color32::from(BG_COLOR));
             self.paint_bars(painter, rect, normalized_value);
@@ -1241,7 +1264,7 @@ impl<'a> Slider<'a> {
             && self.label_visible(ui, &response)
             && !self.channels_equal()
         {
-            self.paint_label(ui, response.rect);
+            self.paint_label(ui, track_rect);
         }
 
         response

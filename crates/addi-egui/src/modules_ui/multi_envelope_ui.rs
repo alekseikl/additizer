@@ -1,11 +1,11 @@
 use addi_ui_backend::ui_bridge::modules::multi_envelope::{
     MultiEnvelopeUiBridge, MultiEnvelopeViewCfg,
 };
-use egui::{Align, FontFamily, Grid, Layout, RichText, Ui};
+use egui::{Align, Grid, Layout, Ui};
 
 use crate::{
     ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, segments_editor::TimeSegmentsEditor,
-    slider::Slider, stereo_input::StereoInput,
+    slider::Slider, stereo_input::StereoInput, utils::field_label,
 };
 use addi_dsp::Units;
 use addi_engine::multi_envelope::MAX_SMOOTH;
@@ -77,7 +77,7 @@ impl MultiEnvelopeUi {
             }
 
             ui.add_space(16.0);
-            ui.label("Smooth");
+            ui.label(field_label("Smooth"));
             ui.add_space(8.0);
 
             if ui
@@ -140,9 +140,9 @@ impl MultiEnvelopeUi {
             .num_columns(3)
             .spacing([12.0, 8.0])
             .show(ui, |ui| {
-                ui.label(RichText::new("Point").family(FontFamily::Name("Bold".into())));
-                ui.label(RichText::new("Duration offset").family(FontFamily::Name("Bold".into())));
-                ui.label(RichText::new("Level offset").family(FontFamily::Name("Bold".into())));
+                ui.label(field_label("Point"));
+                ui.label(field_label("Duration offset"));
+                ui.label(field_label("Level offset"));
                 ui.end_row();
 
                 for index in 0..num_points {
@@ -152,10 +152,7 @@ impl MultiEnvelopeUi {
                     let index = index as u8;
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!("#{}", index + 1))
-                                .family(FontFamily::Name("Bold".into())),
-                        );
+                        ui.label(field_label(&format!("#{}", index + 1)));
                     });
 
                     if last {

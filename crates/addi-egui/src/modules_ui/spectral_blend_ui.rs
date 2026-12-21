@@ -1,7 +1,7 @@
 use addi_ui_backend::ui_bridge::modules::spectral_blend::SpectralBlendUiBridge;
 use egui::{Grid, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
+use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput, utils::field_label};
 use addi_engine::{Input, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
@@ -36,7 +36,7 @@ impl SpectralBlendUi {
             .spacing([40.0, 24.0])
             .striped(true)
             .show(ui, |ui| {
-                ui.label("Blend");
+                ui.label(field_label("Blend"));
                 if ui
                     .add(StereoInput::new(
                         Input::Blend(0),

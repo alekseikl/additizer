@@ -7,7 +7,7 @@ use egui::{
 use super::eq_value_drag;
 use crate::{
     ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider,
-    spectral_eq_plot::SpectralEqPlot, stereo_input::StereoInput,
+    spectral_eq_plot::SpectralEqPlot, stereo_input::StereoInput, utils::field_label,
 };
 use addi_dsp::{
     DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units, filters::spectral_filter::FilterType, from_st,
@@ -55,7 +55,7 @@ impl SpectralEqUi {
             .num_columns(6)
             .spacing([8.0, 8.0])
             .show(ui, |ui| {
-                ui.label("Mode");
+                ui.label(field_label("Mode"));
                 let mut mode = eq_bridge.config().mode;
                 ComboBox::from_id_salt(("spectral-eq-mode", module_id))
                     .selected_text(mode.label())
@@ -68,7 +68,7 @@ impl SpectralEqUi {
                     eq_bridge.set_mode(mode);
                 }
 
-                ui.label("Position");
+                ui.label(field_label("Position"));
                 let mut position = eq_bridge.config().position;
                 if ui
                     .add(StereoInput::new(
@@ -82,7 +82,7 @@ impl SpectralEqUi {
                     eq_bridge.set_param(Input::Position(0), position);
                 }
 
-                ui.label("Cutoff");
+                ui.label(field_label("Cutoff"));
                 let mut cutoff = eq_bridge.config().cutoff;
                 if ui
                     .add(
@@ -100,13 +100,13 @@ impl SpectralEqUi {
                 }
                 ui.end_row();
 
-                ui.label("Linear");
+                ui.label(field_label("Linear"));
                 let mut linear_phase = eq_bridge.config().linear_phase;
                 if ui.add(Checkbox::without_text(&mut linear_phase)).changed() {
                     eq_bridge.set_linear_phase(linear_phase);
                 }
 
-                ui.label("Keytrack");
+                ui.label(field_label("Keytrack"));
                 let mut keytrack = eq_bridge.config().keytrack;
                 if ui
                     .add(Slider::mono(&mut keytrack, 0.0..=1.0, None).default(0.0))
@@ -115,7 +115,7 @@ impl SpectralEqUi {
                     eq_bridge.set_keytrack(keytrack);
                 }
 
-                ui.label("Output");
+                ui.label(field_label("Output"));
                 let mut output_level = eq_bridge.config().output_level;
                 if ui
                     .add(StereoInput::new(
@@ -133,7 +133,7 @@ impl SpectralEqUi {
                 ui.label("");
                 ui.label("");
 
-                ui.label("Q Cutoff");
+                ui.label(field_label("Q Cutoff"));
                 let mut q_cutoff = eq_bridge.config().q_cutoff;
                 if ui
                     .add(
@@ -147,7 +147,7 @@ impl SpectralEqUi {
                     eq_bridge.set_q_cutoff(q_cutoff);
                 }
 
-                ui.label("Q Rolloff");
+                ui.label(field_label("Q Rolloff"));
                 let mut q_rolloff = eq_bridge.config().q_rolloff;
                 if ui
                     .add(
@@ -181,10 +181,11 @@ impl SpectralEqUi {
                 .spacing([8.0, 6.0])
                 .show(ui, |ui| {
                     ui.label("");
-                    ui.label("Type").on_hover_text("Shared by all frames");
-                    ui.label("Cutoff");
-                    ui.label("Q");
-                    ui.label("Drive");
+                    ui.label(field_label("Type"))
+                        .on_hover_text("Shared by all frames");
+                    ui.label(field_label("Cutoff"));
+                    ui.label(field_label("Q"));
+                    ui.label(field_label("Drive"));
                     ui.label("");
                     ui.end_row();
 
@@ -307,7 +308,7 @@ impl SpectralEqUi {
         let count = eq.config().filters.frames().len();
         *frame = (*frame).min(count - 1);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Frame");
+            ui.label(field_label("Frame"));
             ComboBox::from_id_salt(("eq-frame", self.module_id))
                 .width(64.0)
                 .selected_text(format!("{} / {count}", *frame + 1))

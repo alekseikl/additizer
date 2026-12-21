@@ -1,5 +1,6 @@
 use crate::{
     ModuleUi, bin_slider::BinSlider, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider,
+    utils::field_label,
 };
 use addi_dsp::{Units, db_to_gain};
 use addi_engine::{
@@ -12,10 +13,7 @@ use addi_ui_backend::ui_bridge::modules::harmonic_editor::{
 };
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
-use egui::{
-    ComboBox, DragValue, FontFamily, Grid, Id, Modal, RichText, ScrollArea, Sides, Ui, Vec2,
-    style::ScrollStyle,
-};
+use egui::{ComboBox, DragValue, Grid, Id, Modal, ScrollArea, Sides, Ui, Vec2, style::ScrollStyle};
 
 const MIN_HARMONIC: u16 = 1;
 const MAX_HARMONIC: u16 = (SPECTRAL_BUFFER_SIZE - 1) as u16;
@@ -144,10 +142,9 @@ impl HarmonicEditorUI {
                     }
                 });
 
-            ui.label(RichText::new("Bandwidth:").family(FontFamily::Name("Bold".into())))
-                .on_hover_text(
-                    "Reduce the number of frequency bins processed to improve performance.",
-                );
+            ui.label(field_label("Bandwidth:")).on_hover_text(
+                "Reduce the number of frequency bins processed to improve performance.",
+            );
 
             let mut bandwidth = editor_bridge.bandwidth();
             let mut note_based = bandwidth == 0;
@@ -323,7 +320,7 @@ impl HarmonicEditorUI {
                     .spacing([40.0, 24.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        ui.label("Action");
+                        ui.label(field_label("Action"));
                         ComboBox::from_id_salt("edit-request-kind")
                             .selected_text(state.kind.label())
                             .show_ui(ui, |ui| {
@@ -335,7 +332,7 @@ impl HarmonicEditorUI {
                             });
                         ui.end_row();
 
-                        ui.label("Harmonics");
+                        ui.label(field_label("Harmonics"));
                         ui.horizontal(|ui| {
                             changed |= ui
                                 .add(
@@ -353,7 +350,7 @@ impl HarmonicEditorUI {
                         });
                         ui.end_row();
 
-                        ui.label("N-th Element");
+                        ui.label(field_label("N-th Element"));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 0.0;
                             changed |= ui
@@ -371,7 +368,7 @@ impl HarmonicEditorUI {
 
                         match state.kind {
                             EditKind::RandomLevels => {
-                                ui.label("From");
+                                ui.label(field_label("From"));
                                 ui.add(
                                     Slider::mono(&mut state.random_level_from, GAIN_DB_RANGE, None)
                                         .over(0.0)
@@ -381,7 +378,7 @@ impl HarmonicEditorUI {
                                 );
                                 ui.end_row();
 
-                                ui.label("To");
+                                ui.label(field_label("To"));
                                 ui.add(
                                     Slider::mono(&mut state.random_level_to, GAIN_DB_RANGE, None)
                                         .over(0.0)
@@ -391,7 +388,7 @@ impl HarmonicEditorUI {
                                 );
                                 ui.end_row();
 
-                                ui.label("Stereo");
+                                ui.label(field_label("Stereo"));
                                 ui.add(
                                     Slider::mono(&mut state.stereo, 0.0..=1.0, None)
                                         .default(0.0)
@@ -406,7 +403,7 @@ impl HarmonicEditorUI {
                                 ui.end_row();
                             }
                             EditKind::Slope => {
-                                ui.label("Cutoff");
+                                ui.label(field_label("Cutoff"));
                                 changed |= ui
                                     .add(
                                         DragValue::new(&mut state.harmonic_from)
@@ -415,7 +412,7 @@ impl HarmonicEditorUI {
                                     .changed();
                                 ui.end_row();
 
-                                ui.label("From");
+                                ui.label(field_label("From"));
                                 changed |= ui
                                     .add(
                                         Slider::mono(
@@ -431,7 +428,7 @@ impl HarmonicEditorUI {
                                     .changed();
                                 ui.end_row();
 
-                                ui.label("Slope");
+                                ui.label(field_label("Slope"));
                                 changed |= ui
                                     .add(
                                         Slider::mono(
@@ -447,7 +444,7 @@ impl HarmonicEditorUI {
                                 ui.end_row();
                             }
                             EditKind::Level => {
-                                ui.label("Gain");
+                                ui.label(field_label("Gain"));
                                 changed |= ui
                                     .add(
                                         Slider::stereo(&mut state.gain_db, GAIN_DB_RANGE, None)

@@ -1,7 +1,7 @@
 use addi_ui_backend::ui_bridge::modules::hold::HoldUiBridge;
 use egui::{ComboBox, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel};
+use crate::{ModuleUi, module_label::ModuleLabel, utils::field_label};
 use addi_engine::hold::HoldUnits;
 use addi_engine::{ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
@@ -24,7 +24,7 @@ impl HoldUi {
         ui.add_space(16.0);
 
         ui.horizontal(|ui| {
-            ui.label("Units");
+            ui.label(field_label("Units"));
             ComboBox::from_id_salt(("hold-units", module_id))
                 .selected_text(selected.label())
                 .show_ui(ui, |ui| {

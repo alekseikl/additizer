@@ -9,7 +9,7 @@ use addi_dsp::{
 };
 use addi_engine::Smp;
 
-use crate::utils::FillTexture;
+use crate::utils::{FillTexture, field_label};
 use crate::value_entry::ValueEntryEvent;
 use addi_dsp::{DisplayUnits, Units};
 
@@ -467,7 +467,7 @@ impl TimeSegmentsEditor {
 
     fn toolbar(&mut self, ui: &mut Ui, extra: impl FnOnce(&mut Ui)) -> bool {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Rows").on_hover_text(
+            ui.label(field_label("Rows")).on_hover_text(
                 "Snap levels while dragging. Hold Shift to place them freely. Drag the magnifying glass to zoom time.",
             );
             let changed = ui

@@ -4,7 +4,7 @@ use egui::{
 };
 use egui_extras::{Column, TableBuilder};
 
-use crate::ModuleUi;
+use crate::{ModuleUi, utils::field_label};
 use addi_dsp::from_ms;
 use addi_engine::ModuleId;
 use addi_ui_backend::{
@@ -49,7 +49,7 @@ impl ParamsUi {
             ui.heading("Save Preset");
             ui.add_space(16.0);
             ui.horizontal(|ui| {
-                ui.label("Title");
+                ui.label(field_label("Title"));
                 ui.add(TextEdit::singleline(&mut state.title))
                     .request_focus();
             });
@@ -202,7 +202,7 @@ impl ModuleUi for ParamsUi {
                 let mut kill_same_note = controls.kill_same_note;
                 let mut oversampling = bridge.oversampling();
 
-                ui.label("Voices");
+                ui.label(field_label("Voices"));
                 if ui
                     .add(Slider::new(&mut voices, 1..=addi_engine::AVAILABLE_VOICES))
                     .changed()
@@ -211,13 +211,13 @@ impl ModuleUi for ParamsUi {
                 }
                 ui.end_row();
 
-                ui.label("Legato");
+                ui.label(field_label("Legato"));
                 if ui.add(Checkbox::without_text(&mut legato)).changed() {
                     bridge.set_legato(legato);
                 }
                 ui.end_row();
 
-                ui.label("Kill same note");
+                ui.label(field_label("Kill same note"));
                 if ui
                     .add(Checkbox::without_text(&mut kill_same_note))
                     .changed()
@@ -226,7 +226,7 @@ impl ModuleUi for ParamsUi {
                 }
                 ui.end_row();
 
-                ui.label("Voice kill time");
+                ui.label(field_label("Voice kill time"));
                 if ui
                     .add(Slider::new(&mut kill_time_ms, 0.0..=100.0))
                     .changed()
@@ -235,7 +235,7 @@ impl ModuleUi for ParamsUi {
                 }
                 ui.end_row();
 
-                ui.label("Voices state");
+                ui.label(field_label("Voices state"));
                 ui.label(format!(
                     "NoteOn: {:02}, Release: {:02}, Kill: {:02}, All: {:02}, Waiting: {:02}",
                     voices_status.playing,
@@ -246,11 +246,11 @@ impl ModuleUi for ParamsUi {
                 ));
                 ui.end_row();
 
-                ui.label("Block Size");
+                ui.label(field_label("Block Size"));
                 ui.label(format!("{} samples", bridge.block_size()));
                 ui.end_row();
 
-                ui.label("Oversampling x2");
+                ui.label(field_label("Oversampling x2"));
                 if ui.add(Checkbox::without_text(&mut oversampling)).changed()
                     && let Some(preset) = bridge.set_oversampling(oversampling)
                 {
@@ -258,7 +258,7 @@ impl ModuleUi for ParamsUi {
                 }
                 ui.end_row();
 
-                ui.label("Presets");
+                ui.label(field_label("Presets"));
                 ui.horizontal(|ui| {
                     if ui.button("Save").clicked() {
                         self.save_preset_state = Some(Box::new(SavePresetState::default()));
