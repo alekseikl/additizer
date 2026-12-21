@@ -49,6 +49,7 @@ fn preset_with_params(modules: Vec<(i32, usize, &str, f32)>) -> Preset {
         oversampling: true,
         ui: UiConfig {
             modules: ui_modules,
+            ..UiConfig::default()
         },
     }
 }

@@ -19,7 +19,7 @@ pub mod tool;
 pub mod ui_config;
 
 pub use modules::{ModuleBridge, ModuleUiBridge, module_default_label};
-pub use ui_config::{GridVec, ModuleViewCfg};
+pub use ui_config::{DetailView, GridVec, ModuleViewCfg};
 
 pub use addi_engine::engine_io::{EngineUiEnd, OutputMeter, UiEvent, UiUpdate, VoicesStatus};
 use ui_config::{UiConfig, UiModuleConfig};
@@ -140,6 +140,7 @@ impl<E: EngineLinks> UiBridge<E> {
         };
         bridge.refresh_host_param_signature();
         bridge.ensure_module_views();
+        bridge.ensure_detail_view();
 
         Some(bridge)
     }
@@ -158,6 +159,15 @@ impl<E: EngineLinks> UiBridge<E> {
             if let Some(module) = self.ui_config.modules.get_mut(&id) {
                 module.view_cfg.ensure(module_type);
             }
+        }
+    }
+
+    /// Drop a saved detail view whose module is not in this patch.
+    fn ensure_detail_view(&mut self) {
+        if let DetailView::Module(module_id) = self.ui_config.detail_view
+            && !self.routing.modules.contains_key(&module_id)
+        {
+            self.ui_config.detail_view = DetailView::None;
         }
     }
 
@@ -397,6 +407,14 @@ impl<E: EngineLinks> UiBridge<E> {
         if let Some(module) = self.ui_config.modules.get_mut(&module_id) {
             module.position = position;
         }
+    }
+
+    pub fn detail_view(&self) -> DetailView {
+        self.ui_config.detail_view
+    }
+
+    pub fn set_detail_view(&mut self, detail_view: DetailView) {
+        self.ui_config.detail_view = detail_view;
     }
 
     pub fn get_module_label(&self, module_id: ModuleId) -> String {
@@ -675,6 +693,9 @@ impl<E: EngineLinks> UiBridge<E> {
                     self.routing = self.ui_end.read_routing().clone();
                     self.module_bridges.remove(&id);
                     self.ui_config.modules.remove(&id);
+                    if self.ui_config.detail_view == DetailView::Module(id) {
+                        self.ui_config.detail_view = DetailView::None;
+                    }
                     self.modulated_inputs
                         .retain(|input_id, _| input_id.module_id != id);
                     if param_freed {

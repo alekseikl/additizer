@@ -108,3 +108,36 @@ fn none_view_is_omitted() {
 
     assert!(!json.contains("view_cfg"));
 }
+
+#[test]
+fn missing_detail_view_deserializes_as_none() {
+    let json = r#"{"modules":{}}"#;
+    let config: UiConfig = serde_json::from_str(json).expect("old ui config deserializes");
+
+    assert_eq!(config.detail_view, DetailView::None);
+}
+
+#[test]
+fn detail_view_round_trips_and_omits_none() {
+    let closed = UiConfig::default();
+    let closed_json = serde_json::to_string(&closed).expect("ui config serializes");
+    assert!(!closed_json.contains("detail_view"));
+
+    let open = UiConfig {
+        detail_view: DetailView::Module(4),
+        ..UiConfig::default()
+    };
+    let json = serde_json::to_string(&open).expect("ui config serializes");
+    let back: UiConfig = serde_json::from_str(&json).expect("ui config deserializes");
+
+    assert_eq!(back.detail_view, DetailView::Module(4));
+
+    let params = UiConfig {
+        detail_view: DetailView::Params,
+        ..UiConfig::default()
+    };
+    let json = serde_json::to_string(&params).expect("ui config serializes");
+    let back: UiConfig = serde_json::from_str(&json).expect("ui config deserializes");
+
+    assert_eq!(back.detail_view, DetailView::Params);
+}

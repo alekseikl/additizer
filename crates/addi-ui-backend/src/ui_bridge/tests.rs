@@ -16,7 +16,7 @@ use crate::{
     ui_bridge::{
         UiBridge,
         modules::{ModuleBridge, oscillator::OscillatorUiBridge, spectral_eq::SpectralEqUiBridge},
-        ui_config::{GridVec, UiConfig, UiModuleConfig},
+        ui_config::{DetailView, GridVec, UiConfig, UiModuleConfig},
     },
 };
 
@@ -249,6 +249,43 @@ fn duplicate_module_places_copy_at_the_given_position() {
         bridge.get_module_position(OSCILLATOR_ID),
         GridVec::new(1, 2)
     );
+}
+
+#[test]
+fn preset_keeps_the_open_detail_view() {
+    let mut bridge = make_bridge(minimal_engine());
+
+    bridge.set_detail_view(DetailView::Module(OSCILLATOR_ID));
+    assert_eq!(
+        bridge.preset().ui.detail_view,
+        DetailView::Module(OSCILLATOR_ID)
+    );
+
+    bridge.set_detail_view(DetailView::Params);
+    assert_eq!(bridge.preset().ui.detail_view, DetailView::Params);
+}
+
+#[test]
+fn removing_the_open_module_clears_the_detail_view() {
+    let mut bridge = make_bridge(minimal_engine());
+
+    bridge.set_detail_view(DetailView::Module(OSCILLATOR_ID));
+    bridge.remove_module(OSCILLATOR_ID);
+    sync(&mut bridge);
+
+    assert_eq!(bridge.detail_view(), DetailView::None);
+}
+
+#[test]
+fn create_drops_a_detail_view_for_a_missing_module() {
+    let mut engine = minimal_engine();
+    let ui_config = UiConfig {
+        detail_view: DetailView::Module(99),
+        ..UiConfig::default()
+    };
+    let bridge = UiBridge::create(&mut engine, ui_config, false).expect("ui bridge takes ui_end");
+
+    assert_eq!(bridge.detail_view(), DetailView::None);
 }
 
 #[test]

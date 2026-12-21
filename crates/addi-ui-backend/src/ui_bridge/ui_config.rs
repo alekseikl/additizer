@@ -57,9 +57,26 @@ pub struct UiModuleConfig {
     pub view_cfg: ModuleViewCfg,
 }
 
+/// Open detail panel stored with the preset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DetailView {
+    #[default]
+    None,
+    Params,
+    Module(ModuleId),
+}
+
+impl DetailView {
+    pub fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+}
+
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct UiConfig {
     pub modules: FxHashMap<ModuleId, UiModuleConfig>,
+    #[serde(default, skip_serializing_if = "DetailView::is_none")]
+    pub detail_view: DetailView,
 }
 
 /// Per-module editor view.

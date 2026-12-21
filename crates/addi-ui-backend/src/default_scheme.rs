@@ -11,7 +11,7 @@ use crate::{
     preset::{Preset, PresetInfo},
     ui_bridge::{
         GridVec,
-        ui_config::{ModuleViewCfg, UiConfig, UiModuleConfig},
+        ui_config::{DetailView, ModuleViewCfg, UiConfig, UiModuleConfig},
     },
 };
 
@@ -53,7 +53,10 @@ fn default_ui_config() -> UiConfig {
         );
     }
 
-    UiConfig { modules }
+    UiConfig {
+        modules,
+        detail_view: DetailView::None,
+    }
 }
 
 fn default_engine_config() -> EngineConfig {

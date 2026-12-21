@@ -10,7 +10,10 @@ use egui::{
 };
 
 use addi_engine::{ModuleId, ModuleType};
-use addi_ui_backend::{preset::Preset, ui_bridge::UiBridge};
+use addi_ui_backend::{
+    preset::Preset,
+    ui_bridge::{DetailView, UiBridge},
+};
 
 mod bin_slider;
 mod control_meter;
@@ -86,6 +89,8 @@ pub struct EguiEditor {
     grid: grid::Grid,
     /// Preset chosen while the editor holds the UI bridge. Applied after that lock is released.
     postponed_preset: Option<Box<Preset>>,
+    /// Restore the detail panel from the bridge on the next draw.
+    restore_detail: bool,
 }
 
 impl EguiEditor {
@@ -94,21 +99,15 @@ impl EguiEditor {
             grid_module_ui: None,
             grid: grid::Grid::new(),
             postponed_preset: None,
+            restore_detail: true,
         }
     }
 
     pub fn reset(&mut self) {
-        let showing_params = self
-            .grid_module_ui
-            .as_ref()
-            .is_some_and(|panel| panel.module_id().is_none());
-
-        if !showing_params {
-            self.grid_module_ui = None;
-        }
-
+        self.grid_module_ui = None;
         self.grid = grid::Grid::new();
         self.postponed_preset = None;
+        self.restore_detail = true;
     }
 
     pub fn take_postponed_preset(&mut self) -> Option<Box<Preset>> {
@@ -120,26 +119,31 @@ impl EguiEditor {
             self.grid.update_widgets(modules_io, ui_bridge);
         }
 
+        if self.restore_detail {
+            self.restore_detail = false;
+            self.open_detail_view(ui_bridge, ui_bridge.detail_view());
+        }
+
         if self
             .grid_module_ui
             .as_ref()
             .and_then(|panel| panel.module_id())
             .is_some_and(|module_id| !ui_bridge.has_module_id(module_id))
         {
-            self.grid_module_ui = None;
+            self.set_detail_panel(ui_bridge, None);
         }
 
-        for event in self.grid.events() {
-            if let GridEvent::Selected(module_id) = event {
-                let mut panel = module_ui_for_id(ui_bridge, *module_id);
+        for index in 0..self.grid.events().len() {
+            if let GridEvent::Selected(module_id) = self.grid.events()[index] {
+                let mut panel = module_ui_for_id(ui_bridge, module_id);
                 if let Some(panel) = panel.as_mut() {
                     panel.on_open(ui_bridge);
                 }
-                self.grid_module_ui = panel;
+                self.set_detail_panel(ui_bridge, panel);
             }
         }
 
-        self.show_top_bar(ui);
+        self.show_top_bar(ui, ui_bridge);
 
         let grid_selected_id = self
             .grid_module_ui
@@ -181,7 +185,36 @@ impl EguiEditor {
         });
     }
 
-    fn show_top_bar(&mut self, ui: &mut Ui) {
+    fn open_detail_view(&mut self, bridge: &mut UiBridge, detail_view: DetailView) {
+        match detail_view {
+            DetailView::None => self.grid_module_ui = None,
+            DetailView::Params => self.grid_module_ui = Some(Box::new(ParamsUi::new())),
+            DetailView::Module(module_id) => {
+                let mut panel = module_ui_for_id(bridge, module_id);
+                if let Some(panel) = panel.as_mut() {
+                    panel.on_open(bridge);
+                } else {
+                    bridge.set_detail_view(DetailView::None);
+                }
+                self.grid_module_ui = panel;
+            }
+        }
+    }
+
+    fn set_detail_panel(&mut self, bridge: &mut UiBridge, panel: Option<ModuleUIBox>) {
+        let detail_view = match panel.as_ref() {
+            None => DetailView::None,
+            Some(view) => match view.module_id() {
+                Some(module_id) => DetailView::Module(module_id),
+                None => DetailView::Params,
+            },
+        };
+
+        self.grid_module_ui = panel;
+        bridge.set_detail_view(detail_view);
+    }
+
+    fn show_top_bar(&mut self, ui: &mut Ui, ui_bridge: &mut UiBridge) {
         Frame::new().inner_margin(vec2(8.0, 4.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let showing_params = self
@@ -194,9 +227,9 @@ impl EguiEditor {
                     .clicked()
                 {
                     if showing_params {
-                        self.grid_module_ui = None;
+                        self.set_detail_panel(ui_bridge, None);
                     } else {
-                        self.grid_module_ui = Some(Box::new(ParamsUi::new()));
+                        self.set_detail_panel(ui_bridge, Some(Box::new(ParamsUi::new())));
                     }
                 }
             });
