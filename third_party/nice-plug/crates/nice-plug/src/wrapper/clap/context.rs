@@ -558,7 +558,7 @@ impl<P: ClapPlugin> nice_plug_core::context::gui::GuiContextInner for WrapperGui
         // publishes the value for later host queries.
         let success = wrapper.queue_parameter_event(OutputParamEvent::SetValue {
             param_hash: index,
-            clap_plain_value: normalized as f64,
+            normalized,
         });
         crate::nice_debug_assert!(
             success,

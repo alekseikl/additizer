@@ -8,7 +8,7 @@ use addi_dsp::{
 };
 
 pub use addi_dsp::output_map::{
-    DB_MAX, DB_MIN, OCTAVE_LIMIT, RATE_UPPER_MAX, RATE_UPPER_MIN, UnitsMap,
+    DB_MAX, DB_MIN, INTEGER_LIMIT, OCTAVE_LIMIT, RATE_UPPER_MAX, RATE_UPPER_MIN, UnitsMap,
 };
 pub use config::{AutomationConfig, MAX_SMOOTH};
 pub use link::{
@@ -41,11 +41,12 @@ struct Params {
 
 impl Params {
     fn from_config(c: &config::AutomationConfig) -> Self {
+        let units_map = c.units_map.sanitized();
         Self {
             param_index: c.param_index.filter(|index| *index < NUM_EXT_PARAMS),
-            automation_value: c.automation_value.clamp(0.0, 1.0),
+            automation_value: units_map.snap_normalized(c.automation_value),
             smooth: c.smooth.sanitized(0.0, MAX_SMOOTH),
-            units_map: c.units_map.sanitized(),
+            units_map,
         }
     }
 }
@@ -140,6 +141,7 @@ impl<L: AutomationLinks> Automation<L> {
     pub(crate) fn set_units_map(&mut self, units_map: UnitsMap) -> bool {
         let units_map = units_map.sanitized();
         let units_changed = units_map.units() != self.params.units_map.units();
+        self.values.clear();
         self.params.units_map = units_map;
         units_changed
     }
@@ -160,7 +162,7 @@ impl<L: AutomationLinks> Automation<L> {
 
     pub fn handle_mono_automation(&mut self, param_idx: usize, offset: usize, value: Smp) {
         if self.owns_param(param_idx) {
-            let value = value.clamp(0.0, 1.0);
+            let value = self.params.units_map.snap_normalized(value);
             self.params.automation_value = value;
             self.values.set(value, offset);
             self.audio_end.update_automation(value);

@@ -12,6 +12,7 @@ pub const DB_MIN: Smp = -90.0;
 pub const DB_MAX: Smp = 48.0;
 /// Octave outputs stay inside this many octaves of zero. The panel shows semitones.
 pub const OCTAVE_LIMIT: Smp = 8.0;
+pub const INTEGER_LIMIT: i32 = 128;
 /// Same skew the time sliders use, so values bunch toward 0 seconds.
 pub const TIME_SKEW: Smp = 3.0;
 /// Rate outputs run from `1/max` to `max`. `max` stays in this range.
@@ -24,6 +25,8 @@ const DEFAULT_DB_MAX: Smp = 12.0;
 const DEFAULT_OCTAVE_SPAN: Smp = 1.0;
 const DEFAULT_TIME_SPAN: Smp = 1.0;
 const DEFAULT_RATE_UPPER: Smp = 8.0;
+const DEFAULT_INTEGER_MIN: i32 = 0;
+const DEFAULT_INTEGER_MAX: i32 = 10;
 
 /// Maps a normalized `[0, 1]` automation value into the module's output units.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,6 +50,10 @@ pub enum UnitsMap {
     },
     Rate {
         max: Smp,
+    },
+    Integer {
+        min: i32,
+        max: i32,
     },
 }
 
@@ -73,9 +80,11 @@ impl UnitsMap {
             Units::Rate => Self::Rate {
                 max: DEFAULT_RATE_UPPER,
             },
-            Units::Normalized | Units::Rolloff | Units::Frequency | Units::Integer => {
-                Self::default()
-            }
+            Units::Integer => Self::Integer {
+                min: DEFAULT_INTEGER_MIN,
+                max: DEFAULT_INTEGER_MAX,
+            },
+            Units::Normalized | Units::Rolloff | Units::Frequency => Self::default(),
         }
     }
 
@@ -86,6 +95,7 @@ impl UnitsMap {
             Self::Octaves { .. } => Units::Octaves,
             Self::Time { .. } => Units::Time,
             Self::Rate { .. } => Units::Rate,
+            Self::Integer { .. } => Units::Integer,
         }
     }
 
@@ -96,6 +106,21 @@ impl UnitsMap {
     /// Unit label for hosts that keep the unit out of the value text.
     pub fn param_unit(self) -> &'static str {
         self.units().fixed_scale_unit(self.display_units())
+    }
+
+    /// Number of intervals, not the number of selectable values.
+    pub fn step_count(self) -> Option<usize> {
+        match self {
+            Self::Integer { min, max } => Some(max.abs_diff(min) as usize),
+            _ => None,
+        }
+    }
+
+    pub fn snap_normalized(self, value: Smp) -> Smp {
+        match self {
+            Self::Integer { .. } => self.unmap_signal(self.map(value)),
+            _ => value.clamp(0.0, 1.0),
+        }
     }
 
     pub fn sanitized(self) -> Self {
@@ -115,11 +140,27 @@ impl UnitsMap {
             Self::Rate { max } => Self::Rate {
                 max: finite(max, RATE_UPPER_MIN, RATE_UPPER_MAX),
             },
+            Self::Integer { min, max } => {
+                let min = min.clamp(-INTEGER_LIMIT, INTEGER_LIMIT);
+                let max = max.clamp(-INTEGER_LIMIT, INTEGER_LIMIT);
+                let (min, max) = if min <= max { (min, max) } else { (max, min) };
+                // A stepped host parameter needs at least one interval.
+                let min = min.min(INTEGER_LIMIT - 1);
+                Self::Integer {
+                    min,
+                    max: max.max(min + 1),
+                }
+            }
         }
     }
 
     pub fn with_min(self, min: Smp) -> Self {
         match self {
+            Self::Integer { max, .. } => Self::Integer {
+                min: (min.round() as i32).min(max - 1),
+                max,
+            }
+            .sanitized(),
             Self::Db { max, .. } => Self::Db {
                 min: min.min(max),
                 max,
@@ -136,6 +177,11 @@ impl UnitsMap {
 
     pub fn with_max(self, max: Smp) -> Self {
         match self {
+            Self::Integer { min, .. } => Self::Integer {
+                min,
+                max: (max.round() as i32).max(min + 1),
+            }
+            .sanitized(),
             Self::Db { min, .. } => Self::Db {
                 min,
                 max: max.max(min),
@@ -160,6 +206,7 @@ impl UnitsMap {
             Self::Normalized { bipolar: false } => t,
             Self::Normalized { bipolar: true } => t.mul_add(2.0, -1.0),
             Self::Db { min, max } | Self::Octaves { min, max } => lerp(t, min, max),
+            Self::Integer { min, max } => lerp(t, min as Smp, max as Smp).round(),
             Self::Time { max } => map_time(t, max),
             Self::Rate { max } => max.powf(t.mul_add(2.0, -1.0)),
         }
@@ -172,6 +219,7 @@ impl UnitsMap {
             Self::Normalized { bipolar: false } => {}
             Self::Normalized { bipolar: true } => apply_span(samples, -1.0, 1.0),
             Self::Db { min, max } | Self::Octaves { min, max } => apply_span(samples, min, max),
+            Self::Integer { min, max } => apply_integer(samples, min, max),
             Self::Time { max } => apply_time(samples, max),
             Self::Rate { max } => apply_rate(samples, max),
         }
@@ -229,6 +277,7 @@ impl UnitsMap {
             Self::Normalized { bipolar: false } => signal.clamp(0.0, 1.0),
             Self::Normalized { bipolar: true } => (signal.clamp(-1.0, 1.0) + 1.0) * 0.5,
             Self::Db { min, max } | Self::Octaves { min, max } => unlerp(signal, min, max),
+            Self::Integer { min, max } => unlerp(signal.round(), min as Smp, max as Smp),
             Self::Time { max } => unmap_time(signal, max),
             Self::Rate { max } => unmap_rate(signal, max),
         }
@@ -244,6 +293,10 @@ impl Hash for UnitsMap {
             Self::Db { min, max } | Self::Octaves { min, max } => {
                 min.to_bits().hash(state);
                 max.to_bits().hash(state);
+            }
+            Self::Integer { min, max } => {
+                min.hash(state);
+                max.hash(state);
             }
             Self::Time { max } | Self::Rate { max } => max.to_bits().hash(state),
         }
@@ -266,6 +319,14 @@ fn apply_span(samples: &mut [Smp], min: Smp, max: Smp) {
     let delta = WideSmp::splat(max - min);
 
     map_in_place(samples, |t| clamp_unit(t).mul_add(delta, origin));
+}
+
+#[inline(always)]
+fn apply_integer(samples: &mut [Smp], min: i32, max: i32) {
+    let origin = WideSmp::splat(min as Smp);
+    let delta = WideSmp::splat((max - min) as Smp);
+
+    map_in_place(samples, |t| clamp_unit(t).mul_add(delta, origin).round());
 }
 
 #[inline(always)]

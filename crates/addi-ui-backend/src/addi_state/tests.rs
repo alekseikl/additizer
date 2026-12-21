@@ -121,6 +121,34 @@ fn host_param_text_follows_the_automation_output() {
 }
 
 #[test]
+fn only_integer_parameters_advertise_steps_across_activation() {
+    let state = AddiState::new();
+    let mut preset = preset_with_params(vec![(1, 0, "Count", 0.6), (2, 1, "Level", 0.6)]);
+    if let ModuleConfig::Automation(config) = &mut preset.engine.modules[0] {
+        config.units_map = UnitsMap::Integer { min: -3, max: 5 };
+    }
+    store_preset(&state, &preset);
+
+    let check = || {
+        assert_eq!(state.param_step_count(0), Some(8));
+        assert_eq!(state.param_step_count(1), None);
+        assert_eq!(state.param_step_count(2), None);
+        assert_eq!(state.param_default_normalized(0), 3.0 / 8.0);
+        assert_eq!(state.param_normalized_value(0), 5.0 / 8.0);
+        assert_eq!(state.param_normalized_to_plain(0, 0.0), -3.0);
+        assert_eq!(state.param_normalized_to_plain(0, 1.0), 5.0);
+        assert_eq!(state.param_plain_to_normalized(0, 2.0), 5.0 / 8.0);
+        assert_eq!(state.param_value_to_text(0, 0.6, false), "2");
+        assert_eq!(state.param_text_to_normalized(0, "-2"), Some(0.125));
+    };
+    check();
+    let _engine = state.activate(48_000.0).unwrap();
+    check();
+    state.deactivate();
+    check();
+}
+
+#[test]
 fn host_params_follow_the_preset_across_activation() {
     let state = AddiState::new();
     store_preset(&state, &preset_with_params(vec![(1, 2, "Cutoff", 0.5)]));

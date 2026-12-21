@@ -30,7 +30,7 @@ use clap_sys::ext::note_ports::{
 use clap_sys::ext::params::{
     CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_BYPASS, CLAP_PARAM_IS_HIDDEN,
     CLAP_PARAM_IS_MODULATABLE, CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID, CLAP_PARAM_IS_READONLY,
-    CLAP_PARAM_IS_STEPPED, CLAP_PARAM_RESCAN_INFO, CLAP_PARAM_RESCAN_TEXT,
+    CLAP_PARAM_IS_STEPPED, CLAP_PARAM_RESCAN_ALL, CLAP_PARAM_RESCAN_INFO, CLAP_PARAM_RESCAN_TEXT,
     CLAP_PARAM_RESCAN_VALUES, clap_host_params, clap_param_info, clap_plugin_params,
 };
 use clap_sys::ext::remote_controls::{
@@ -107,6 +107,50 @@ const OUTPUT_EVENT_QUEUE_CAPACITY: usize = 2048;
 const PARAM_RESCAN_FIELDS: u32 =
     CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_INFO;
 
+/// CLAP steps are one plain unit apart. Continuous parameters keep the normalized wire format.
+#[derive(Clone, Copy, PartialEq)]
+struct ParamRange {
+    min: f64,
+    span: f64,
+    stepped: bool,
+}
+
+impl ParamRange {
+    fn from_state(state: &dyn PluginState, index: u32) -> Self {
+        match state.param_step_count(index) {
+            Some(steps) if steps > 0 => Self {
+                min: state.param_normalized_to_plain(index, 0.0) as f64,
+                span: steps as f64,
+                stepped: true,
+            },
+            _ => Self {
+                min: 0.0,
+                span: 1.0,
+                stepped: false,
+            },
+        }
+    }
+
+    fn plain(self, normalized: f32) -> f64 {
+        if self.stepped {
+            (self.min + normalized.clamp(0.0, 1.0) as f64 * self.span).round()
+        } else {
+            normalized as f64
+        }
+    }
+
+    fn normalized(self, value: f64) -> f32 {
+        if self.stepped {
+            ((value.trunc() - self.min) / self.span).clamp(0.0, 1.0) as f32
+        } else {
+            value as f32
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
 /// Protect against OOM issues when loading malformed state.
 ///
 /// If your plugin needs more storage space than this, please post an issue in the nice-plug
@@ -151,6 +195,8 @@ pub struct Wrapper<P: ClapPlugin> {
     plugin_state: Arc<dyn PluginState>,
     /// Parameter count, read once during construction. It does not change for this instance.
     param_count: u32,
+    /// Published while inactive. Processing must never query the locking plugin state.
+    param_ranges: AtomicRefCell<Box<[ParamRange]>>,
     /// The plugin's editor, if it has one. This object does not do anything on its own, but we need
     /// to instantiate this in advance so we don't need to lock the entire [`Plugin`] object when
     /// creating an editor. Wrapped in an `AtomicRefCell` because it needs to be initialized late.
@@ -292,12 +338,11 @@ pub enum Task<P: Plugin> {
 pub enum OutputParamEvent {
     /// Begin an automation gesture. This must always be sent before sending [`SetValue`].
     BeginGesture { param_hash: u32 },
-    /// Change the value of a parameter. The value is the same number the plugin receives.
+    /// Change the value of a parameter.
     SetValue {
         /// The internal hash for the parameter.
         param_hash: u32,
-        /// The value reported to CLAP.
-        clap_plain_value: f64,
+        normalized: f32,
     },
     /// Begin an automation gesture. This must always be sent after sending one or more [`SetValue`]
     /// events.
@@ -362,10 +407,8 @@ impl<P: ClapPlugin> MainThreadExecutor<Task<P>> for Wrapper<P> {
                     }
                 }
 
-                if let Some(host_params) = &*self.host_params.borrow() {
-                    crate::nice_debug_assert!(is_gui_thread);
-                    unsafe_clap_call! { host_params=>rescan(&*self.host_callback, PARAM_RESCAN_FIELDS) };
-                }
+                crate::nice_debug_assert!(is_gui_thread);
+                self.rescan_params(false);
             }
             Task::LatencyChanged => match &*self.host_latency.borrow() {
                 Some(host_latency) => {
@@ -400,16 +443,10 @@ impl<P: ClapPlugin> MainThreadExecutor<Task<P>> for Wrapper<P> {
                     crate::nice_warn!("Host does not support the voice-info extension");
                 }
             },
-            Task::RescanParamValues => match &*self.host_params.borrow() {
-                Some(host_params) => {
-                    crate::nice_debug_assert!(is_gui_thread);
-                    unsafe_clap_call! { host_params=>rescan(&*self.host_callback, PARAM_RESCAN_FIELDS) };
-                }
-                None => {
-                    #[cfg(debug_assertions)]
-                    crate::nice_warn!("Host does not support the parameter extension");
-                }
-            },
+            Task::RescanParamValues => {
+                crate::nice_debug_assert!(is_gui_thread);
+                self.rescan_params(false);
+            }
         };
     }
 }
@@ -432,6 +469,9 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         let plugin_state = plugin.state();
         let param_count = plugin_state.param_count();
+        let param_ranges = (0..param_count)
+            .map(|index| ParamRange::from_state(&*plugin_state, index))
+            .collect();
 
         // Support for the remote controls extension. Parameter ids are their indices.
         let mut remote_control_pages = Vec::new();
@@ -444,6 +484,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             task_executor,
             plugin_state,
             param_count,
+            param_ranges: AtomicRefCell::new(param_ranges),
             // Initialized later as it needs a reference to the wrapper for the async executor
             editor: AtomicRefCell::new(None),
             editor_window: AtomicRefCell::new(None),
@@ -688,6 +729,34 @@ impl<P: ClapPlugin> Wrapper<P> {
         index < self.param_count
     }
 
+    fn param_range(&self, index: u32) -> ParamRange {
+        self.param_ranges.borrow()[index as usize]
+    }
+
+    fn rescan_params(&self, only_if_range_changed: bool) {
+        let ranges: Box<[_]> = (0..self.param_count)
+            .map(|index| ParamRange::from_state(&*self.plugin_state, index))
+            .collect();
+        let changed = ranges != *self.param_ranges.borrow();
+        let flags = if changed {
+            // CLAP requires a full rescan while inactive for range or stepped-flag changes.
+            // Until deactivate, interpret events in the range last advertised to the host.
+            if self.is_activated.load(Ordering::SeqCst) {
+                self.request_restart();
+                return;
+            }
+            *self.param_ranges.borrow_mut() = ranges;
+            CLAP_PARAM_RESCAN_ALL
+        } else if only_if_range_changed {
+            return;
+        } else {
+            PARAM_RESCAN_FIELDS
+        };
+        if let Some(host_params) = &*self.host_params.borrow() {
+            unsafe_clap_call! { host_params=>rescan(&*self.host_callback, flags) };
+        }
+    }
+
     /// Queue a parameter output event to be sent to the host at the end of the audio processing
     /// cycle, and request a parameter flush from the host if the plugin is not currently processing
     /// audio. The parameter's actual value will only be updated at that point so the value won't
@@ -785,7 +854,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                 }
                 OutputParamEvent::SetValue {
                     param_hash,
-                    clap_plain_value,
+                    normalized,
                 } => {
                     let event = clap_event_param_value {
                         header: clap_event_header {
@@ -801,7 +870,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                         note_id: -1,
                         channel: -1,
                         key: -1,
-                        value: clap_plain_value,
+                        value: self.param_range(param_hash).plain(normalized),
                     };
 
                     unsafe {
@@ -900,7 +969,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                 if !self.has_param(event.param_id) || !event.value.is_finite() {
                     return;
                 }
-                let value = event.value as f32;
+                let value = self.param_range(event.param_id).normalized(event.value);
 
                 // The parameter id is the index, and that index is the modulation id. The audio
                 // module publishes the value back for the host to read. `flush` moves these events
@@ -919,7 +988,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                 if !self.has_param(event.param_id) || !event.amount.is_finite() {
                     return;
                 }
-                let offset = event.amount as f32;
+                let offset = (event.amount / self.param_range(event.param_id).span) as f32;
                 if event.note_id != -1 && P::MIDI_INPUT >= MidiConfig::Basic {
                     push_event(
                         input_events,
@@ -1430,6 +1499,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         }
 
         wrapper.is_activated.store(false, Ordering::SeqCst);
+        wrapper.rescan_params(true);
     }
 
     unsafe extern "C" fn start_processing(plugin: *const clap_plugin) -> bool {
@@ -2632,7 +2702,7 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         let state = &*wrapper.plugin_state;
         let default_value = state.param_default_normalized(param_index);
-        let step_count = state.param_step_count(param_index);
+        let range = wrapper.param_range(param_index);
         let flags = state.param_flags(param_index);
         let automatable = !flags.contains(ParamFlags::NON_AUTOMATABLE);
         let hidden = flags.contains(ParamFlags::HIDDEN);
@@ -2660,16 +2730,15 @@ impl<P: ClapPlugin> Wrapper<P> {
         if is_bypass {
             param_info.flags |= CLAP_PARAM_IS_BYPASS
         }
-        if step_count.is_some() {
+        if range.stepped {
             param_info.flags |= CLAP_PARAM_IS_STEPPED
         }
         param_info.cookie = std::ptr::null_mut();
         strlcpy(&mut param_info.name, &name);
         strlcpy(&mut param_info.module, "");
-        // The host value is the value handed to the plugin.
-        param_info.min_value = 0.0;
-        param_info.max_value = 1.0;
-        param_info.default_value = default_value as f64;
+        param_info.min_value = range.min;
+        param_info.max_value = range.min + range.span;
+        param_info.default_value = range.plain(default_value);
 
         true
     }
@@ -2688,7 +2757,9 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         let state = &*wrapper.plugin_state;
         unsafe {
-            *value = state.param_normalized_value(param_id) as f64;
+            *value = wrapper
+                .param_range(param_id)
+                .plain(state.param_normalized_value(param_id));
         }
 
         true
@@ -2712,7 +2783,8 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         let state = &*wrapper.plugin_state;
         // CLAP does not have a separate unit, so include it here.
-        let text = state.param_value_to_text(param_id, value as f32, true);
+        let normalized = wrapper.param_range(param_id).normalized(value);
+        let text = state.param_value_to_text(param_id, normalized, true);
         strlcpy(dest, &text);
 
         true
@@ -2747,7 +2819,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             return false;
         };
         unsafe {
-            *value = value_parsed as f64;
+            *value = wrapper.param_range(param_id).plain(value_parsed);
         }
 
         true

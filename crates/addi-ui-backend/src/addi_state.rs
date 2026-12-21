@@ -181,6 +181,10 @@ impl PluginState for AddiState {
             .unwrap_or("")
     }
 
+    fn param_step_count(&self, index: u32) -> Option<usize> {
+        self.binding(index)?.output.step_count()
+    }
+
     fn param_default_normalized(&self, index: u32) -> f32 {
         self.binding(index)
             .map(|binding| binding.output.default_normalized())
@@ -189,7 +193,7 @@ impl PluginState for AddiState {
 
     fn param_normalized_value(&self, index: u32) -> f32 {
         self.binding(index)
-            .map(|binding| binding.value)
+            .map(|binding| binding.output.snap_normalized(binding.value))
             .unwrap_or(0.0)
     }
 

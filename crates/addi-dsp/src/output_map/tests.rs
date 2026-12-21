@@ -27,6 +27,51 @@ fn db_range_maps_onto_the_automation_and_defaults_at_zero() {
 }
 
 #[test]
+fn integer_range_snaps_and_round_trips_every_step() {
+    let output = UnitsMap::from_units(Units::Integer);
+    assert_eq!(output.units(), Units::Integer);
+    assert_eq!(output, UnitsMap::Integer { min: 0, max: 10 });
+    assert_eq!(output.step_count(), Some(10));
+    assert_eq!(output.default_normalized(), 0.0);
+    assert_eq!(output.param_unit(), "");
+    for value in 0..=10 {
+        let normalized = value as Smp / 10.0;
+        assert_eq!(output.plain(normalized), value as Smp);
+        assert_eq!(output.normalize_plain(value as Smp), normalized);
+        assert_eq!(
+            output.format_normalized(normalized, true),
+            value.to_string()
+        );
+    }
+    assert_eq!(output.parse_text("3.7"), Some(0.4));
+    assert_eq!(output.parse_text("200"), Some(1.0));
+    assert_eq!(output.parse_text("4 dB"), None);
+}
+
+#[test]
+fn integer_bounds_are_ordered_whole_numbers_with_at_least_one_step() {
+    let output = UnitsMap::Integer {
+        min: 200,
+        max: -200,
+    }
+    .sanitized();
+    assert_eq!(
+        output,
+        UnitsMap::Integer {
+            min: -INTEGER_LIMIT,
+            max: INTEGER_LIMIT,
+        }
+    );
+    let custom = output.with_min(-3.6).with_max(2.1);
+    assert_eq!(custom.step_count(), Some(6));
+    assert_eq!(custom.map(0.0), -4.0);
+    assert_eq!(custom.map(1.0), 2.0);
+    assert_eq!(custom.with_min(8.0).step_count(), Some(1));
+    assert_eq!(custom.with_max(-8.0).step_count(), Some(1));
+    assert_eq!(output.with_min(128.0).map(0.0), 127.0);
+}
+
+#[test]
 fn octaves_are_shown_in_semitones_and_default_at_zero() {
     let output = UnitsMap::Octaves {
         min: -1.0,
@@ -106,6 +151,7 @@ fn apply_maps_whole_blocks_including_a_partial_tail() {
         UnitsMap::Time { max: 0.0 },
         UnitsMap::Rate { max: 8.0 },
         UnitsMap::Rate { max: 50.0 },
+        UnitsMap::Integer { min: -3, max: 3 },
     ];
 
     for output in maps {

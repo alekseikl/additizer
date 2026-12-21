@@ -14,17 +14,19 @@ use crate::{
 };
 use addi_dsp::{DisplayUnits, Units};
 use addi_engine::automation::{
-    DB_MAX, DB_MIN, MAX_SMOOTH, OCTAVE_LIMIT, RATE_UPPER_MAX, RATE_UPPER_MIN, UnitsMap,
+    DB_MAX, DB_MIN, INTEGER_LIMIT, MAX_SMOOTH, OCTAVE_LIMIT, RATE_UPPER_MAX, RATE_UPPER_MIN,
+    UnitsMap,
 };
 use addi_engine::{MAX_DURATION, ModuleId, ModuleType, Smp};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
-const OUTPUT_UNITS: [Units; 5] = [
+const OUTPUT_UNITS: [Units; 6] = [
     Units::Normalized,
     Units::Db,
     Units::Octaves,
     Units::Time,
     Units::Rate,
+    Units::Integer,
 ];
 
 const UNITS_DEBOUNCE: Duration = Duration::from_secs(1);
@@ -114,7 +116,7 @@ impl AutomationUI {
                     tui.wrap_mode(TextWrapMode::Extend)
                         .label(field_label("Range"))
                         .on_hover_text(
-                            "How the host [0, 1] value is mapped into the selected unit.",
+                            "How the normalized value is mapped into the selected unit.",
                         );
                     tui.style(value_style()).ui(|ui| {
                         ui.horizontal(|ui| {
@@ -167,7 +169,8 @@ fn unit_label(units: Units) -> &'static str {
         Units::Octaves => "Octaves",
         Units::Time => "Time",
         Units::Rate => "Rate",
-        Units::Rolloff | Units::Frequency | Units::Integer => "Normalized",
+        Units::Integer => "Integer",
+        Units::Rolloff | Units::Frequency => "Normalized",
     }
 }
 
@@ -185,6 +188,22 @@ fn edit_mapped_value(units_map: &mut UnitsMap, ui: &mut Ui) -> bool {
             }
             changed
         }
+        UnitsMap::Integer { min, max } => edit_bounds(
+            ui,
+            units_map,
+            min as Smp,
+            max as Smp,
+            BoundDrag {
+                range: -INTEGER_LIMIT..=INTEGER_LIMIT,
+                units: Units::Integer,
+                hover: "The host parameter and output move in whole steps.",
+                steps_per_unit: 1,
+            },
+            |min, max| UnitsMap::Integer {
+                min: min as i32,
+                max: max as i32,
+            },
+        ),
         UnitsMap::Db { min, max } => edit_bounds(
             ui,
             units_map,

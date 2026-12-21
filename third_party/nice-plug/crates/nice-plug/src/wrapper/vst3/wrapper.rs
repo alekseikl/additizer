@@ -722,15 +722,24 @@ impl<P: Vst3Plugin> IEditControllerTrait for Wrapper<P> {
 
     unsafe fn normalizedParamToPlain(
         &self,
-        _id: ParamID,
+        id: ParamID,
         value_normalized: ParamValue,
     ) -> ParamValue {
-        // The value handed to the plugin is the host's value.
-        value_normalized
+        let state = &self.inner.plugin_state;
+        if self.inner.has_param(id) && state.param_step_count(id).is_some() {
+            state.param_normalized_to_plain(id, value_normalized as f32) as f64
+        } else {
+            value_normalized
+        }
     }
 
-    unsafe fn plainParamToNormalized(&self, _id: ParamID, plain_value: ParamValue) -> ParamValue {
-        plain_value
+    unsafe fn plainParamToNormalized(&self, id: ParamID, plain_value: ParamValue) -> ParamValue {
+        let state = &self.inner.plugin_state;
+        if self.inner.has_param(id) && state.param_step_count(id).is_some() {
+            state.param_plain_to_normalized(id, plain_value as f32) as f64
+        } else {
+            plain_value
+        }
     }
 
     unsafe fn getParamNormalized(&self, id: ParamID) -> ParamValue {
