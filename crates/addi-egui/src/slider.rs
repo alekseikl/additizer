@@ -234,6 +234,30 @@ impl<'a> Slider<'a> {
         self
     }
 
+    fn integer_bounds(&self) -> (Smp, Smp) {
+        (
+            self.inverse_to.unwrap_or(*self.range.start()),
+            *self.range.end(),
+        )
+    }
+
+    /// `Units::Integer` stores whole numbers. Other units keep the raw value.
+    fn snap_value(&self, value: StereoSample) -> StereoSample {
+        if self.units != Units::Integer {
+            return value;
+        }
+
+        let (min, max) = self.integer_bounds();
+        value.map(|sample| sample.round().clamp(min, max))
+    }
+
+    fn apply_normalized_delta(&self, value: StereoSample, delta: StereoSample) -> StereoSample {
+        StereoSample::new(
+            self.normalized_to_value(self.value_to_normalized(value.left()) + delta.left()),
+            self.normalized_to_value(self.value_to_normalized(value.right()) + delta.right()),
+        )
+    }
+
     /// How `Units::Octaves` is shown and parsed. Other units ignore this.
     pub fn display_units(mut self, display_units: DisplayUnits) -> Self {
         self.display_units = display_units;
@@ -420,16 +444,12 @@ impl<'a> Slider<'a> {
     }
 
     fn set_value(&mut self, response: &mut Response, new_value: StereoSample) {
+        let new_value = self.snap_value(new_value);
         match &mut self.value {
             Value::Mono(value) => **value = new_value.left(),
             Value::Stereo(value) => **value = new_value,
         }
         response.mark_changed();
-    }
-
-    fn update_normalized_value(&mut self, response: &mut Response, normalized: StereoSample) {
-        let new_value = normalized.map(|sample| self.normalized_to_value(sample));
-        self.set_value(response, new_value);
     }
 
     fn is_stereo(&self) -> bool {
@@ -1151,13 +1171,28 @@ impl<'a> Slider<'a> {
                 normalized_delta *= 0.01;
             }
 
+            let drag_id = response.id.with("drag-unsnapped");
+            let drag_from = if self.units == Units::Integer {
+                if response.drag_started() {
+                    let start = self.stereo_value();
+                    ui.data_mut(|d| d.insert_temp(drag_id, start));
+                    start
+                } else {
+                    ui.data(|d| d.get_temp(drag_id).unwrap_or_else(|| self.stereo_value()))
+                }
+            } else {
+                self.stereo_value()
+            };
+
             if response.dragged_by(PointerButton::Primary)
                 || (!self.is_stereo() && response.dragged_by(PointerButton::Secondary))
             {
-                self.update_normalized_value(
-                    &mut response,
-                    normalized_value + StereoSample::splat(normalized_delta),
-                );
+                let new_value =
+                    self.apply_normalized_delta(drag_from, StereoSample::splat(normalized_delta));
+                if self.units == Units::Integer {
+                    ui.data_mut(|d| d.insert_temp(drag_id, new_value));
+                }
+                self.set_value(&mut response, new_value);
             } else if self.is_stereo() && response.dragged_by(PointerButton::Secondary) {
                 let is_right = if response.drag_started()
                     && let Some(pos) = response.interact_pointer_pos()
@@ -1178,7 +1213,11 @@ impl<'a> Slider<'a> {
                 } else {
                     StereoSample::new(normalized_delta, 0.0)
                 };
-                self.update_normalized_value(&mut response, normalized_value + delta);
+                let new_value = self.apply_normalized_delta(drag_from, delta);
+                if self.units == Units::Integer {
+                    ui.data_mut(|d| d.insert_temp(drag_id, new_value));
+                }
+                self.set_value(&mut response, new_value);
             }
         } else if response.double_clicked_by(PointerButton::Primary)
             && let Some(default) = self.default

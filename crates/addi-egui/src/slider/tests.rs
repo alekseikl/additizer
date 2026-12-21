@@ -89,6 +89,52 @@ fn equal_stereo_channels_share_one_fill_edge() {
 }
 
 #[test]
+fn integer_units_round_to_the_nearest_step() {
+    let mut value = 3.0;
+    let slider = Slider::mono(&mut value, 1.0..=16.0, None).units(Units::Integer);
+
+    let snapped = slider.snap_value(StereoSample::splat(3.4));
+    assert!(approx(snapped.left(), 3.0));
+
+    let snapped = slider.snap_value(StereoSample::splat(3.5));
+    assert!(approx(snapped.left(), 4.0));
+}
+
+#[test]
+fn integer_units_clamp_to_the_slider_range() {
+    let mut value = 1.0;
+    let slider = Slider::mono(&mut value, 1.0..=16.0, None).units(Units::Integer);
+
+    let snapped = slider.snap_value(StereoSample::splat(0.2));
+    assert!(approx(snapped.left(), 1.0));
+
+    let snapped = slider.snap_value(StereoSample::splat(16.7));
+    assert!(approx(snapped.left(), 16.0));
+}
+
+#[test]
+fn integer_units_keep_inverse_steps_below_zero() {
+    let mut value = StereoSample::splat(0.0);
+    let slider = Slider::stereo(&mut value, 0.0..=16.0, Some(-16.0)).units(Units::Integer);
+
+    let snapped = slider.snap_value(StereoSample::new(-2.4, -2.6));
+    assert!(approx(snapped.left(), -2.0));
+    assert!(approx(snapped.right(), -3.0));
+
+    let snapped = slider.snap_value(StereoSample::splat(-16.8));
+    assert!(approx(snapped.left(), -16.0));
+}
+
+#[test]
+fn non_integer_units_keep_fractional_values() {
+    let mut value = 0.5;
+    let slider = Slider::mono(&mut value, 0.0..=1.0, None).units(Units::Normalized);
+
+    let snapped = slider.snap_value(StereoSample::splat(0.37));
+    assert!(approx(snapped.left(), 0.37));
+}
+
+#[test]
 fn unequal_stereo_channels_are_detected() {
     let mut value = StereoSample::new(0.25, 0.75);
     let slider = Slider::stereo(&mut value, 0.0..=1.0, None);
