@@ -5,7 +5,6 @@ use crate::synth_engine::{SmoothedSampleParams, smooth::SmoothedSample, types::S
 use super::{MAX_UNISON_VOICES, OscillatorConfig, UnisonStyle};
 
 pub struct Params {
-    pub unison: usize,
     pub unison_style: UnisonStyle,
     pub unison_stereo: Smp, // [0.0, 1.0]
     pub steal_phase: bool,
@@ -18,7 +17,6 @@ pub struct Params {
 impl Params {
     pub fn from_config(c: &OscillatorConfig) -> Self {
         Self {
-            unison: c.unison_voices,
             unison_style: c.unison_style,
             unison_stereo: c.unison_stereo,
             steal_phase: c.steal_phase,
@@ -53,6 +51,7 @@ impl Default for UnisonParams {
 }
 
 pub struct ChannelParams {
+    pub unison_voices: Smp,
     pub detune: Smp, // Octaves
     pub detune_focus: Smp,
     pub phase_shift: SmoothedSample,
@@ -65,6 +64,7 @@ pub struct ChannelParams {
 impl ChannelParams {
     pub fn from_config(c: &OscillatorConfig, channel_idx: usize) -> Self {
         Self {
+            unison_voices: c.unison_voices[channel_idx],
             detune: c.detune[channel_idx],
             detune_focus: c.detune_focus[channel_idx],
             phase_shift: c.phase_shift[channel_idx].into(),

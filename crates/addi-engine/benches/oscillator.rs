@@ -221,7 +221,7 @@ impl Rig {
 fn osc_config(unison: usize) -> OscillatorConfig {
     OscillatorConfig {
         id: 2,
-        unison_voices: unison,
+        unison_voices: (unison as Smp).into(),
         detune: StereoSample::splat(0.05),
         detune_focus: StereoSample::splat(0.3),
         phases_blend: StereoSample::splat(0.5),

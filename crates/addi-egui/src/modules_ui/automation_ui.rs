@@ -167,7 +167,7 @@ fn unit_label(units: Units) -> &'static str {
         Units::Octaves => "Octaves",
         Units::Time => "Time",
         Units::Rate => "Rate",
-        Units::Rolloff | Units::Frequency => "Normalized",
+        Units::Rolloff | Units::Frequency | Units::Integer => "Normalized",
     }
 }
 

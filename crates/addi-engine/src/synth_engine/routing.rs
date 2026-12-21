@@ -91,6 +91,8 @@ pub enum Input {
     Duration(u8),
     /// Normalized frame position, from the first frame (0) to the last (1).
     Position(u8),
+    /// Integer voice count. The cable value is truncated toward zero when used.
+    Unison(u8),
 }
 
 impl Input {
@@ -129,7 +131,8 @@ impl Input {
             | Self::Release(index)
             | Self::Amount(index)
             | Self::Position(index)
-            | Self::Duration(index) => index,
+            | Self::Duration(index)
+            | Self::Unison(index) => index,
         }
     }
 
@@ -147,6 +150,7 @@ impl Input {
             }
             Self::FrequencyShift(_) => Units::Frequency,
             Self::Rate(_) => Units::Rate,
+            Self::Unison(_) => Units::Integer,
             Self::Glide(_)
             | Self::Delay(_)
             | Self::Attack(_)

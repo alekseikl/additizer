@@ -30,6 +30,24 @@ fn default_stereo_spectrum() -> bool {
     true
 }
 
+/// Old presets stored unison as a single integer. New presets store a stereo sample.
+fn deserialize_unison_voices<'de, D>(deserializer: D) -> Result<StereoSample, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Count(f32),
+        Stereo(StereoSample),
+    }
+
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Count(count) => StereoSample::splat(count),
+        Value::Stereo(stereo) => stereo,
+    })
+}
+
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub struct UnisonConfig {
     pub initial_phase: StereoSample,
@@ -65,7 +83,8 @@ impl UnisonConfig {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct OscillatorConfig {
     pub id: ModuleId,
-    pub unison_voices: usize,
+    #[serde(deserialize_with = "deserialize_unison_voices")]
+    pub unison_voices: StereoSample,
     #[serde(default)]
     pub unison_style: UnisonStyle,
     #[serde(default = "default_unison_stereo")]
@@ -92,7 +111,7 @@ impl Default for OscillatorConfig {
     fn default() -> Self {
         Self {
             id: -1,
-            unison_voices: 1,
+            unison_voices: 1.0.into(),
             unison_style: UnisonStyle::Manual,
             unison_stereo: default_unison_stereo(),
             steal_phase: false,
@@ -114,7 +133,7 @@ impl Default for OscillatorConfig {
 impl OscillatorConfig {
     /// Clamp unison, detune, phase, and frequency shift.
     pub fn sanitize(&mut self) {
-        self.unison_voices = self.unison_voices.clamp(1, MAX_UNISON_VOICES);
+        self.unison_voices.sanitize(1.0, MAX_UNISON_VOICES as Smp);
         self.unison_stereo.sanitize(0.0, 1.0);
         self.phase_random.sanitize(0.0, 1.0);
         self.phase_random_stereo.sanitize(0.0, 1.0);

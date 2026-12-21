@@ -30,10 +30,6 @@ impl UiEnd {
         self.tx.push(UiEvent::InputParam { input, value }).is_ok()
     }
 
-    pub fn set_unison(&mut self, unison: usize) -> bool {
-        self.tx.push(UiEvent::Unison(unison)).is_ok()
-    }
-
     pub fn set_unison_style(&mut self, style: UnisonStyle) -> bool {
         self.tx.push(UiEvent::UnisonStyle(style)).is_ok()
     }
@@ -177,9 +173,6 @@ impl OscillatorUiEnd for UiEnd {
     }
     fn set_param(&mut self, input: Input, value: StereoSample) -> bool {
         UiEnd::set_param(self, input, value)
-    }
-    fn set_unison(&mut self, unison: usize) -> bool {
-        UiEnd::set_unison(self, unison)
     }
     fn set_unison_style(&mut self, style: UnisonStyle) -> bool {
         UiEnd::set_unison_style(self, style)

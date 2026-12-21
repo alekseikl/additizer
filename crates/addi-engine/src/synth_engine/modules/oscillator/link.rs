@@ -34,7 +34,6 @@ pub enum UiEvent {
         input: Input,
         value: StereoSample,
     },
-    Unison(usize),
     UnisonStyle(UnisonStyle),
     UnisonStereo(Smp),
     UnisonInitialPhase {
@@ -84,7 +83,6 @@ pub trait OscillatorUiEnd: Send {
     fn get_spectrum(&mut self) -> &DisplaySpectrum;
     fn get_unison_mut(&mut self) -> &mut Unison;
     fn set_param(&mut self, input: Input, value: StereoSample) -> bool;
-    fn set_unison(&mut self, unison: usize) -> bool;
     fn set_unison_style(&mut self, style: UnisonStyle) -> bool;
     fn set_unison_stereo(&mut self, stereo: Smp) -> bool;
     fn set_steal_phase(&mut self, steal_phase: bool) -> bool;

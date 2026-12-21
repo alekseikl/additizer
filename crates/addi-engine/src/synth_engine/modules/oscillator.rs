@@ -49,6 +49,7 @@ pub use config::{OscillatorConfig, UnisonStyle};
 pub use link::{
     OscillatorAudioEnd, OscillatorLinks, OscillatorUiEnd, OscillatorUiLink, UiEvent, Unison,
 };
+pub use unison::unison_count;
 
 const WAVEFORM_BITS: usize = SPECTRUM_BITS + 1;
 const HALF_WAVEFORM_BITS: usize = WAVEFORM_BITS - 1;
@@ -256,7 +257,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
     pub fn get_config(&self) -> OscillatorConfig {
         OscillatorConfig {
             id: self.id,
-            unison_voices: self.params.unison,
+            unison_voices: get_stereo_param!(self, unison_voices),
             unison_style: self.params.unison_style,
             unison_stereo: self.params.unison_stereo,
             steal_phase: self.params.steal_phase,
@@ -274,11 +275,10 @@ impl<L: OscillatorLinks> Oscillator<L> {
         }
     }
 
-    set_mono_param!(
+    set_stereo_param!(
         set_unison,
-        unison,
-        usize,
-        unison.clamp(1, MAX_UNISON_VOICES)
+        unison_voices,
+        unison_voices.clamp(1.0, MAX_UNISON_VOICES as Smp)
     );
     set_mono_param!(set_unison_style, unison_style, UnisonStyle);
     set_mono_param!(
@@ -337,22 +337,18 @@ impl<L: OscillatorLinks> Oscillator<L> {
         level: StereoSample,
         to: bool,
     ) {
-        if self.params.unison < 2 {
-            return;
-        }
-
         for (center, edge_level, channel) in
             izip!(center.iter(), level.iter(), self.channel_params.iter_mut())
         {
-            let center = center.clamp(0.0, 1.0);
-            let step = ((self.params.unison - 1) as Smp).recip();
+            let unison = unison_count(channel.unison_voices);
+            if unison < 2 {
+                continue;
+            }
 
-            for (idx, unison_params) in channel
-                .unison
-                .iter_mut()
-                .enumerate()
-                .take(self.params.unison)
-            {
+            let center = center.clamp(0.0, 1.0);
+            let step = ((unison - 1) as Smp).recip();
+
+            for (idx, unison_params) in channel.unison.iter_mut().enumerate().take(unison) {
                 let gain = if to {
                     &mut unison_params.gain_to
                 } else {
@@ -492,33 +488,34 @@ impl<L: OscillatorLinks> Oscillator<L> {
         &mut self,
         channel_idx: usize,
         voice_idx: usize,
+        unison: usize,
         router: &mut Router<'_, '_, '_, L::EngineEnd>,
     ) {
         match self.params.unison_style {
             UnisonStyle::Manual => {
-                self.fill_unison_voices(channel_idx, voice_idx, router, &ManualUnison);
+                self.fill_unison_voices(channel_idx, voice_idx, unison, router, &ManualUnison);
             }
             UnisonStyle::Flat => {
                 let style = FlatUnison::new(self.params.unison_stereo, channel_idx);
-                self.fill_unison_voices(channel_idx, voice_idx, router, &style);
+                self.fill_unison_voices(channel_idx, voice_idx, unison, router, &style);
             }
             UnisonStyle::Convex => {
                 let style = ConvexUnison::new(self.params.unison_stereo, channel_idx);
-                self.fill_unison_voices(channel_idx, voice_idx, router, &style);
+                self.fill_unison_voices(channel_idx, voice_idx, unison, router, &style);
             }
         }
 
-        self.store_unison_lanes(channel_idx, voice_idx);
+        self.store_unison_lanes(channel_idx, voice_idx, unison);
     }
 
     fn fill_unison_voices(
         &mut self,
         channel_idx: usize,
         voice_idx: usize,
+        unison: usize,
         router: &mut Router<'_, '_, '_, L::EngineEnd>,
         style: &impl UnisonType,
     ) {
-        let unison = self.params.unison;
         let inputs = &self.inputs;
         let channel = &self.channel_params[channel_idx];
         let voice = self.voices.at_mut(channel_idx, voice_idx);
@@ -555,8 +552,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
         }
     }
 
-    fn store_unison_lanes(&mut self, channel_idx: usize, voice_idx: usize) {
-        let unison = self.params.unison.clamp(1, MAX_UNISON_VOICES);
+    fn store_unison_lanes(&mut self, channel_idx: usize, voice_idx: usize, unison: usize) {
         let full_chunks = unison / OSC_LANES;
         let rem_lanes = unison % OSC_LANES;
         let voice = self.voices.at(channel_idx, voice_idx);
@@ -578,6 +574,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
         &mut self,
         channel_idx: usize,
         voice_idx: usize,
+        unison: usize,
         router: &mut Router<'_, '_, '_, L::EngineEnd>,
     ) {
         let Some(phase_reset) = self
@@ -590,7 +587,6 @@ impl<L: OscillatorLinks> Oscillator<L> {
         };
 
         let channel = &self.channel_params[channel_idx];
-        let unison = self.params.unison;
         let voice = self.voices.at_mut(channel_idx, voice_idx);
 
         // When steal_phase set to false - control that toggle by input value
@@ -684,6 +680,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
     fn render_samples(
         &mut self,
         ctx: &VoiceRenderCtx,
+        unison: usize,
         output: &mut [Smp],
         start: usize,
         end: usize,
@@ -697,9 +694,9 @@ impl<L: OscillatorLinks> Oscillator<L> {
         debug_assert_eq!(full, self.buffers.tmp_wave.full);
 
         if full {
-            self.render_samples_impl::<WAVEFORM_BITS>(ctx, output, start, end);
+            self.render_samples_impl::<WAVEFORM_BITS>(ctx, unison, output, start, end);
         } else {
-            self.render_samples_impl::<HALF_WAVEFORM_BITS>(ctx, output, start, end);
+            self.render_samples_impl::<HALF_WAVEFORM_BITS>(ctx, unison, output, start, end);
         }
     }
 
@@ -707,11 +704,11 @@ impl<L: OscillatorLinks> Oscillator<L> {
     fn render_samples_impl<const BITS: usize>(
         &mut self,
         ctx: &VoiceRenderCtx,
+        unison: usize,
         output: &mut [Smp],
         start: usize,
         end: usize,
     ) {
-        let unison = self.params.unison.clamp(1, MAX_UNISON_VOICES);
         let voice = self.voices.at_mut(ctx.channel_idx, ctx.voice_idx);
         let wave_from = self
             .waves
@@ -777,8 +774,13 @@ impl<L: OscillatorLinks> Oscillator<L> {
 
         let (mut router, mut voice_output) = rf.for_voice(target, outputs);
 
-        self.process_phase_reset(channel_idx, voice_idx, &mut router);
-        self.process_unison(channel_idx, voice_idx, &mut router);
+        let unison = unison_count(router.scalar(
+            &self.inputs.unison,
+            self.channel_params[channel_idx].unison_voices,
+            true,
+        ));
+        self.process_phase_reset(channel_idx, voice_idx, unison, &mut router);
+        self.process_unison(channel_idx, voice_idx, unison, &mut router);
 
         let samples = router.samples();
         let channel = &self.channel_params[channel_idx];
@@ -840,7 +842,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
         for steal in &steals {
             let offset = (steal.offset as usize).min(ctx.samples);
 
-            self.render_samples(&ctx, output, start, offset);
+            self.render_samples(&ctx, unison, output, start, offset);
 
             let phases = self.voices.at(channel_idx, voice_idx).phases;
             let requester = self.voices.at_mut(channel_idx, steal.voice_idx as usize);
@@ -853,7 +855,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
             start = offset;
         }
 
-        self.render_samples(&ctx, output, start, ctx.samples);
+        self.render_samples(&ctx, unison, output, start, ctx.samples);
 
         if stereo_spectrum || channel_idx == RIGHT_CHANNEL {
             mem::swap(
@@ -897,6 +899,7 @@ impl<L: OscillatorLinks> SynthModule for Oscillator<L> {
             InputMeta::direct_control_audio(Input::Pitch(0)),
             InputMeta::audio(Input::Phase(0)),
             InputMeta::audio(Input::FrequencyShift(0)),
+            InputMeta::control(Input::Unison(0)),
             InputMeta::control(Input::Detune(0)),
             InputMeta::control(Input::DetuneFocus(0)),
             InputMeta::control(Input::PhaseSteal(0)),
@@ -951,13 +954,13 @@ impl<L: OscillatorLinks> SynthModule for Oscillator<L> {
                 UiEvent::InputParam { input, value } => match input {
                     Input::Phase(0) => self.set_phase_shift(value),
                     Input::FrequencyShift(0) => self.set_frequency_shift(value),
+                    Input::Unison(0) => self.set_unison(value),
                     Input::Detune(0) => self.set_detune(value),
                     Input::DetuneFocus(0) => self.set_detune_focus(value),
                     Input::PhasesBlend(0) => self.set_phases_blend(value),
                     Input::LevelsBlend(0) => self.set_gains_blend(value),
                     _ => (),
                 },
-                UiEvent::Unison(unison) => self.set_unison(unison),
                 UiEvent::UnisonStyle(style) => self.set_unison_style(style),
                 UiEvent::UnisonStereo(stereo) => self.set_unison_stereo(stereo),
                 UiEvent::UnisonInitialPhase { idx, value } => self.set_initial_phase(idx, value),

@@ -99,7 +99,7 @@ fn bench_process(c: &mut Criterion) {
             EngineParams::default(),
             OscillatorConfig {
                 id: OSCILLATOR_ID,
-                unison_voices: 1,
+                unison_voices: 1.0.into(),
                 ..OscillatorConfig::default()
             },
         );
@@ -119,7 +119,7 @@ fn bench_process(c: &mut Criterion) {
             EngineParams::default(),
             OscillatorConfig {
                 id: OSCILLATOR_ID,
-                unison_voices: MAX_UNISON_VOICES,
+                unison_voices: (MAX_UNISON_VOICES as Smp).into(),
                 ..OscillatorConfig::default()
             },
         );
@@ -140,7 +140,7 @@ fn bench_process(c: &mut Criterion) {
             },
             OscillatorConfig {
                 id: OSCILLATOR_ID,
-                unison_voices: 4,
+                unison_voices: 4.0.into(),
                 ..OscillatorConfig::default()
             },
         );
@@ -164,7 +164,7 @@ fn bench_process(c: &mut Criterion) {
             EngineParams::default(),
             OscillatorConfig {
                 id: OSCILLATOR_ID,
-                unison_voices: 4,
+                unison_voices: 4.0.into(),
                 ..OscillatorConfig::default()
             },
         );
@@ -184,7 +184,7 @@ fn bench_process(c: &mut Criterion) {
             },
             OscillatorConfig {
                 id: OSCILLATOR_ID,
-                unison_voices: MAX_UNISON_VOICES,
+                unison_voices: (MAX_UNISON_VOICES as Smp).into(),
                 detune: StereoSample::splat(0.05),
                 ..OscillatorConfig::default()
             },

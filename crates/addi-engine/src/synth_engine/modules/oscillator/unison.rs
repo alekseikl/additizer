@@ -2,6 +2,15 @@ use crate::synth_engine::{power_scale, routing::EngineAudioEnd, types::Smp, voic
 
 use super::{ChannelParams, Inputs, MAX_UNISON_VOICES, Router};
 
+/// Truncate a unison cable value toward zero and clamp it to `1..=MAX_UNISON_VOICES`.
+pub fn unison_count(value: Smp) -> usize {
+    if !value.is_finite() {
+        return 1;
+    }
+
+    (value.trunc() as i32).clamp(1, MAX_UNISON_VOICES as i32) as usize
+}
+
 const MAX_DETUNE: Smp = 1.0;
 const MAX_DETUNE_POWER: Smp = 5.0;
 pub struct Interpolated {

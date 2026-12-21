@@ -35,18 +35,13 @@ impl<L: OscillatorLinks> OscillatorUiBridge<L> {
             match input {
                 Input::Phase(0) => self.config.phase_shift = value,
                 Input::FrequencyShift(0) => self.config.frequency_shift = value,
+                Input::Unison(0) => self.config.unison_voices = value,
                 Input::Detune(0) => self.config.detune = value,
                 Input::DetuneFocus(0) => self.config.detune_focus = value,
                 Input::PhasesBlend(0) => self.config.phases_blend = value,
                 Input::LevelsBlend(0) => self.config.gains_blend = value,
                 _ => (),
             }
-        }
-    }
-
-    pub fn set_unison(&mut self, unison: usize) {
-        if self.ui_end.set_unison(unison) {
-            self.config.unison_voices = unison;
         }
     }
 

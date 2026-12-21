@@ -2,17 +2,21 @@ use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::S
 use addi_dsp::{Units, db_to_gain, gain_to_db};
 use addi_engine::{
     Input, MIN_LEVEL_DB, ModuleId, ModuleType, Smp, StereoSample,
-    oscillator::{OscillatorConfig, PhasesDst, UnisonStyle},
+    oscillator::{OscillatorConfig, PhasesDst, UnisonStyle, unison_count},
 };
 use addi_ui_backend::ui_bridge::modules::oscillator::OscillatorUiBridge;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
-use egui::{Checkbox, ComboBox, DragValue, FontFamily, Grid, Id, Modal, RichText, Sides, Ui};
+use egui::{Checkbox, ComboBox, FontFamily, Grid, Id, Modal, RichText, Sides, Ui};
 
 const UNISON_STYLES: [UnisonStyle; 3] =
     [UnisonStyle::Manual, UnisonStyle::Flat, UnisonStyle::Convex];
 
 fn shapes_unison_levels(style: UnisonStyle) -> bool {
     matches!(style, UnisonStyle::Flat | UnisonStyle::Convex)
+}
+
+fn shown_unison_voices(voices: StereoSample) -> usize {
+    unison_count(voices.left()).max(unison_count(voices.right()))
 }
 
 trait UnisonStyleLabel {
@@ -244,7 +248,7 @@ impl OscillatorUI {
         unison_state: &mut UnisonState,
         ui: &mut Ui,
     ) {
-        let unison_voices = config.unison_voices;
+        let unison_voices = shown_unison_voices(config.unison_voices);
 
         if !shapes_unison_levels(config.unison_style) {
             Self::block_label(
@@ -607,13 +611,18 @@ impl OscillatorUI {
 
                 ui.label("Unison");
                 if ui
-                    .add(DragValue::new(&mut config.unison_voices).range(1..=16))
+                    .add(StereoInput::new(
+                        Input::Unison(0),
+                        module_id,
+                        &mut config.unison_voices,
+                        bridge,
+                    ))
                     .changed()
                 {
-                    osc_bridge.set_unison(config.unison_voices);
+                    osc_bridge.set_param(Input::Unison(0), config.unison_voices);
                 }
 
-                if config.unison_voices > 1 {
+                if shown_unison_voices(config.unison_voices) > 1 {
                     ui.label("Style").on_hover_text(
                         "How unison levels are produced. Manual is drawn per voice. Flat and Convex shape them and can spread voices across the channels.",
                     );
@@ -644,12 +653,12 @@ impl OscillatorUI {
                 }
                 ui.end_row();
 
-                if config.unison_voices > 1 {
+                if shown_unison_voices(config.unison_voices) > 1 {
                     Self::show_unison_spread(self.module_id, bridge, osc_bridge, &mut config, ui);
                 }
             });
 
-        if config.unison_voices > 1 {
+        if shown_unison_voices(config.unison_voices) > 1 {
             ui.add_space(8.0);
             ui.separator();
             ui.add_space(8.0);

@@ -67,6 +67,7 @@ impl InputUi for Input {
             Self::Release(_) => "Release",
             Self::Amount(_) => "Amount",
             Self::Duration(_) => "Duration",
+            Self::Unison(_) => "Unison",
         };
         let index = self.index();
 
@@ -113,6 +114,7 @@ impl InputUi for Input {
             Self::Release(_) => (0.38, 0.0),
             Self::Amount(_) => (0.50, 0.0),
             Self::Duration(_) => (0.56, 0.0015),
+            Self::Unison(_) => (0.74, 0.0),
         };
         let index = self.index();
 
@@ -195,6 +197,9 @@ impl InputUi for Input {
                 .default(0.0)
                 .skew(4.0)
                 .units(Units::Time),
+            Self::Unison(_) => Slider::stereo(amount, 0.0..=16.0, Some(-16.0))
+                .default(0.0)
+                .units(Units::Integer),
             Self::Audio(_) | Self::Control(_) | Self::Spectrum(_) | Self::SpectrumTo(_) => {
                 bipolar(amount)
             }
@@ -271,6 +276,9 @@ impl InputUi for Input {
                 .default(0.0)
                 .skew(4.0)
                 .units(Units::Time),
+            Self::Unison(_) => Slider::stereo(value, 1.0..=16.0, None)
+                .default(1.0)
+                .units(Units::Integer),
             Self::Audio(_) | Self::Control(_) | Self::Spectrum(_) | Self::SpectrumTo(_) => {
                 Slider::stereo(value, 0.0..=1.0, None)
             }

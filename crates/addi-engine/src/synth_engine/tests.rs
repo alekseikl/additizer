@@ -678,7 +678,7 @@ fn config_round_trips_minimal_patch() {
         },
         OscillatorConfig {
             id: OSCILLATOR_ID,
-            unison_voices: 3,
+            unison_voices: 3.0.into(),
             ..OscillatorConfig::default()
         },
     );
@@ -700,7 +700,7 @@ fn config_round_trips_minimal_patch() {
         .expect("oscillator config");
 
     assert_eq!(osc.id, OSCILLATOR_ID);
-    assert_eq!(osc.unison_voices, 3);
+    assert_eq!(osc.unison_voices, 3.0.into());
 }
 
 // ---- Engine parameter setters ----
@@ -907,7 +907,7 @@ fn duplicate_module_copies_settings_without_links() {
         EngineParams::default(),
         OscillatorConfig {
             id: OSCILLATOR_ID,
-            unison_voices: 3,
+            unison_voices: 3.0.into(),
             steal_phase: true,
             phase_random: 0.25,
             phase_random_stereo: 1.0,
@@ -1334,6 +1334,7 @@ fn input_unit_follows_parameter_unit() {
     assert_eq!(Input::Cutoff(0).unit(), Units::Octaves);
     assert_eq!(Input::FrequencyShift(0).unit(), Units::Frequency);
     assert_eq!(Input::Rate(0).unit(), Units::Rate);
+    assert_eq!(Input::Unison(0).unit(), Units::Integer);
     assert_eq!(Input::Glide(0).unit(), Units::Time);
     assert_eq!(Input::Attack(0).unit(), Units::Time);
     assert_eq!(Input::Duration(3).unit(), Units::Time);

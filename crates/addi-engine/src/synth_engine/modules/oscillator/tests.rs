@@ -185,7 +185,7 @@ fn shared_phase_random_matches_both_channels() {
         default_harmonics(),
         OscillatorConfig {
             id: OSCILLATOR_ID,
-            unison_voices: 2,
+            unison_voices: 2.0.into(),
             phase_random: 1.0,
             phase_random_stereo: 0.0,
             ..OscillatorConfig::default()
@@ -203,7 +203,7 @@ fn stereo_phase_random_gives_each_channel_its_own_phases() {
         default_harmonics(),
         OscillatorConfig {
             id: OSCILLATOR_ID,
-            unison_voices: 2,
+            unison_voices: 2.0.into(),
             phase_random: 1.0,
             phase_random_stereo: 1.0,
             ..OscillatorConfig::default()
@@ -222,7 +222,7 @@ fn stereo_phase_offset_spreads_channels_without_shared_random() {
         default_harmonics(),
         OscillatorConfig {
             id: OSCILLATOR_ID,
-            unison_voices: 2,
+            unison_voices: 2.0.into(),
             phase_random: 0.0,
             phase_random_stereo: 1.0,
             ..OscillatorConfig::default()
@@ -245,6 +245,27 @@ fn unison_style_defaults_to_manual_and_full_stereo() {
         <Oscillator>::new(1, 16).get_config().unison_style,
         UnisonStyle::Manual
     );
+}
+
+#[test]
+fn unison_voices_accepts_legacy_integer_json() {
+    let mut json = serde_json::to_value(OscillatorConfig::default()).unwrap();
+    json.as_object_mut()
+        .unwrap()
+        .insert("unison_voices".into(), serde_json::json!(3));
+
+    let config: OscillatorConfig = serde_json::from_value(json).unwrap();
+
+    assert_eq!(config.unison_voices, 3.0.into());
+}
+
+#[test]
+fn unison_count_truncates_and_clamps() {
+    assert_eq!(super::unison_count(3.9), 3);
+    assert_eq!(super::unison_count(1.0), 1);
+    assert_eq!(super::unison_count(0.2), 1);
+    assert_eq!(super::unison_count(16.8), 16);
+    assert_eq!(super::unison_count(20.0), 16);
 }
 
 #[test]
@@ -374,7 +395,7 @@ fn flat_even_unison_uses_center_level_for_the_inner_pair() {
 fn zero_level_unison(style: UnisonStyle, stereo: Smp) -> OscillatorConfig {
     let mut config = OscillatorConfig {
         id: OSCILLATOR_ID,
-        unison_voices: 5,
+        unison_voices: 5.0.into(),
         unison_style: style,
         unison_stereo: stereo,
         gains_blend: 1.0.into(),
@@ -619,7 +640,7 @@ fn default_harmonics() -> HarmonicEditorConfig {
 fn coherent_unison_scales_single_voice_by_sqrt_n() {
     let coherent = |unison_voices: usize| OscillatorConfig {
         id: OSCILLATOR_ID,
-        unison_voices,
+        unison_voices: (unison_voices as Smp).into(),
         detune: 0.0.into(),
         ..OscillatorConfig::default()
     };
@@ -1174,7 +1195,6 @@ fn load_case(
     let slot = osc.voices.at_mut(case.channel, case.voice);
     slot.phases = initial_phases();
     slot.unison = voices;
-    osc.params.unison = case.unison;
 
     osc.buffers.phase_inc.fill(0.0);
     osc.buffers.phase_shift.fill(0.0);
@@ -1294,7 +1314,7 @@ fn render_voice_samples_matches_scalar_reference() {
 
         let mut actual = vec![RENDER_SENTINEL; case.samples];
         let ctx = render_ctx(&case);
-        osc.render_samples(&ctx, &mut actual, case.start, case.end);
+        osc.render_samples(&ctx, case.unison, &mut actual, case.start, case.end);
 
         assert_samples_close(case.name, &expected, &actual);
         assert_phases(
@@ -1323,8 +1343,8 @@ fn render_voice_samples_continues_across_a_split_range() {
 
     let mut actual = vec![RENDER_SENTINEL; case.samples];
     let ctx = render_ctx(&case);
-    osc.render_samples(&ctx, &mut actual, 0, 17);
-    osc.render_samples(&ctx, &mut actual, 17, 48);
+    osc.render_samples(&ctx, case.unison, &mut actual, 0, 17);
+    osc.render_samples(&ctx, case.unison, &mut actual, 17, 48);
 
     assert_samples_close(case.name, &expected, &actual);
     assert_phases(
@@ -1346,8 +1366,8 @@ fn render_voice_samples_empty_range_is_a_no_op() {
     let mut output = vec![RENDER_SENTINEL; case.samples];
     let ctx = render_ctx(&case);
 
-    osc.render_samples(&ctx, &mut output, 4, 4);
-    osc.render_samples(&ctx, &mut output, 10, 4);
+    osc.render_samples(&ctx, case.unison, &mut output, 4, 4);
+    osc.render_samples(&ctx, case.unison, &mut output, 10, 4);
 
     assert!(output.iter().all(|sample| *sample == RENDER_SENTINEL));
     assert_eq!(

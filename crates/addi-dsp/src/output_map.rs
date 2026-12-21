@@ -73,7 +73,9 @@ impl UnitsMap {
             Units::Rate => Self::Rate {
                 max: DEFAULT_RATE_UPPER,
             },
-            Units::Normalized | Units::Rolloff | Units::Frequency => Self::default(),
+            Units::Normalized | Units::Rolloff | Units::Frequency | Units::Integer => {
+                Self::default()
+            }
         }
     }
 

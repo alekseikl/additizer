@@ -11,6 +11,7 @@ enum DisplayValue {
     Ms(Smp),
     Secs(Smp),
     Rolloff(Smp),
+    Integer(Smp),
 }
 
 impl DisplayValue {
@@ -54,6 +55,7 @@ impl DisplayValue {
             }
             Self::Secs(value) => format!("{:.2} s", Self::without_signed_zero(*value)),
             Self::Rolloff(value) => format!("{:.1} dB/oct", value),
+            Self::Integer(value) => format!("{:.0}", Self::without_signed_zero(value.trunc())),
         }
     }
 
@@ -91,6 +93,7 @@ impl DisplayValue {
             }
             Self::Secs(value) => format!("{:.3}", Self::without_signed_zero(*value)),
             Self::Rolloff(value) => format!("{:.1}", value),
+            Self::Integer(value) => format!("{:.0}", Self::without_signed_zero(value.trunc())),
         }
     }
 
@@ -138,6 +141,7 @@ pub enum Units {
     Frequency,
     Rate,
     Time,
+    Integer,
 }
 
 impl Units {
@@ -181,6 +185,7 @@ impl Units {
                     DisplayValue::Secs(value)
                 }
             }
+            Self::Integer => DisplayValue::Integer(value),
         }
     }
 
@@ -205,6 +210,7 @@ impl Units {
             Self::Frequency => "Hz",
             Self::Rate => "",
             Self::Time => "s",
+            Self::Integer => "",
         }
     }
 
@@ -221,6 +227,7 @@ impl Units {
             Self::Frequency => DisplayValue::Hz(value),
             Self::Rate => DisplayValue::Rate(value),
             Self::Time => DisplayValue::Secs(value),
+            Self::Integer => DisplayValue::Integer(value),
         };
 
         display_value.format_fixed()
@@ -279,6 +286,7 @@ impl Units {
             Self::Rate if unit.is_empty() => Some(number),
             Self::Time if unit.is_empty() || unit.eq_ignore_ascii_case("s") => Some(number),
             Self::Time if unit.eq_ignore_ascii_case("ms") => Some(number / 1_000.0),
+            Self::Integer if unit.is_empty() => Some(number),
             _ => None,
         }
     }

@@ -49,10 +49,6 @@ impl OscillatorUiEnd for NoUi {
         self.diverge()
     }
 
-    fn set_unison(&mut self, _unison: usize) -> bool {
-        self.diverge()
-    }
-
     fn set_unison_style(&mut self, _style: UnisonStyle) -> bool {
         self.diverge()
     }
