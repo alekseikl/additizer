@@ -1,10 +1,11 @@
 use addi_ui_backend::ui_bridge::modules::pitch::PitchUiBridge;
-use egui::{Checkbox, TextWrapMode, Ui};
+use egui::{TextWrapMode, Ui};
 use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
     ModuleUi,
+    checkbox::Checkbox,
     module_label::ModuleLabel,
     stereo_input::StereoInput,
     utils::{field_label, with_unbounded_height},

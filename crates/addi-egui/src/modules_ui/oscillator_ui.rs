@@ -1,4 +1,12 @@
-use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider, stereo_input::StereoInput};
+use crate::{
+    ModuleUi,
+    bool_input::BoolInput,
+    checkbox::Checkbox,
+    module_label::ModuleLabel,
+    slider::Slider,
+    stereo_input::StereoInput,
+    utils::{field_label, with_unbounded_height},
+};
 use addi_dsp::{Units, db_to_gain, gain_to_db};
 use addi_engine::{
     Input, MIN_LEVEL_DB, ModuleId, ModuleType, Smp, StereoSample,
@@ -6,14 +14,12 @@ use addi_engine::{
 };
 use addi_ui_backend::ui_bridge::modules::oscillator::OscillatorUiBridge;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
-use egui::{Checkbox, ComboBox, FontFamily, Grid, Id, Modal, RichText, Sides, Ui};
+use egui::{ComboBox, FontFamily, Grid, Id, Modal, RichText, Sides, TextWrapMode, Ui};
+use egui_taffy::{TuiBuilderLogic, taffy, tui};
+use taffy::prelude::*;
 
 const UNISON_STYLES: [UnisonStyle; 3] =
     [UnisonStyle::Manual, UnisonStyle::Flat, UnisonStyle::Convex];
-
-fn shapes_unison_levels(style: UnisonStyle) -> bool {
-    matches!(style, UnisonStyle::Flat | UnisonStyle::Convex)
-}
 
 fn shown_unison_voices(voices: StereoSample) -> usize {
     unison_count(voices.left()).max(unison_count(voices.right()))
@@ -250,65 +256,67 @@ impl OscillatorUI {
     ) {
         let unison_voices = shown_unison_voices(config.unison_voices);
 
-        if !shapes_unison_levels(config.unison_style) {
-            Self::block_label(
-                ui,
-                "Levels",
-                "Level of each unison voice. The right column is blended in by Levels Blend.",
-            );
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    let changed = {
-                        let unison = bridge.unison_mut();
-                        Self::show_gains(ui, &mut unison.gains[..unison_voices])
-                    };
-                    if let Some((voice_idx, gain)) = changed {
-                        bridge.set_unison_gain(voice_idx, gain);
-                    }
+        Self::block_label(
+            ui,
+            "Levels",
+            "Used by Manual. Level of each unison voice; the right column is blended in by Levels Blend. Flat and Convex ignore these values.",
+        );
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                let changed = {
+                    let unison = bridge.unison_mut();
+                    Self::show_gains(ui, &mut unison.gains[..unison_voices])
+                };
+                if let Some((voice_idx, gain)) = changed {
+                    bridge.set_unison_gain(voice_idx, gain);
+                }
 
-                    ui.add_space(8.0);
+                ui.add_space(8.0);
 
-                    if ui.button("Shape").clicked() {
-                        unison_state.gain_shape_state = Some(Box::new(GainShapeState {
-                            center: 0.5.into(),
-                            level: (-24.0).into(),
-                            to: false,
-                        }));
-                    }
-                });
-
-                ui.vertical(|ui| {
-                    ui.add_space(40.0);
-                    ui.label("->");
-                });
-
-                ui.vertical(|ui| {
-                    let changed = {
-                        let unison = bridge.unison_mut();
-                        Self::show_gains(ui, &mut unison.gains_to[..unison_voices])
-                    };
-                    if let Some((voice_idx, gain)) = changed {
-                        bridge.set_unison_gain_to(voice_idx, gain);
-                    }
-
-                    ui.add_space(8.0);
-
-                    if ui.button("Shape").clicked() {
-                        unison_state.gain_shape_state = Some(Box::new(GainShapeState {
-                            center: 0.5.into(),
-                            level: (-24.0).into(),
-                            to: true,
-                        }));
-                    }
-                });
+                if ui.button("Shape").clicked() {
+                    unison_state.gain_shape_state = Some(Box::new(GainShapeState {
+                        center: 0.5.into(),
+                        level: (-24.0).into(),
+                        to: false,
+                    }));
+                }
             });
 
-            ui.add_space(8.0);
-            ui.separator();
-            ui.add_space(8.0);
-        }
+            ui.vertical(|ui| {
+                ui.add_space(40.0);
+                ui.label("->");
+            });
 
-        Self::block_label(ui, "Initial Phases", "Starting phase of each unison voice.");
+            ui.vertical(|ui| {
+                let changed = {
+                    let unison = bridge.unison_mut();
+                    Self::show_gains(ui, &mut unison.gains_to[..unison_voices])
+                };
+                if let Some((voice_idx, gain)) = changed {
+                    bridge.set_unison_gain_to(voice_idx, gain);
+                }
+
+                ui.add_space(8.0);
+
+                if ui.button("Shape").clicked() {
+                    unison_state.gain_shape_state = Some(Box::new(GainShapeState {
+                        center: 0.5.into(),
+                        level: (-24.0).into(),
+                        to: true,
+                    }));
+                }
+            });
+        });
+
+        ui.add_space(8.0);
+        ui.separator();
+        ui.add_space(8.0);
+
+        Self::block_label(
+            ui,
+            "Initial Phases",
+            "Starting phase of each unison voice. Applied when unison is above 1, or when Phase rand or Stereo rand is on.",
+        );
         let changed = {
             let unison = bridge.unison_mut();
             Self::show_phases(ui, &mut unison.initial_phases[..unison_voices])
@@ -384,137 +392,6 @@ impl OscillatorUI {
         });
     }
 
-    fn show_unison_spread(
-        module_id: ModuleId,
-        synth_bridge: &mut UiBridge,
-        bridge: &mut OscillatorUiBridge,
-        config: &mut OscillatorConfig,
-        ui: &mut Ui,
-    ) {
-        ui.label("Detune");
-        if ui
-            .add(StereoInput::new(
-                Input::Detune(0),
-                module_id,
-                &mut config.detune,
-                synth_bridge,
-            ))
-            .changed()
-        {
-            bridge.set_param(Input::Detune(0), config.detune);
-        }
-
-        ui.label("Focus").on_hover_text(
-            "Curves the detune spread. Positive gathers detune near the center voice; negative pushes it toward the outer voices.",
-        );
-        if ui
-            .add(StereoInput::new(
-                Input::DetuneFocus(0),
-                module_id,
-                &mut config.detune_focus,
-                synth_bridge,
-            ))
-            .changed()
-        {
-            bridge.set_param(Input::DetuneFocus(0), config.detune_focus);
-        }
-        ui.end_row();
-
-        let show_stereo = shapes_unison_levels(config.unison_style);
-
-        if config.unison_style == UnisonStyle::Manual {
-            Self::show_blend(module_id, synth_bridge, bridge, config, ui);
-            Self::show_phases_blend(module_id, synth_bridge, bridge, config, ui);
-            ui.end_row();
-            return;
-        }
-
-        if show_stereo {
-            ui.label("Stereo").on_hover_text(
-                "Spreads unison voices across the channels. 0 keeps both channels equal.",
-            );
-            if ui
-                .add(Slider::mono(&mut config.unison_stereo, 0.0..=1.0, None).default(1.0))
-                .on_hover_text(
-                    "Spreads unison voices across the channels. 0 keeps both channels equal.",
-                )
-                .changed()
-            {
-                bridge.set_unison_stereo(config.unison_stereo);
-            }
-        }
-
-        if config.unison_style == UnisonStyle::Flat {
-            Self::show_blend(module_id, synth_bridge, bridge, config, ui);
-            ui.end_row();
-            Self::show_phases_blend(module_id, synth_bridge, bridge, config, ui);
-            ui.end_row();
-            return;
-        }
-
-        Self::show_phases_blend(module_id, synth_bridge, bridge, config, ui);
-        ui.end_row();
-    }
-
-    fn show_phases_blend(
-        module_id: ModuleId,
-        synth_bridge: &mut UiBridge,
-        bridge: &mut OscillatorUiBridge,
-        config: &mut OscillatorConfig,
-        ui: &mut Ui,
-    ) {
-        ui.label("Phases Blend").on_hover_text(
-            "Blend between the two phase-shift columns. 0 is the left column; 1 is the right.",
-        );
-        if ui
-            .add(StereoInput::new(
-                Input::PhasesBlend(0),
-                module_id,
-                &mut config.phases_blend,
-                synth_bridge,
-            ))
-            .changed()
-        {
-            bridge.set_param(Input::PhasesBlend(0), config.phases_blend);
-        }
-    }
-
-    fn show_blend(
-        module_id: ModuleId,
-        synth_bridge: &mut UiBridge,
-        bridge: &mut OscillatorUiBridge,
-        config: &mut OscillatorConfig,
-        ui: &mut Ui,
-    ) {
-        ui.label(match config.unison_style {
-            UnisonStyle::Manual => "Levels Blend",
-            UnisonStyle::Flat | UnisonStyle::Convex => "Blend",
-        })
-        .on_hover_text(match config.unison_style {
-            UnisonStyle::Flat => {
-                "Flat unison blend. 0 is the center voice only; 1 brings in the detuned voices."
-            }
-            UnisonStyle::Manual | UnisonStyle::Convex => "Blend between the two level columns.",
-        });
-        if ui
-            .add(StereoInput::new(
-                Input::LevelsBlend(0),
-                module_id,
-                &mut config.gains_blend,
-                synth_bridge,
-            ))
-            .on_hover_text(match config.unison_style {
-                UnisonStyle::Flat => {
-                    "Flat unison blend. 0 is the center voice only; 1 brings in the detuned voices."
-                }
-                UnisonStyle::Manual | UnisonStyle::Convex => "Blend between the two level columns.",
-            })
-            .changed()
-        {
-            bridge.set_param(Input::LevelsBlend(0), config.gains_blend);
-        }
-    }
-
     fn paint_ui(
         &mut self,
         bridge: &mut UiBridge,
@@ -524,139 +401,313 @@ impl OscillatorUI {
         let module_id = self.module_id;
 
         ui.add(ModuleLabel::new(module_id, ModuleType::Oscillator, bridge));
-
-        ui.add_space(16.0);
+        ui.add_space(12.0);
 
         let mut config = osc_bridge.config().clone();
 
-        Grid::new("osc_grid")
-            .num_columns(6)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Phase");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Phase(0),
-                        module_id,
-                        &mut config.phase_shift,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    osc_bridge.set_param(Input::Phase(0), config.phase_shift);
-                }
+        let grid_id = ui.scope_id().with(("osc_grid", module_id));
+        with_unbounded_height(ui, |ui| {
+            tui(ui, grid_id)
+                .style(taffy::Style {
+                    display: taffy::Display::Grid,
+                    grid_template_columns: vec![auto(); 6],
+                    gap: Size {
+                        width: length(16.0),
+                        height: length(8.0),
+                    },
+                    align_items: taffy::AlignItems::CENTER,
+                    ..Default::default()
+                })
+                .show(|tui| {
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Phase"))
+                        .on_hover_text("Phase offset in cycles, from -1 to 1.");
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::Phase(0),
+                                module_id,
+                                &mut config.phase_shift,
+                                bridge,
+                            ))
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::Phase(0), config.phase_shift);
+                        }
+                    });
 
-                ui.label("Frequency");
-                if ui
-                    .add(StereoInput::new(
-                        Input::FrequencyShift(0),
-                        module_id,
-                        &mut config.frequency_shift,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    osc_bridge.set_param(Input::FrequencyShift(0), config.frequency_shift);
-                }
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Frequency"))
+                        .on_hover_text("Offset in Hz added to the played pitch.");
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::FrequencyShift(0),
+                                module_id,
+                                &mut config.frequency_shift,
+                                bridge,
+                            ))
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::FrequencyShift(0), config.frequency_shift);
+                        }
+                    });
 
-                if ui
-                    .add(Checkbox::new(&mut config.steal_phase, "Steal phase"))
-                    .changed()
-                {
-                    osc_bridge.set_steal_phase(config.steal_phase);
-                }
-                ui.end_row();
+                    tui.style(taffy::Style {
+                        grid_column: span(2),
+                        ..Default::default()
+                    })
+                    .ui(|ui| {
+                        if ui
+                            .add(BoolInput::new(
+                                Input::PhaseSteal(0),
+                                module_id,
+                                &mut config.steal_phase,
+                                bridge,
+                                "Steal phase",
+                            ))
+                            .on_hover_text(
+                                "When a new note takes a playing voice, keep that voice's phases.",
+                            )
+                            .changed()
+                        {
+                            osc_bridge.set_steal_phase(config.steal_phase);
+                        }
+                    });
 
-                ui.label("Phase rand")
-                    .on_hover_text("Shared random phase offset. Both channels start from these phases.");
-                if ui
-                    .add(Slider::mono(&mut config.phase_random, 0.0..=1.0, None).default(0.0))
-                    .changed()
-                {
-                    osc_bridge.set_phase_random(config.phase_random);
-                }
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Phase rand"))
+                        .on_hover_text(
+                            "On note start, shared random phase for both channels. 0 is off; 1 is up to half a cycle.",
+                        );
+                    tui.ui(|ui| {
+                        if ui
+                            .add(Slider::mono(&mut config.phase_random, 0.0..=1.0, None).default(0.0))
+                            .changed()
+                        {
+                            osc_bridge.set_phase_random(config.phase_random);
+                        }
+                    });
 
-                ui.label("Stereo rand").on_hover_text(
-                    "Random phase offset of each channel away from the shared random phases. 0 keeps both channels equal.",
-                );
-                if ui
-                    .add(
-                        Slider::mono(&mut config.phase_random_stereo, 0.0..=1.0, None).default(0.0),
-                    )
-                    .changed()
-                {
-                    osc_bridge.set_phase_random_stereo(config.phase_random_stereo);
-                }
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Stereo rand"))
+                        .on_hover_text(
+                            "On note start, extra random phase for each channel. Works with Phase rand at 0. 0 keeps both channels on the same phases.",
+                        );
+                    tui.ui(|ui| {
+                        if ui
+                            .add(
+                                Slider::mono(&mut config.phase_random_stereo, 0.0..=1.0, None)
+                                    .default(0.0),
+                            )
+                            .changed()
+                        {
+                            osc_bridge.set_phase_random_stereo(config.phase_random_stereo);
+                        }
+                    });
 
-                if ui
-                    .add(Checkbox::new(&mut config.stereo_spectrum, "Stereo spectrum"))
-                    .on_hover_text(
-                        "Build a waveform for each channel",
-                    )
-                    .changed()
-                {
-                    osc_bridge.set_stereo_spectrum(config.stereo_spectrum);
-                }
+                    tui.style(taffy::Style {
+                        grid_column: span(2),
+                        ..Default::default()
+                    })
+                    .ui(|ui| {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(Checkbox::new(
+                                    &mut config.stereo_spectrum,
+                                    "Stereo spectrum",
+                                ))
+                                .on_hover_text(
+                                    "Build a waveform for each channel. When off, the right channel reuses the left waveform.",
+                                )
+                                .changed()
+                            {
+                                osc_bridge.set_stereo_spectrum(config.stereo_spectrum);
+                            }
 
-                if ui
-                    .add(Checkbox::new(&mut config.full_fft_size, "Full FFT"))
-                    .on_hover_text(
-                        "Always inverse-FFT the full waveform table",
-                    )
-                    .changed()
-                {
-                    osc_bridge.set_full_fft_size(config.full_fft_size);
-                }
-                ui.end_row();
+                            ui.add_space(16.0);
 
-                ui.label("Unison");
-                if ui
-                    .add(StereoInput::new(
-                        Input::Unison(0),
-                        module_id,
-                        &mut config.unison_voices,
-                        bridge,
-                    ))
-                    .changed()
-                {
-                    osc_bridge.set_param(Input::Unison(0), config.unison_voices);
-                }
-
-                if shown_unison_voices(config.unison_voices) > 1 {
-                    ui.label("Style").on_hover_text(
-                        "How unison levels are produced. Manual is drawn per voice. Flat and Convex shape them and can spread voices across the channels.",
-                    );
-                    ComboBox::from_id_salt("unison-style")
-                        .selected_text(config.unison_style.label())
-                        .show_ui(ui, |ui| {
-                            for style in UNISON_STYLES {
-                                if ui
-                                    .selectable_label(config.unison_style == style, style.label())
-                                    .on_hover_text(match style {
-                                        UnisonStyle::Manual => {
-                                            "Set each unison voice level by hand."
-                                        }
-                                        UnisonStyle::Flat => {
-                                            "Like in Vital"
-                                        }
-                                        UnisonStyle::Convex => {
-                                            "Like in Bitwig"
-                                        }
-                                    })
-                                    .clicked()
-                                {
-                                    config.unison_style = style;
-                                    osc_bridge.set_unison_style(style);
-                                }
+                            if ui
+                                .add(Checkbox::new(&mut config.full_fft_size, "Full FFT"))
+                                .on_hover_text(
+                                    "Always inverse-FFT the full waveform table. When off, a half-size table is used when the note's harmonics fit.",
+                                )
+                                .changed()
+                            {
+                                osc_bridge.set_full_fft_size(config.full_fft_size);
                             }
                         });
-                }
-                ui.end_row();
+                    });
 
-                if shown_unison_voices(config.unison_voices) > 1 {
-                    Self::show_unison_spread(self.module_id, bridge, osc_bridge, &mut config, ui);
-                }
-            });
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Unison"))
+                        .on_hover_text(
+                            "Unison voice count per channel, truncated to an integer from 1 to 16.",
+                        );
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::Unison(0),
+                                module_id,
+                                &mut config.unison_voices,
+                                bridge,
+                            ))
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::Unison(0), config.unison_voices);
+                        }
+                    });
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Unison style"))
+                        .on_hover_text(
+                            "How unison levels are produced. Manual is drawn per voice. Flat and Convex shape them and can spread voices across the channels.",
+                        );
+                    tui.ui(|ui| {
+                        ComboBox::from_id_salt(("unison-style", module_id))
+                            .selected_text(config.unison_style.label())
+                            .show_ui(ui, |ui| {
+                                for style in UNISON_STYLES {
+                                    if ui
+                                        .selectable_label(
+                                            config.unison_style == style,
+                                            style.label(),
+                                        )
+                                        .on_hover_text(match style {
+                                            UnisonStyle::Manual => {
+                                                "Set each unison voice level by hand. Blend mixes the two level columns."
+                                            }
+                                            UnisonStyle::Flat => {
+                                                "Center voice against the detuned voices, mixed by Blend. Stereo spreads voices across the channels."
+                                            }
+                                            UnisonStyle::Convex => {
+                                                "Convex level curve across the unison spread. Stereo mixes toward a wide image. Blend is unused."
+                                            }
+                                        })
+                                        .clicked()
+                                    {
+                                        config.unison_style = style;
+                                        osc_bridge.set_unison_style(style);
+                                    }
+                                }
+                            });
+                    });
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Phases Blend"))
+                        .on_hover_text(
+                            "Blend between the two phase-shift columns. 0 is the left column; 1 is the right.",
+                        );
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::PhasesBlend(0),
+                                module_id,
+                                &mut config.phases_blend,
+                                bridge,
+                            ))
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::PhasesBlend(0), config.phases_blend);
+                        }
+                    });
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Detune"))
+                        .on_hover_text(
+                            "Maximum unison detune, shown in semitones. 0 keeps every voice at the played pitch.",
+                        );
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::Detune(0),
+                                module_id,
+                                &mut config.detune,
+                                bridge,
+                            ))
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::Detune(0), config.detune);
+                        }
+                    });
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label("Focus"))
+                        .on_hover_text(
+                            "Curves the detune spread. 0 is linear; positive gathers voices near the center pitch; negative pushes detune toward the outer voices.",
+                        );
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::DetuneFocus(0),
+                                module_id,
+                                &mut config.detune_focus,
+                                bridge,
+                            ))
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::DetuneFocus(0), config.detune_focus);
+                        }
+                    });
+
+                    let blend_label = match config.unison_style {
+                        UnisonStyle::Manual => "Levels Blend",
+                        UnisonStyle::Flat | UnisonStyle::Convex => "Blend",
+                    };
+                    let blend_tip = match config.unison_style {
+                        UnisonStyle::Manual => {
+                            "Blend between the two level columns. 0 is the left column; 1 is the right."
+                        }
+                        UnisonStyle::Flat => {
+                            "Flat unison blend. 0 is the center voice only; 1 brings in the detuned voices."
+                        }
+                        UnisonStyle::Convex => "Convex ignores Blend. Levels come from the Convex curve and Stereo.",
+                    };
+
+                    tui.wrap_mode(TextWrapMode::Extend)
+                        .label(field_label(blend_label))
+                        .on_hover_text(blend_tip);
+                    tui.ui(|ui| {
+                        if ui
+                            .add(StereoInput::new(
+                                Input::LevelsBlend(0),
+                                module_id,
+                                &mut config.gains_blend,
+                                bridge,
+                            ))
+                            .on_hover_text(blend_tip)
+                            .changed()
+                        {
+                            osc_bridge.set_param(Input::LevelsBlend(0), config.gains_blend);
+                        }
+                    });
+
+                    if matches!(
+                        config.unison_style,
+                        UnisonStyle::Flat | UnisonStyle::Convex
+                    ) {
+                        tui.wrap_mode(TextWrapMode::Extend)
+                            .label(field_label("Stereo"))
+                            .on_hover_text(
+                                "Used by Flat and Convex. 0 keeps both channels equal; 1 places each detuned voice on one channel.",
+                            );
+                        tui.ui(|ui| {
+                            if ui
+                                .add(
+                                    Slider::mono(&mut config.unison_stereo, 0.0..=1.0, None)
+                                        .default(1.0),
+                                )
+                                .on_hover_text(
+                                    "Used by Flat and Convex. 0 keeps both channels equal; 1 places each detuned voice on one channel.",
+                                )
+                                .changed()
+                            {
+                                osc_bridge.set_unison_stereo(config.unison_stereo);
+                            }
+                        });
+                    }
+                });
+        });
 
         if shown_unison_voices(config.unison_voices) > 1 {
             ui.add_space(8.0);

@@ -1,13 +1,13 @@
 use addi_ui_backend::ui_bridge::modules::spectral_eq::SpectralEqUiBridge;
 use egui::{
-    Button, Checkbox, Color32, ComboBox, DragAndDrop, Grid, Id, Label, Pos2, Rangef, Rect,
-    RichText, Sense, Stroke, StrokeKind, Ui, vec2,
+    Button, Color32, ComboBox, DragAndDrop, Grid, Id, Label, Pos2, Rangef, Rect, RichText, Sense,
+    Stroke, StrokeKind, Ui, vec2,
 };
 
 use super::eq_value_drag;
 use crate::{
-    ModuleUi, module_label::ModuleLabel, slider::Slider, spectral_eq_plot::SpectralEqPlot,
-    stereo_input::StereoInput,
+    ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider,
+    spectral_eq_plot::SpectralEqPlot, stereo_input::StereoInput,
 };
 use addi_dsp::{
     DisplayUnits, MAX_CUTOFF, MIN_CUTOFF, Units, filters::spectral_filter::FilterType, from_st,

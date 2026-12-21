@@ -16,6 +16,8 @@ use addi_ui_backend::{
 };
 
 mod bin_slider;
+mod bool_input;
+mod checkbox;
 mod control_meter;
 mod debounce;
 mod fit_label;

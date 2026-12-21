@@ -1,12 +1,13 @@
 use addi_ui_backend::ui_bridge::modules::segments_envelope::{
     SegmentsEnvelopeUiBridge, SegmentsEnvelopeViewCfg,
 };
-use egui::{Checkbox, ComboBox, TextWrapMode, Ui};
+use egui::{ComboBox, TextWrapMode, Ui};
 use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
     ModuleUi,
+    checkbox::Checkbox,
     module_label::ModuleLabel,
     segments_editor::RelSegmentsEditor,
     slider::Slider,

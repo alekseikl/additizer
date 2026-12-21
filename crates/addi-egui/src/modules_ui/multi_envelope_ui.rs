@@ -1,11 +1,11 @@
 use addi_ui_backend::ui_bridge::modules::multi_envelope::{
     MultiEnvelopeUiBridge, MultiEnvelopeViewCfg,
 };
-use egui::{Align, Checkbox, FontFamily, Grid, Layout, RichText, Ui};
+use egui::{Align, FontFamily, Grid, Layout, RichText, Ui};
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, segments_editor::TimeSegmentsEditor, slider::Slider,
-    stereo_input::StereoInput,
+    ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, segments_editor::TimeSegmentsEditor,
+    slider::Slider, stereo_input::StereoInput,
 };
 use addi_dsp::Units;
 use addi_engine::multi_envelope::MAX_SMOOTH;

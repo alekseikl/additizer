@@ -23,7 +23,7 @@ fn default_unison_stereo() -> Smp {
 }
 
 fn default_full_fft_size() -> bool {
-    true
+    false
 }
 
 fn default_stereo_spectrum() -> bool {

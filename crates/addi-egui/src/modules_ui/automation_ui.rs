@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use addi_ui_backend::ui_bridge::modules::automation::AutomationUiBridge;
-use egui::{Checkbox, ComboBox, DragValue, Id, TextWrapMode, Ui};
+use egui::{ComboBox, DragValue, Id, TextWrapMode, Ui};
 use egui_taffy::{TuiBuilderLogic, taffy, tui};
 use taffy::prelude::*;
 
 use crate::{
     ModuleUi,
+    checkbox::Checkbox,
     debounce::Debounce,
     module_label::ModuleLabel,
     slider::Slider,

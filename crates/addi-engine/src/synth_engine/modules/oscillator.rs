@@ -604,7 +604,7 @@ impl<L: OscillatorLinks> Oscillator<L> {
         channel_idx: usize,
         voice_idx: usize,
         unison: usize,
-        router: &mut Router<'_, '_, '_, L::EngineEnd>,
+        steal_phase: bool,
     ) {
         let Some(phase_reset) = self
             .voices
@@ -617,13 +617,6 @@ impl<L: OscillatorLinks> Oscillator<L> {
 
         let channel = &self.channel_params[channel_idx];
         let voice = self.voices.at_mut(channel_idx, voice_idx);
-
-        // When steal_phase set to false - control that toggle by input value
-        let steal_phase = router.scalar(
-            &self.inputs.phase_steal,
-            Smp::from(self.params.steal_phase),
-            true,
-        ) >= 0.5;
 
         if phase_reset.stolen && steal_phase {
             // Phases already copied from another voice
@@ -808,7 +801,12 @@ impl<L: OscillatorLinks> Oscillator<L> {
             self.channel_params[channel_idx].unison_voices,
             true,
         ));
-        self.process_phase_reset(channel_idx, voice_idx, unison, &mut router);
+        let steal_phase = router.scalar(
+            &self.inputs.phase_steal,
+            Smp::from(self.params.steal_phase),
+            true,
+        ) >= 0.5;
+        self.process_phase_reset(channel_idx, voice_idx, unison, steal_phase);
         let render_count = self.process_unison(channel_idx, voice_idx, unison, &mut router);
 
         let samples = router.samples();

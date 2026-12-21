@@ -1,7 +1,7 @@
 use addi_ui_backend::ui_bridge::modules::wave_shaper::WaveShaperUiBridge;
-use egui::{Checkbox, ComboBox, Grid, Ui};
+use egui::{ComboBox, Grid, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel, stereo_input::StereoInput};
+use crate::{ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, stereo_input::StereoInput};
 use addi_engine::{Input, ModuleId, ModuleType, ShaperType};
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 

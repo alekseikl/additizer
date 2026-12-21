@@ -550,9 +550,9 @@ fn set_stereo_spectrum_updates_config() {
 }
 
 #[test]
-fn full_fft_size_defaults_to_true() {
-    assert!(OscillatorConfig::default().full_fft_size);
-    assert!(<Oscillator>::new(1, 16).get_config().full_fft_size);
+fn full_fft_size_defaults_to_false() {
+    assert!(!OscillatorConfig::default().full_fft_size);
+    assert!(!<Oscillator>::new(1, 16).get_config().full_fft_size);
 }
 
 #[test]
@@ -562,7 +562,7 @@ fn full_fft_size_defaults_when_missing_from_json() {
 
     let config: OscillatorConfig = serde_json::from_value(json).unwrap();
 
-    assert!(config.full_fft_size);
+    assert!(!config.full_fft_size);
 }
 
 #[test]
@@ -570,22 +570,22 @@ fn full_fft_size_round_trips_through_config() {
     let osc = <Oscillator>::from_config(
         &OscillatorConfig {
             id: 1,
-            full_fft_size: false,
+            full_fft_size: true,
             ..OscillatorConfig::default()
         },
         16,
     );
 
-    assert!(!osc.get_config().full_fft_size);
+    assert!(osc.get_config().full_fft_size);
 }
 
 #[test]
 fn set_full_fft_size_updates_config() {
     let mut osc = <Oscillator>::new(1, 16);
 
-    osc.set_full_fft_size(false);
+    osc.set_full_fft_size(true);
 
-    assert!(!osc.get_config().full_fft_size);
+    assert!(osc.get_config().full_fft_size);
 }
 
 #[test]

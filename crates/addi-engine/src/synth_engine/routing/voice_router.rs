@@ -539,12 +539,7 @@ impl<'v, 'f, 'c, A: EngineAudioEnd, D: RouterDataType> VoiceRouter<'v, 'f, 'c, D
             .then(|| param.get())
     }
 
-    fn scalar_param_impl(
-        &mut self,
-        input: &MixedSlots,
-        param: Smp,
-        first: Option<usize>,
-    ) -> Smp {
+    fn scalar_param_impl(&mut self, input: &MixedSlots, param: Smp, first: Option<usize>) -> Smp {
         if let Some(modulated_amount) = self.factory.ctx.outputs_arena.get_scalar(
             &input.slots,
             self.target.channel_idx,

@@ -218,13 +218,9 @@ impl OutputsArena {
         let mut result: Smp = 0.0;
 
         for slot in slots {
-            result += self.control_scalar(
-                slot.src_slot,
-                channel_idx,
-                voice_idx,
-                first,
-                block_samples,
-            ) * slot.mix_amount(channel_idx);
+            result +=
+                self.control_scalar(slot.src_slot, channel_idx, voice_idx, first, block_samples)
+                    * slot.mix_amount(channel_idx);
         }
 
         Some(result)

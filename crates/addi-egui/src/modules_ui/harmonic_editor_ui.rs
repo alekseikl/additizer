@@ -1,4 +1,6 @@
-use crate::{ModuleUi, bin_slider::BinSlider, module_label::ModuleLabel, slider::Slider};
+use crate::{
+    ModuleUi, bin_slider::BinSlider, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider,
+};
 use addi_dsp::{Units, db_to_gain};
 use addi_engine::{
     MAX_BANDWIDTH, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, ModuleType, SPECTRAL_BUFFER_SIZE, Smp,
@@ -11,8 +13,8 @@ use addi_ui_backend::ui_bridge::modules::harmonic_editor::{
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 use egui::{
-    Checkbox, ComboBox, DragValue, FontFamily, Grid, Id, Modal, RichText, ScrollArea, Sides, Ui,
-    Vec2, style::ScrollStyle,
+    ComboBox, DragValue, FontFamily, Grid, Id, Modal, RichText, ScrollArea, Sides, Ui, Vec2,
+    style::ScrollStyle,
 };
 
 const MIN_HARMONIC: u16 = 1;

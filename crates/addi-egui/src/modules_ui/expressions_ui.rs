@@ -1,7 +1,7 @@
 use addi_ui_backend::ui_bridge::modules::expressions::ExpressionsUiBridge;
-use egui::{Checkbox, ComboBox, Ui};
+use egui::{ComboBox, Ui};
 
-use crate::{ModuleUi, module_label::ModuleLabel, slider::Slider};
+use crate::{ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider};
 use addi_dsp::Units;
 use addi_engine::expressions::MAX_SMOOTH;
 use addi_engine::{Expression, ModuleId, ModuleType};

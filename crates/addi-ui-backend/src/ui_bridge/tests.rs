@@ -305,11 +305,11 @@ fn ui_event_sets_full_fft_size() {
     let mut osc = Oscillator::<crate::links::oscillator::Links>::new(1, 16);
     let mut bridge = OscillatorUiBridge::try_new(&mut osc).expect("ui end");
 
-    bridge.set_full_fft_size(false);
+    bridge.set_full_fft_size(true);
     osc.process_ui_events();
 
-    assert!(!bridge.config().full_fft_size);
-    assert!(!osc.get_config().full_fft_size);
+    assert!(bridge.config().full_fft_size);
+    assert!(osc.get_config().full_fft_size);
 }
 
 #[test]

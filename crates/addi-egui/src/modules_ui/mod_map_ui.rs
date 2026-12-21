@@ -1,9 +1,9 @@
 use addi_ui_backend::ui_bridge::modules::mod_map::{ModMapUiBridge, ModMapViewCfg};
-use egui::{Checkbox, Grid, Ui};
+use egui::{Grid, Ui};
 
 use crate::{
-    ModuleUi, module_label::ModuleLabel, segments_editor::RelSegmentsEditor, slider::Slider,
-    stereo_input::StereoInput,
+    ModuleUi, checkbox::Checkbox, module_label::ModuleLabel, segments_editor::RelSegmentsEditor,
+    slider::Slider, stereo_input::StereoInput,
 };
 use addi_dsp::Units;
 use addi_engine::mod_map::MAX_SMOOTH;
