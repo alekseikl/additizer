@@ -344,7 +344,7 @@ fn apply_bool(samples: &mut [Smp]) {
 }
 
 fn bool_signal(value: Smp) -> Smp {
-    if value < 0.5 { 0.0 } else { 1.0 }
+    Smp::from(value.to_bool())
 }
 
 #[inline(always)]

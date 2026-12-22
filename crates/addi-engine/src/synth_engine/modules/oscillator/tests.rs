@@ -1193,7 +1193,11 @@ fn decoy_unison_voice() -> UnisonVoice {
 }
 
 fn store_lane_params(osc: &mut Oscillator, voices: &[UnisonVoice], unison: usize) {
-    for (params, chunk) in osc.lane_params.iter_mut().zip(voices[..unison].chunks(OSC_LANES)) {
+    for (params, chunk) in osc
+        .lane_params
+        .iter_mut()
+        .zip(voices[..unison].chunks(OSC_LANES))
+    {
         *params = UnisonBlockParams::from_voices(chunk);
     }
 }

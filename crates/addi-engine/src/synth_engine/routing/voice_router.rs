@@ -1,3 +1,5 @@
+use addi_dsp::utils::SmpUtils;
+
 use crate::synth_engine::{
     Buffer, ComplexSample, HostTimeline, ModuleId, NUM_CHANNELS, ProcessParams, Smp,
     buffer::VoicesLayout,
@@ -662,6 +664,11 @@ impl<'v, 'f, 'c, A: EngineAudioEnd> VoiceRouter<'v, 'f, 'c, AudioRouterType, A> 
     /// `false` reads the last sample of the block.
     pub fn scalar(&mut self, input: &MixedSlots, param: Smp, first: bool) -> Smp {
         self.scalar_param_impl(input, param, first.then_some(self.state.offset))
+    }
+
+    /// One modulated bool for this voice. On at 0.5 and above.
+    pub fn scalar_bool(&mut self, input: &MixedSlots, param: bool, first: bool) -> bool {
+        self.scalar(input, Smp::from(param), first).to_bool()
     }
 }
 

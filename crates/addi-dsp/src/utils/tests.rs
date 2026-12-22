@@ -27,3 +27,11 @@ fn clamp_bipolar_limits_to_minus_one_and_one() {
     assert_eq!(0.75.clamp_bipolar(), 0.75);
     assert_eq!(1.5.clamp_bipolar(), 1.0);
 }
+
+#[test]
+fn to_bool_is_on_at_half() {
+    assert!(!0.0.to_bool());
+    assert!(!0.499.to_bool());
+    assert!(0.5.to_bool());
+    assert!(1.0.to_bool());
+}

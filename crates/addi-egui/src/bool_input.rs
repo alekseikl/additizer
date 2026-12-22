@@ -3,12 +3,12 @@ use egui::{Response, Sense, Ui, Widget, emath, lerp, vec2};
 use crate::checkbox::Checkbox;
 use crate::grid::input_mixer_popup::InputMixerPopup;
 use crate::routing_ui_ext::InputUi;
+use addi_dsp::utils::SmpUtils;
 use addi_engine::{Input, InputId, ModuleId, ModuleType};
 use addi_ui_backend::ui_bridge::{ModulatedValue, UiBridge};
 
 const IO_DOT_SIZE: f32 = 8.0;
 const IO_DOT_SIZE_HOVER: f32 = 10.0;
-const TRUE_THRESHOLD: f32 = 0.5;
 
 pub struct BoolInput<'a> {
     input: InputId,
@@ -32,10 +32,6 @@ impl<'a> BoolInput<'a> {
             label,
         }
     }
-}
-
-fn is_true(value: f32) -> bool {
-    value >= TRUE_THRESHOLD
 }
 
 impl BoolInput<'_> {
@@ -109,7 +105,7 @@ impl Widget for BoolInput<'_> {
 
             let mut checkbox = Checkbox::new(self.value, self.label);
             if let Some(modulated) = modulated.as_ref() {
-                checkbox = checkbox.modulated(is_true(modulated.value.left()));
+                checkbox = checkbox.modulated(modulated.value.left().to_bool());
             }
 
             let response = ui.add(checkbox);

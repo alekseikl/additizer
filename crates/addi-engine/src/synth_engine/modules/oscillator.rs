@@ -789,11 +789,8 @@ impl<L: OscillatorLinks> Oscillator<L> {
             self.channel_params[channel_idx].unison_voices,
             true,
         ));
-        let steal_phase = router.scalar(
-            &self.inputs.phase_steal,
-            Smp::from(self.params.steal_phase),
-            true,
-        ) >= 0.5;
+        let steal_phase =
+            router.scalar_bool(&self.inputs.phase_steal, self.params.steal_phase, true);
         self.process_phase_reset(channel_idx, voice_idx, unison, steal_phase);
         let render_count = self.process_unison(channel_idx, voice_idx, unison, &mut router);
 

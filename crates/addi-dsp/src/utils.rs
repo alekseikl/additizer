@@ -22,6 +22,9 @@ pub trait SmpUtils {
 
     /// Map a normalized sample from `[0, 1]` to `[-1, 1]`.
     fn to_bipolar(self) -> Self;
+
+    /// `true` at 0.5 and above.
+    fn to_bool(self) -> bool;
 }
 
 impl SmpUtils for Smp {
@@ -57,5 +60,10 @@ impl SmpUtils for Smp {
     #[inline]
     fn to_bipolar(self) -> Self {
         self.mul_add(2.0, -1.0)
+    }
+
+    #[inline]
+    fn to_bool(self) -> bool {
+        self >= 0.5
     }
 }

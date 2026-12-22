@@ -1,4 +1,4 @@
-use crate::{C4_PITCH, Smp, StereoSample, freq_to_c4_pitch, pitch_to_freq};
+use crate::{C4_PITCH, Smp, StereoSample, freq_to_c4_pitch, pitch_to_freq, utils::SmpUtils};
 
 enum DisplayValue {
     Percents(Smp),
@@ -101,7 +101,7 @@ impl DisplayValue {
     }
 
     fn bool_label(value: Smp) -> &'static str {
-        if value < 0.5 { "Off" } else { "On" }
+        if value.to_bool() { "On" } else { "Off" }
     }
 
     fn without_signed_zero(value: Smp) -> Smp {

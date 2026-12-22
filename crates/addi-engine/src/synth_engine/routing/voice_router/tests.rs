@@ -931,6 +931,28 @@ fn audio_scalar_reads_first_or_the_last_sample() {
 }
 
 #[test]
+fn audio_scalar_bool_is_on_at_half() {
+    let mut rig = Rig::new(vec![]);
+    let slot = rig.alloc_audio();
+    let input = rig.alloc_control();
+    let input_buf = rig.sample_buf(input, 0, 0);
+    input_buf.fill(0.0);
+    input_buf[2] = 0.5;
+    input_buf[SAMPLES - 1] = -0.6;
+    let sources = mixed([source(input, StereoSample::ONE)]);
+    let voice = target(0, 0, Some(2), false);
+
+    let mut ctx = rig.context();
+    let mut factory = ctx.audio(MODULE_ID, slot);
+    let mut router = factory.router(&voice);
+
+    assert!(!router.scalar_bool(&mixed([]), false, true));
+    assert!(router.scalar_bool(&mixed([]), true, true));
+    assert!(router.scalar_bool(&sources, false, true));
+    assert!(!router.scalar_bool(&sources, true, false));
+}
+
+#[test]
 fn audio_scalar_sums_sources() {
     let mut rig = Rig::new(vec![]);
     let slot = rig.alloc_audio();
