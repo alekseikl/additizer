@@ -3,19 +3,22 @@ use serde::{Deserialize, Serialize};
 use super::ModuleUiBridge;
 use addi_engine::harmonic_editor::{
     EditRequest, HarmonicEditor, HarmonicEditorConfig, HarmonicEditorLinks, HarmonicEditorUiEnd,
-    Harmonics, clamp_bandwidth,
+    HarmonicFrame, MAX_HARMONIC_FRAMES, clamp_bandwidth,
 };
-use addi_engine::{ComplexSample, ModuleId, SPECTRAL_BUFFER_SIZE, StereoSample};
+use addi_engine::{ComplexSample, ModuleId, StereoSample};
 
 /// Amplitude or phase columns in the harmonic editor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HarmonicEditorViewCfg {
     pub bin_mode: HarmonicBinMode,
+    #[serde(default)]
+    pub edit_frame: usize,
 }
 
 impl HarmonicEditorViewCfg {
-    /// The bin mode is a closed set, so a loaded value is already in range.
-    pub fn sanitize(&mut self) {}
+    pub fn sanitize(&mut self) {
+        self.edit_frame = self.edit_frame.min(MAX_HARMONIC_FRAMES - 1);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,20 +41,17 @@ impl HarmonicBinMode {
 
 pub struct HarmonicEditorUiBridge<L: HarmonicEditorLinks = crate::links::harmonic_editor::Links> {
     ui_end: L::UiEnd,
-    id: ModuleId,
-    bandwidth: i32,
-    stereo: bool,
-    capture_input: bool,
+    config: HarmonicEditorConfig,
+    edit_frame: usize,
 }
 
 impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: HarmonicEditorConfig) -> Self {
+    pub fn new(ui_end: L::UiEnd, mut config: HarmonicEditorConfig) -> Self {
+        config.sanitize();
         Self {
-            id: config.id,
-            bandwidth: config.bandwidth,
-            stereo: config.stereo,
-            capture_input: config.capture_input,
             ui_end,
+            config,
+            edit_frame: 0,
         }
     }
 
@@ -59,33 +59,51 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
         Some(Self::new(editor.take_ui_end()?, editor.get_config()))
     }
 
-    pub fn harmonics_mut(&mut self) -> &mut Harmonics {
-        self.ui_end.get_harmonics_mut()
+    pub fn config(&self) -> &HarmonicEditorConfig {
+        &self.config
+    }
+
+    pub fn edit_frame(&self) -> usize {
+        self.edit_frame
+            .min(self.config.frames.len().saturating_sub(1))
+    }
+
+    pub fn set_edit_frame(&mut self, frame: usize) {
+        let frame = frame.min(self.config.frames.len().saturating_sub(1));
+        if frame == self.edit_frame {
+            return;
+        }
+
+        self.sync_published_frame();
+        if self.ui_end.set_edit_frame(frame) {
+            self.edit_frame = frame;
+        }
+    }
+
+    fn sync_published_frame(&mut self) {
+        if !self.ui_end.update_harmonics() {
+            return;
+        }
+
+        let harmonics = self.ui_end.get_harmonics_mut();
+        if let Some(dst) = self.config.frames.get_mut(harmonics.frame()) {
+            harmonics.write_frame(dst);
+        }
+    }
+
+    pub fn amplitude(&self, index: usize) -> StereoSample {
+        let frame = &self.config.frames[self.edit_frame()];
+        StereoSample::new(frame.amplitudes[0][index], frame.amplitudes[1][index])
+    }
+
+    pub fn phase(&self, index: usize) -> StereoSample {
+        let frame = &self.config.frames[self.edit_frame()];
+        StereoSample::new(frame.phases[0][index], frame.phases[1][index])
     }
 
     pub(super) fn module_config(&mut self) -> HarmonicEditorConfig {
-        let id = self.id;
-        let bandwidth = self.bandwidth;
-        let stereo = self.stereo;
-        let capture_input = self.capture_input;
-        let harmonics = self.ui_end.get_harmonics_mut();
-
-        HarmonicEditorConfig {
-            id,
-            amplitudes: std::array::from_fn(|channel| {
-                (0..SPECTRAL_BUFFER_SIZE)
-                    .map(|index| harmonics.amplitude(index)[channel])
-                    .collect()
-            }),
-            phases: std::array::from_fn(|channel| {
-                (0..SPECTRAL_BUFFER_SIZE)
-                    .map(|index| harmonics.phase(index)[channel])
-                    .collect()
-            }),
-            bandwidth,
-            stereo,
-            capture_input,
-        }
+        self.sync_published_frame();
+        self.config.clone()
     }
 
     pub fn get_display_spectrum(&mut self) -> &[ComplexSample] {
@@ -93,67 +111,134 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
     }
 
     pub fn bandwidth(&self) -> i32 {
-        self.bandwidth
+        self.config.bandwidth
     }
 
     pub fn set_bandwidth(&mut self, bandwidth: i32) {
         let bandwidth = clamp_bandwidth(bandwidth);
 
         if self.ui_end.set_bandwidth(bandwidth) {
-            self.bandwidth = bandwidth;
+            self.config.bandwidth = bandwidth;
         }
     }
 
     pub fn stereo(&self) -> bool {
-        self.stereo
+        self.config.stereo
     }
 
     pub fn set_stereo(&mut self, stereo: bool) {
         if self.ui_end.set_stereo(stereo) {
-            self.stereo = stereo;
+            self.config.stereo = stereo;
         }
     }
 
     pub fn capture_input(&self) -> bool {
-        self.capture_input
+        self.config.capture_input
     }
 
     pub fn set_capture_input(&mut self, capture_input: bool) {
         if self.ui_end.set_capture_input(capture_input) {
-            self.capture_input = capture_input;
+            self.config.capture_input = capture_input;
         }
     }
 
+    pub fn set_position(&mut self, mut position: StereoSample) {
+        position.sanitize(0.0, 1.0);
+        if self.ui_end.set_position(position) {
+            self.config.position = position;
+        }
+    }
+
+    pub fn add_frame(&mut self) -> bool {
+        let copy_from = self.edit_frame();
+        if self.config.frames.len() >= MAX_HARMONIC_FRAMES {
+            return false;
+        }
+        if !self.ui_end.add_frame(copy_from) {
+            return false;
+        }
+
+        self.sync_published_frame();
+        let frame = self.config.frames[copy_from].clone();
+        self.config.frames.push(frame);
+        true
+    }
+
+    pub fn remove_frame(&mut self, frame: usize) -> bool {
+        if self.config.frames.len() <= 1 || frame >= self.config.frames.len() {
+            return false;
+        }
+        if !self.ui_end.remove_frame(frame) {
+            return false;
+        }
+
+        self.config.frames.remove(frame);
+        if self.edit_frame > frame {
+            self.edit_frame -= 1;
+        }
+        self.edit_frame = self.edit_frame();
+        true
+    }
+
     pub fn set_harmonic(&mut self, harmonic_number: usize, gain: StereoSample) {
-        self.ui_end.set_amplitude(harmonic_number, gain);
+        let frame = self.edit_frame();
+        if self.ui_end.set_amplitude(frame, harmonic_number, gain) {
+            self.write_bin(frame, harmonic_number, Some(gain), None);
+        }
     }
 
     pub fn set_phase(&mut self, harmonic_number: usize, phase: StereoSample) {
-        self.ui_end.set_phase(harmonic_number, phase);
+        let frame = self.edit_frame();
+        if self.ui_end.set_phase(frame, harmonic_number, phase) {
+            self.write_bin(frame, harmonic_number, None, Some(phase));
+        }
+    }
+
+    fn write_bin(
+        &mut self,
+        frame: usize,
+        index: usize,
+        gain: Option<StereoSample>,
+        phase: Option<StereoSample>,
+    ) {
+        let Some(dst) = self.config.frames.get_mut(frame) else {
+            return;
+        };
+        write_frame_bin(dst, index, gain, phase);
     }
 
     pub fn clear(&mut self) {
-        self.ui_end.clear();
+        let frame = self.edit_frame();
+        if self.ui_end.clear(frame) {
+            for amplitudes in &mut self.config.frames[frame].amplitudes {
+                amplitudes.fill(0.0);
+            }
+        }
     }
 
     pub fn harmonic_series(&mut self) {
-        self.ui_end.harmonic_series();
+        let frame = self.edit_frame();
+        self.ui_end.harmonic_series(frame);
     }
 
     pub fn sawtooth(&mut self) {
-        self.ui_end.sawtooth();
+        let frame = self.edit_frame();
+        self.ui_end.sawtooth(frame);
     }
 
     pub fn random_phases(&mut self) {
-        self.ui_end.random_phases();
+        let frame = self.edit_frame();
+        self.ui_end.random_phases(frame);
     }
 
     pub fn random_phases_stereo(&mut self) {
-        self.ui_end.random_phases_stereo();
+        let frame = self.edit_frame();
+        self.ui_end.random_phases_stereo(frame);
     }
 
     pub fn edit_request(&mut self, request: EditRequest) {
-        self.ui_end.edit_request(request);
+        let frame = self.edit_frame();
+        self.ui_end.edit_request(frame, request);
     }
 
     pub fn apply_draft(&mut self) {
@@ -165,12 +250,33 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
     }
 }
 
+fn write_frame_bin(
+    frame: &mut HarmonicFrame,
+    index: usize,
+    gain: Option<StereoSample>,
+    phase: Option<StereoSample>,
+) {
+    for channel in 0..frame.amplitudes.len() {
+        if let Some(gain) = gain
+            && let Some(value) = frame.amplitudes[channel].get_mut(index)
+        {
+            *value = gain[channel];
+        }
+        if let Some(phase) = phase
+            && let Some(value) = frame.phases[channel].get_mut(index)
+        {
+            *value = phase[channel];
+        }
+    }
+}
+
 impl<L: HarmonicEditorLinks> ModuleUiBridge for HarmonicEditorUiBridge<L> {
     fn id(&self) -> ModuleId {
-        self.id
+        self.config.id
     }
 
     fn update(&mut self) -> bool {
+        self.sync_published_frame();
         false
     }
 }

@@ -22,9 +22,9 @@ into a routing graph that is topologically sorted and processed per voice/channe
 
 The workspace is virtual: the root `Cargo.toml` has no package. It has five crates under
 `crates/`. `additizer` (`crates/additizer`) is the plugin. `addi-dsp` holds the shared DSP
-(sample types, unit conversions, smoothing, phase, stereo helpers, ballistics, SIMD helpers,
-segments, wave shapers, the time-domain SVF, the spectral filter, the control filter, and
-the automation output map). `addi-engine` holds `SynthEngine`, modules, routing, and voices.
+(sample types, sample utilities, unit conversions, smoothing, phase, stereo helpers,
+ballistics, SIMD helpers, segments, wave shapers, the time-domain SVF, the spectral filter,
+the control filter, and the automation output map). `addi-engine` holds `SynthEngine`, modules, routing, and voices.
 The plugin imports it directly as `addi_engine`. `SynthEngine` re-exports the sample types,
 smoothing, and stereo helpers. Filter types are imported from `addi_dsp::filters`.
 `addi-ui-backend` holds the concrete UI/audio links, `UiBridge`, `AddiState`, presets, and
@@ -166,6 +166,9 @@ stereo/smoothed parameter plumbing.
 
 - **Everything is stereo.** Use `StereoSample` (`addi_dsp::stereo_sample`, re-exported by
   `SynthEngine`); each channel is independent and `NUM_CHANNELS == 2`. Audio is `f32` (`Smp`).
+- **Use `crates/addi-dsp/src/utils.rs`.** Prefer `SmpUtils` helpers such as
+  `clamp_norm`, `clamp_bipolar`, `sanitized`, and `finite_or_zero` over ad-hoc sample clamps
+  and finite checks.
 - **Allocations are prohibited on the audio thread during DSP.** Debug builds enable nice-plug's
   `assert_process_allocs` feature (`crates/additizer/Cargo.toml`), which aborts if the audio
   callback allocates. Heap allocation is forbidden in a module's `process` and anything it

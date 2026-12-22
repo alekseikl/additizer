@@ -38,6 +38,7 @@ impl HarmonicEditorAudioEnd for AudioEnd {
 
     fn publish_harmonics(
         &mut self,
+        _frame: usize,
         _amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
         _phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
     ) {
@@ -53,35 +54,39 @@ impl HarmonicEditorUiEnd for NoUi {
         self.diverge()
     }
 
-    fn set_amplitude(&mut self, _index: usize, _gain: StereoSample) -> bool {
+    fn update_harmonics(&mut self) -> bool {
         self.diverge()
     }
 
-    fn set_phase(&mut self, _index: usize, _phase: StereoSample) -> bool {
+    fn set_amplitude(&mut self, _frame: usize, _index: usize, _gain: StereoSample) -> bool {
         self.diverge()
     }
 
-    fn clear(&mut self) -> bool {
+    fn set_phase(&mut self, _frame: usize, _index: usize, _phase: StereoSample) -> bool {
         self.diverge()
     }
 
-    fn harmonic_series(&mut self) -> bool {
+    fn clear(&mut self, _frame: usize) -> bool {
         self.diverge()
     }
 
-    fn sawtooth(&mut self) -> bool {
+    fn harmonic_series(&mut self, _frame: usize) -> bool {
         self.diverge()
     }
 
-    fn random_phases(&mut self) -> bool {
+    fn sawtooth(&mut self, _frame: usize) -> bool {
         self.diverge()
     }
 
-    fn random_phases_stereo(&mut self) -> bool {
+    fn random_phases(&mut self, _frame: usize) -> bool {
         self.diverge()
     }
 
-    fn edit_request(&mut self, _request: EditRequest) -> bool {
+    fn random_phases_stereo(&mut self, _frame: usize) -> bool {
+        self.diverge()
+    }
+
+    fn edit_request(&mut self, _frame: usize, _request: EditRequest) -> bool {
         self.diverge()
     }
 
@@ -102,6 +107,22 @@ impl HarmonicEditorUiEnd for NoUi {
     }
 
     fn set_capture_input(&mut self, _capture_input: bool) -> bool {
+        self.diverge()
+    }
+
+    fn set_position(&mut self, _position: StereoSample) -> bool {
+        self.diverge()
+    }
+
+    fn set_edit_frame(&mut self, _frame: usize) -> bool {
+        self.diverge()
+    }
+
+    fn add_frame(&mut self, _copy_from: usize) -> bool {
+        self.diverge()
+    }
+
+    fn remove_frame(&mut self, _frame: usize) -> bool {
         self.diverge()
     }
 }

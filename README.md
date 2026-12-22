@@ -6,7 +6,7 @@ Every slider in the UI is stereo, and each channel can be adjusted by dragging w
 
 ## Modules
 
-- `Harmonic Editor`: Draws amplitude and phase for each harmonic, and can capture a spectral input on note-on.
+- `Harmonic Editor`: Draws amplitude and phase for each harmonic, with 1–16 frames. Add frame copies the selected frame. Modulate Position from 0 to 1 to interpolate amplitudes and phases between adjacent frames. Can capture a spectral input on note-on into the selected frame.
 - `Spectral Noise`: White, pink, or brown noise in the spectrum, with cutoff and rolloff.
 - `Oscillator`: Inverse-FFT wavetable oscillator with up to 16 unison voices.
 - `Envelope`: AHDSR envelope.

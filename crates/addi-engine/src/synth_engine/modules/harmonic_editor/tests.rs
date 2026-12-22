@@ -4,8 +4,8 @@ use super::*;
 use crate::synth_engine::{
     ComplexSample, DC_OFFSET, DataType, DefaultTransport, EngineConfig, EngineParams, Input,
     LinkConfig, ModuleConfig, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID, SPECTRAL_BUFFER_SIZE,
-    Smp, SynthEngine, modules::oscillator::WAVEFORM_SIZE, oscillator::OscillatorConfig,
-    synth_module::SynthModule, voices::LEFT_CHANNEL,
+    Smp, StereoSample, SynthEngine, modules::oscillator::WAVEFORM_SIZE,
+    oscillator::OscillatorConfig, synth_module::SynthModule, voices::LEFT_CHANNEL,
 };
 
 const SAMPLE_RATE: Smp = 48_000.0;
@@ -21,12 +21,12 @@ fn harmonic_series_sets_unit_gains_and_baseline_phases() {
     let after = editor.get_config();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.amplitudes[channel][0], 0.0);
-        assert_eq!(after.phases[channel][0], 0.0);
+        assert_eq!(after.frames[0].amplitudes[channel][0], 0.0);
+        assert_eq!(after.frames[0].phases[channel][0], 0.0);
 
-        for (idx, (&amplitude, &phase)) in after.amplitudes[channel]
+        for (idx, (&amplitude, &phase)) in after.frames[0].amplitudes[channel]
             .iter()
-            .zip(&after.phases[channel])
+            .zip(&after.frames[0].phases[channel])
             .enumerate()
             .skip(1)
         {
@@ -47,8 +47,14 @@ fn sawtooth_restores_default_partials() {
     let expected = HarmonicEditorConfig::default();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.amplitudes[channel], expected.amplitudes[channel]);
-        assert_eq!(after.phases[channel], expected.phases[channel]);
+        assert_eq!(
+            after.frames[0].amplitudes[channel],
+            expected.frames[0].amplitudes[channel]
+        );
+        assert_eq!(
+            after.frames[0].phases[channel],
+            expected.frames[0].phases[channel]
+        );
     }
 }
 
@@ -62,22 +68,25 @@ fn random_phases_assigns_uniform_phases_and_keeps_amplitudes() {
     let after = editor.get_config();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.amplitudes[channel], before.amplitudes[channel]);
-        assert_eq!(after.phases[channel][0], 0.0);
+        assert_eq!(
+            after.frames[0].amplitudes[channel],
+            before.frames[0].amplitudes[channel]
+        );
+        assert_eq!(after.frames[0].phases[channel][0], 0.0);
 
-        for &phase in after.phases[channel].iter().skip(1) {
+        for &phase in after.frames[0].phases[channel].iter().skip(1) {
             assert!((0.0..1.0).contains(&phase));
         }
 
         assert!(
-            after.phases[channel]
+            after.frames[0].phases[channel]
                 .iter()
                 .skip(1)
                 .any(|&phase| phase != 0.0)
         );
     }
 
-    assert_eq!(after.phases[0], after.phases[1]);
+    assert_eq!(after.frames[0].phases[0], after.frames[0].phases[1]);
 }
 
 #[test]
@@ -90,15 +99,18 @@ fn random_phases_stereo_differs_per_channel() {
     let after = editor.get_config();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.amplitudes[channel], before.amplitudes[channel]);
-        assert_eq!(after.phases[channel][0], 0.0);
+        assert_eq!(
+            after.frames[0].amplitudes[channel],
+            before.frames[0].amplitudes[channel]
+        );
+        assert_eq!(after.frames[0].phases[channel][0], 0.0);
 
-        for &phase in after.phases[channel].iter().skip(1) {
+        for &phase in after.frames[0].phases[channel].iter().skip(1) {
             assert!((0.0..1.0).contains(&phase));
         }
     }
 
-    assert_ne!(after.phases[0], after.phases[1]);
+    assert_ne!(after.frames[0].phases[0], after.frames[0].phases[1]);
 }
 
 #[test]
@@ -130,12 +142,18 @@ fn frequency_bin_round_trips_amplitude_and_phase() {
 }
 
 #[test]
-fn exposes_spectrum_input() {
+fn exposes_spectrum_and_position_inputs() {
     let editor = <HarmonicEditor>::new(SRC_ID);
 
     assert!(editor.inputs().iter().any(|input| {
         input.input_type == Input::Spectrum(0) && input.data_type == DataType::Spectral
     }));
+    assert!(
+        editor
+            .inputs()
+            .iter()
+            .any(|input| input.input_type == Input::Position(0))
+    );
 }
 
 fn patterned_source() -> HarmonicEditorConfig {
@@ -146,14 +164,14 @@ fn patterned_source() -> HarmonicEditorConfig {
     };
 
     for channel in 0..NUM_CHANNELS {
-        config.amplitudes[channel].fill(0.0);
-        config.phases[channel].fill(0.0);
-        config.amplitudes[channel][2] = 1.0;
-        config.phases[channel][2] = 0.0;
-        config.amplitudes[channel][3] = 0.25;
-        config.phases[channel][3] = 0.5;
-        config.amplitudes[channel][5] = 0.8;
-        config.phases[channel][5] = 0.3;
+        config.frames[0].amplitudes[channel].fill(0.0);
+        config.frames[0].phases[channel].fill(0.0);
+        config.frames[0].amplitudes[channel][2] = 1.0;
+        config.frames[0].phases[channel][2] = 0.0;
+        config.frames[0].amplitudes[channel][3] = 0.25;
+        config.frames[0].phases[channel][3] = 0.5;
+        config.frames[0].amplitudes[channel][5] = 0.8;
+        config.frames[0].phases[channel][5] = 0.3;
     }
 
     config
@@ -232,18 +250,23 @@ fn capture_input_copies_spectrum_on_note() {
     for channel in 0..NUM_CHANNELS {
         for idx in [2, 3, 5] {
             assert!(
-                (sampled.amplitudes[channel][idx] - source.amplitudes[channel][idx]).abs() < 1e-4,
+                (sampled.frames[0].amplitudes[channel][idx]
+                    - source.frames[0].amplitudes[channel][idx])
+                    .abs()
+                    < 1e-4,
                 "amp channel {channel} idx {idx}"
             );
             assert!(
-                (sampled.phases[channel][idx] - source.phases[channel][idx]).abs() < 1e-4,
+                (sampled.frames[0].phases[channel][idx] - source.frames[0].phases[channel][idx])
+                    .abs()
+                    < 1e-4,
                 "phase channel {channel} idx {idx}"
             );
         }
 
-        assert_eq!(sampled.amplitudes[channel][1], 0.0);
-        assert_eq!(sampled.amplitudes[channel][20], 0.0);
-        assert_eq!(sampled.phases[channel][20], 0.0);
+        assert_eq!(sampled.frames[0].amplitudes[channel][1], 0.0);
+        assert_eq!(sampled.frames[0].amplitudes[channel][20], 0.0);
+        assert_eq!(sampled.frames[0].phases[channel][20], 0.0);
     }
 }
 
@@ -255,8 +278,8 @@ fn capture_input_off_keeps_stored_harmonics() {
 
     let stored = editor_config(&engine, DST_ID);
 
-    assert!((stored.amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
-    assert!((stored.amplitudes[LEFT_CHANNEL][20] - sawtooth_amplitude(20)).abs() < 1e-6);
+    assert!((stored.frames[0].amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
+    assert!((stored.frames[0].amplitudes[LEFT_CHANNEL][20] - sawtooth_amplitude(20)).abs() < 1e-6);
     assert!(!stored.capture_input);
 }
 
@@ -277,7 +300,7 @@ fn capture_input_without_note_keeps_stored_harmonics() {
 
     let stored = editor_config(&engine, DST_ID);
 
-    assert!((stored.amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
+    assert!((stored.frames[0].amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
     assert!(stored.capture_input);
 }
 
@@ -294,11 +317,11 @@ fn default_sawtooth_matches_inverted_vital_line() {
         .take(SPECTRAL_BUFFER_SIZE)
         .skip(DC_OFFSET)
     {
-        let amplitude = config.amplitudes[LEFT_CHANNEL][idx];
-        let phase = config.phases[LEFT_CHANNEL][idx];
+        let amplitude = config.frames[0].amplitudes[LEFT_CHANNEL][idx];
+        let phase = config.frames[0].phases[LEFT_CHANNEL][idx];
 
-        assert_eq!(config.amplitudes[RIGHT_CHANNEL][idx], amplitude);
-        assert_eq!(config.phases[RIGHT_CHANNEL][idx], phase);
+        assert_eq!(config.frames[0].amplitudes[RIGHT_CHANNEL][idx], amplitude);
+        assert_eq!(config.frames[0].phases[RIGHT_CHANNEL][idx], phase);
         assert!((amplitude - sawtooth_amplitude(idx)).abs() < 1e-6);
         assert!((phase - sawtooth_phase(idx)).abs() < 1e-6);
 
@@ -401,4 +424,113 @@ fn stereo_defaults_when_missing_from_json() {
 
     let missing: HarmonicEditorConfig = serde_json::from_value(json).unwrap();
     assert!(missing.stereo);
+}
+
+#[test]
+fn legacy_single_spectrum_preset_loads_as_one_frame() {
+    let default = HarmonicEditorConfig::default();
+    let json = serde_json::json!({
+        "id": 1,
+        "amplitudes": default.frames[0].amplitudes,
+        "phases": default.frames[0].phases,
+        "bandwidth": 8,
+        "stereo": true,
+        "capture_input": false
+    });
+
+    let mut loaded: HarmonicEditorConfig = serde_json::from_value(json).unwrap();
+    loaded.sanitize();
+
+    assert_eq!(loaded.frames.len(), 1);
+    assert_eq!(loaded.bandwidth, 8);
+    assert_eq!(loaded.position, StereoSample::ZERO);
+    assert_eq!(
+        loaded.frames[0].amplitudes[LEFT_CHANNEL],
+        default.frames[0].amplitudes[LEFT_CHANNEL]
+    );
+}
+
+#[test]
+fn frame_pair_picks_adjacent_frames_and_preserves_endpoints() {
+    assert_eq!(frame_pair(1, 0.75), (0, 0, 0.0));
+    assert_eq!(frame_pair(3, 0.0), (0, 1, 0.0));
+    assert_eq!(frame_pair(3, 0.5), (1, 2, 0.0));
+    assert_eq!(frame_pair(3, 1.0), (2, 2, 0.0));
+
+    let (from, to, t) = frame_pair(3, 0.25);
+    assert_eq!((from, to), (0, 1));
+    assert!((t - 0.5).abs() < 1e-6);
+}
+
+fn two_frame_source(position: StereoSample) -> HarmonicEditorConfig {
+    let mut config = patterned_source();
+    let mut second = config.frames[0].clone();
+    for amplitudes in &mut second.amplitudes {
+        amplitudes[2] = 0.0;
+        amplitudes[3] = 0.0;
+        amplitudes[5] = 0.0;
+    }
+    config.frames.push(second);
+    config.position = position;
+    config
+}
+
+fn oscillator_engine(he: HarmonicEditorConfig) -> SynthEngine {
+    const OSC_ID: ModuleId = 3;
+    let config = EngineConfig {
+        engine: EngineParams::default(),
+        modules: vec![
+            ModuleConfig::HarmonicEditor(Box::new(he)),
+            ModuleConfig::Oscillator(Box::new(OscillatorConfig {
+                id: OSC_ID,
+                ..OscillatorConfig::default()
+            })),
+        ],
+        links: vec![
+            LinkConfig::direct(SRC_ID, OSC_ID, Input::Spectrum(0)),
+            LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
+        ],
+    };
+
+    SynthEngine::try_new(&config, SAMPLE_RATE, false).expect("valid engine")
+}
+
+#[test]
+fn position_lerps_between_adjacent_frames() {
+    let mut first = oscillator_engine(two_frame_source(StereoSample::ZERO));
+    let mut last = oscillator_engine(two_frame_source(StereoSample::ONE));
+    let mut mid = oscillator_engine(two_frame_source(StereoSample::splat(0.5)));
+
+    let (first_left, _) = play(&mut first);
+    let (last_left, _) = play(&mut last);
+    let (mid_left, _) = play(&mut mid);
+
+    assert!(max_abs_diff(&first_left, &last_left) > 1e-3);
+    assert!(max_abs_diff(&mid_left, &first_left) > 1e-4);
+    assert!(max_abs_diff(&mid_left, &last_left) > 1e-4);
+
+    let first_rms = first_left.iter().map(|s| s * s).sum::<Smp>().sqrt();
+    let last_rms = last_left.iter().map(|s| s * s).sum::<Smp>().sqrt();
+    let mid_rms = mid_left.iter().map(|s| s * s).sum::<Smp>().sqrt();
+    assert!(mid_rms < first_rms);
+    assert!(mid_rms > last_rms);
+}
+
+#[test]
+fn sanitize_keeps_between_one_and_sixteen_frames() {
+    let mut empty = HarmonicEditorConfig {
+        frames: Vec::new(),
+        ..HarmonicEditorConfig::default()
+    };
+    empty.sanitize();
+    assert_eq!(empty.frames.len(), 1);
+
+    let mut oversized = HarmonicEditorConfig {
+        frames: vec![HarmonicFrame::default(); MAX_HARMONIC_FRAMES + 3],
+        position: StereoSample::new(-0.5, 1.5),
+        ..HarmonicEditorConfig::default()
+    };
+    oversized.sanitize();
+    assert_eq!(oversized.frames.len(), MAX_HARMONIC_FRAMES);
+    assert_eq!(oversized.position, StereoSample::new(0.0, 1.0));
 }

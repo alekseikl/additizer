@@ -27,46 +27,65 @@ impl UiEnd {
         self.harmonics.output_buffer_mut()
     }
 
-    pub fn set_amplitude(&mut self, index: usize, gain: StereoSample) -> bool {
+    pub fn update_harmonics(&mut self) -> bool {
+        self.harmonics.update()
+    }
+
+    pub fn set_amplitude(&mut self, frame: usize, index: usize, gain: StereoSample) -> bool {
         self.tx
             .push(UiEvent::SetAmplitude {
+                frame: frame as u8,
                 index: index as u32,
                 gain,
             })
             .is_ok()
     }
 
-    pub fn set_phase(&mut self, index: usize, phase: StereoSample) -> bool {
+    pub fn set_phase(&mut self, frame: usize, index: usize, phase: StereoSample) -> bool {
         self.tx
             .push(UiEvent::SetPhase {
+                frame: frame as u8,
                 index: index as u32,
                 phase,
             })
             .is_ok()
     }
 
-    pub fn clear(&mut self) -> bool {
-        self.tx.push(UiEvent::Clear).is_ok()
+    pub fn clear(&mut self, frame: usize) -> bool {
+        self.tx.push(UiEvent::Clear { frame: frame as u8 }).is_ok()
     }
 
-    pub fn harmonic_series(&mut self) -> bool {
-        self.tx.push(UiEvent::HarmonicSeries).is_ok()
+    pub fn harmonic_series(&mut self, frame: usize) -> bool {
+        self.tx
+            .push(UiEvent::HarmonicSeries { frame: frame as u8 })
+            .is_ok()
     }
 
-    pub fn sawtooth(&mut self) -> bool {
-        self.tx.push(UiEvent::Sawtooth).is_ok()
+    pub fn sawtooth(&mut self, frame: usize) -> bool {
+        self.tx
+            .push(UiEvent::Sawtooth { frame: frame as u8 })
+            .is_ok()
     }
 
-    pub fn random_phases(&mut self) -> bool {
-        self.tx.push(UiEvent::RandomPhases).is_ok()
+    pub fn random_phases(&mut self, frame: usize) -> bool {
+        self.tx
+            .push(UiEvent::RandomPhases { frame: frame as u8 })
+            .is_ok()
     }
 
-    pub fn random_phases_stereo(&mut self) -> bool {
-        self.tx.push(UiEvent::RandomPhasesStereo).is_ok()
+    pub fn random_phases_stereo(&mut self, frame: usize) -> bool {
+        self.tx
+            .push(UiEvent::RandomPhasesStereo { frame: frame as u8 })
+            .is_ok()
     }
 
-    pub fn edit_request(&mut self, request: EditRequest) -> bool {
-        self.tx.push(UiEvent::EditRequest(request)).is_ok()
+    pub fn edit_request(&mut self, frame: usize, request: EditRequest) -> bool {
+        self.tx
+            .push(UiEvent::EditRequest {
+                frame: frame as u8,
+                request,
+            })
+            .is_ok()
     }
 
     pub fn apply_draft(&mut self) -> bool {
@@ -88,6 +107,26 @@ impl UiEnd {
     pub fn set_capture_input(&mut self, capture_input: bool) -> bool {
         self.tx.push(UiEvent::CaptureInput(capture_input)).is_ok()
     }
+
+    pub fn set_position(&mut self, position: StereoSample) -> bool {
+        self.tx.push(UiEvent::Position(position)).is_ok()
+    }
+
+    pub fn set_edit_frame(&mut self, frame: usize) -> bool {
+        self.tx.push(UiEvent::SetEditFrame(frame as u8)).is_ok()
+    }
+
+    pub fn add_frame(&mut self, copy_from: usize) -> bool {
+        self.tx
+            .push(UiEvent::AddFrame {
+                copy_from: copy_from as u8,
+            })
+            .is_ok()
+    }
+
+    pub fn remove_frame(&mut self, frame: usize) -> bool {
+        self.tx.push(UiEvent::RemoveFrame(frame as u8)).is_ok()
+    }
 }
 
 pub struct AudioEnd {
@@ -108,11 +147,12 @@ impl AudioEnd {
 
     pub fn publish_harmonics(
         &mut self,
+        frame: usize,
         amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
         phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
     ) {
         let dst = self.harmonics.input_buffer_mut();
-        dst.copy_channels(amplitudes, phases);
+        dst.copy_channels(frame, amplitudes, phases);
         self.harmonics.publish();
     }
 }
@@ -146,10 +186,11 @@ impl HarmonicEditorAudioEnd for AudioEnd {
     }
     fn publish_harmonics(
         &mut self,
+        frame: usize,
         amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
         phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
     ) {
-        AudioEnd::publish_harmonics(self, amplitudes, phases)
+        AudioEnd::publish_harmonics(self, frame, amplitudes, phases)
     }
 }
 
@@ -160,29 +201,32 @@ impl HarmonicEditorUiEnd for UiEnd {
     fn get_harmonics_mut(&mut self) -> &mut Harmonics {
         UiEnd::get_harmonics_mut(self)
     }
-    fn set_amplitude(&mut self, index: usize, gain: StereoSample) -> bool {
-        UiEnd::set_amplitude(self, index, gain)
+    fn update_harmonics(&mut self) -> bool {
+        UiEnd::update_harmonics(self)
     }
-    fn set_phase(&mut self, index: usize, phase: StereoSample) -> bool {
-        UiEnd::set_phase(self, index, phase)
+    fn set_amplitude(&mut self, frame: usize, index: usize, gain: StereoSample) -> bool {
+        UiEnd::set_amplitude(self, frame, index, gain)
     }
-    fn clear(&mut self) -> bool {
-        UiEnd::clear(self)
+    fn set_phase(&mut self, frame: usize, index: usize, phase: StereoSample) -> bool {
+        UiEnd::set_phase(self, frame, index, phase)
     }
-    fn harmonic_series(&mut self) -> bool {
-        UiEnd::harmonic_series(self)
+    fn clear(&mut self, frame: usize) -> bool {
+        UiEnd::clear(self, frame)
     }
-    fn sawtooth(&mut self) -> bool {
-        UiEnd::sawtooth(self)
+    fn harmonic_series(&mut self, frame: usize) -> bool {
+        UiEnd::harmonic_series(self, frame)
     }
-    fn random_phases(&mut self) -> bool {
-        UiEnd::random_phases(self)
+    fn sawtooth(&mut self, frame: usize) -> bool {
+        UiEnd::sawtooth(self, frame)
     }
-    fn random_phases_stereo(&mut self) -> bool {
-        UiEnd::random_phases_stereo(self)
+    fn random_phases(&mut self, frame: usize) -> bool {
+        UiEnd::random_phases(self, frame)
     }
-    fn edit_request(&mut self, request: EditRequest) -> bool {
-        UiEnd::edit_request(self, request)
+    fn random_phases_stereo(&mut self, frame: usize) -> bool {
+        UiEnd::random_phases_stereo(self, frame)
+    }
+    fn edit_request(&mut self, frame: usize, request: EditRequest) -> bool {
+        UiEnd::edit_request(self, frame, request)
     }
     fn apply_draft(&mut self) -> bool {
         UiEnd::apply_draft(self)
@@ -198,6 +242,18 @@ impl HarmonicEditorUiEnd for UiEnd {
     }
     fn set_capture_input(&mut self, capture_input: bool) -> bool {
         UiEnd::set_capture_input(self, capture_input)
+    }
+    fn set_position(&mut self, position: StereoSample) -> bool {
+        UiEnd::set_position(self, position)
+    }
+    fn set_edit_frame(&mut self, frame: usize) -> bool {
+        UiEnd::set_edit_frame(self, frame)
+    }
+    fn add_frame(&mut self, copy_from: usize) -> bool {
+        UiEnd::add_frame(self, copy_from)
+    }
+    fn remove_frame(&mut self, frame: usize) -> bool {
+        UiEnd::remove_frame(self, frame)
     }
 }
 

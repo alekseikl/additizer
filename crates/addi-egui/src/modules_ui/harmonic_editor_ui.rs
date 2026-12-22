@@ -1,19 +1,21 @@
 use crate::{
     ModuleUi, bin_slider::BinSlider, checkbox::Checkbox, module_label::ModuleLabel, slider::Slider,
-    utils::field_label,
+    stereo_input::StereoInput, utils::field_label,
 };
 use addi_dsp::{Units, db_to_gain};
 use addi_engine::{
-    MAX_BANDWIDTH, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, ModuleType, SPECTRAL_BUFFER_SIZE, Smp,
-    StereoSample,
-    harmonic_editor::{EditRequest, HarmonicsRange, baseline_phase},
+    Input, MAX_BANDWIDTH, MAX_LEVEL_DB, MIN_LEVEL_DB, ModuleId, ModuleType, SPECTRAL_BUFFER_SIZE,
+    Smp, StereoSample,
+    harmonic_editor::{EditRequest, HarmonicsRange, MAX_HARMONIC_FRAMES, baseline_phase},
 };
 use addi_ui_backend::ui_bridge::modules::harmonic_editor::{
     HarmonicBinMode, HarmonicEditorUiBridge,
 };
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
-use egui::{ComboBox, DragValue, Grid, Id, Modal, ScrollArea, Sides, Ui, Vec2, style::ScrollStyle};
+use egui::{
+    Button, ComboBox, DragValue, Grid, Id, Modal, ScrollArea, Sides, Ui, Vec2, style::ScrollStyle,
+};
 
 const MIN_HARMONIC: u16 = 1;
 const MAX_HARMONIC: u16 = (SPECTRAL_BUFFER_SIZE - 1) as u16;
@@ -182,12 +184,40 @@ impl HarmonicEditorUI {
             ui.separator();
             if ui
                 .add(Checkbox::new(&mut capture_input, "Capture input"))
-                .on_hover_text("On note-on, replace amplitudes and phases with the spectrum input.")
+                .on_hover_text(
+                    "On note-on, replace the selected frame's amplitudes and phases with the spectrum input.",
+                )
                 .changed()
             {
                 editor_bridge.set_capture_input(capture_input);
             }
         });
+
+        ui.add_space(8.0);
+
+        ui.horizontal(|ui| {
+            ui.label(field_label("Position"));
+            let mut position = editor_bridge.config().position;
+            if ui
+                .add(StereoInput::new(
+                    Input::Position(0),
+                    module_id,
+                    &mut position,
+                    bridge,
+                ))
+                .changed()
+            {
+                editor_bridge.set_position(position);
+            }
+        });
+
+        ui.add_space(8.0);
+
+        if let Some(ModuleViewCfg::HarmonicEditor(view_cfg)) = bridge.view_cfg_mut(module_id) {
+            Self::frame_controls(editor_bridge, &mut view_cfg.edit_frame, ui, module_id);
+            editor_bridge.set_edit_frame(view_cfg.edit_frame);
+            view_cfg.edit_frame = editor_bridge.edit_frame();
+        }
 
         ui.add_space(8.0);
 
@@ -202,42 +232,29 @@ impl HarmonicEditorUI {
                         ui.style_mut().spacing.item_spacing = Vec2::splat(2.0);
 
                         let mut changed = None;
-                        {
-                            let harmonics = editor_bridge.harmonics_mut();
 
-                            for idx in 1..SPECTRAL_BUFFER_SIZE {
-                                let mut value = match self.bin_mode {
-                                    HarmonicBinMode::Amplitude => harmonics.amplitude(idx),
-                                    HarmonicBinMode::Phase => harmonics.phase(idx),
-                                };
+                        for idx in 1..SPECTRAL_BUFFER_SIZE {
+                            let mut value = match self.bin_mode {
+                                HarmonicBinMode::Amplitude => editor_bridge.amplitude(idx),
+                                HarmonicBinMode::Phase => editor_bridge.phase(idx),
+                            };
 
-                                if ui
-                                    .add(
-                                        BinSlider::new(&mut value)
-                                            .mode(self.bin_mode)
-                                            .default(match self.bin_mode {
-                                                HarmonicBinMode::Amplitude => {
-                                                    StereoSample::splat(1.0)
-                                                }
-                                                HarmonicBinMode::Phase => {
-                                                    StereoSample::splat(baseline_phase(idx))
-                                                }
-                                            })
-                                            .label(&format!("{}", idx))
-                                            .height(height),
-                                    )
-                                    .changed()
-                                {
-                                    match self.bin_mode {
-                                        HarmonicBinMode::Amplitude => {
-                                            harmonics.set_amplitude(idx, value);
-                                        }
-                                        HarmonicBinMode::Phase => {
-                                            harmonics.set_phase(idx, value);
-                                        }
-                                    }
-                                    changed = Some((idx, value));
-                                }
+                            if ui
+                                .add(
+                                    BinSlider::new(&mut value)
+                                        .mode(self.bin_mode)
+                                        .default(match self.bin_mode {
+                                            HarmonicBinMode::Amplitude => StereoSample::splat(1.0),
+                                            HarmonicBinMode::Phase => {
+                                                StereoSample::splat(baseline_phase(idx))
+                                            }
+                                        })
+                                        .label(&format!("{}", idx))
+                                        .height(height),
+                                )
+                                .changed()
+                            {
+                                changed = Some((idx, value));
                             }
                         }
 
@@ -296,6 +313,49 @@ impl HarmonicEditorUI {
         {
             view_cfg.bin_mode = self.bin_mode;
         }
+    }
+
+    fn frame_controls(
+        editor_bridge: &mut HarmonicEditorUiBridge,
+        frame: &mut usize,
+        ui: &mut Ui,
+        module_id: ModuleId,
+    ) {
+        let count = editor_bridge.config().frames.len();
+        *frame = (*frame).min(count.saturating_sub(1));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(field_label("Frame"));
+            ComboBox::from_id_salt(("harmonic-frame", module_id))
+                .width(64.0)
+                .selected_text(format!("{} / {count}", *frame + 1))
+                .show_ui(ui, |ui| {
+                    for i in 0..count {
+                        ui.selectable_value(frame, i, (i + 1).to_string());
+                    }
+                });
+            if ui
+                .add_enabled(count < MAX_HARMONIC_FRAMES, Button::new("Add frame"))
+                .on_hover_text("Append a copy of the selected frame")
+                .clicked()
+                && editor_bridge.add_frame()
+            {
+                *frame = count;
+            }
+            if ui
+                .add_enabled(count > 1, Button::new("Remove frame"))
+                .clicked()
+                && editor_bridge.remove_frame(*frame)
+            {
+                *frame = (*frame).min(count - 2);
+            }
+            if ui
+                .add_enabled(count > 1, Button::new("Set position"))
+                .on_hover_text("Set both channels to the selected frame")
+                .clicked()
+            {
+                editor_bridge.set_position((*frame as Smp / (count - 1) as Smp).into());
+            }
+        });
     }
 
     fn show_edit_modal(
@@ -506,9 +566,16 @@ impl ModuleUi for HarmonicEditorUI {
     }
 
     fn on_open(&mut self, bridge: &mut UiBridge) {
+        let mut edit_frame = 0;
         if let Some(ModuleViewCfg::HarmonicEditor(view_cfg)) = bridge.view_cfg_mut(self.module_id) {
             self.bin_mode = view_cfg.bin_mode;
+            edit_frame = view_cfg.edit_frame;
         }
+        bridge.with_module_bridge(self.module_id, |_bridge, module_bridge| {
+            if let ModuleBridge::HarmonicEditor(editor_bridge) = module_bridge {
+                editor_bridge.set_edit_frame(edit_frame);
+            }
+        });
     }
 
     fn ui(&mut self, bridge: &mut UiBridge, ui: &mut Ui) {

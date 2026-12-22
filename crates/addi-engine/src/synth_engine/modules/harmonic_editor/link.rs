@@ -9,6 +9,7 @@ use crate::synth_engine::{
 
 #[derive(Clone)]
 pub struct Harmonics {
+    frame: usize,
     amplitudes: [Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
     phases: [Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
 }
@@ -16,6 +17,7 @@ pub struct Harmonics {
 impl Default for Harmonics {
     fn default() -> Self {
         Self {
+            frame: 0,
             amplitudes: array::from_fn(|_| Box::new([0.0; SPECTRAL_BUFFER_SIZE])),
             phases: array::from_fn(|_| Box::new([0.0; SPECTRAL_BUFFER_SIZE])),
         }
@@ -23,6 +25,10 @@ impl Default for Harmonics {
 }
 
 impl Harmonics {
+    pub fn frame(&self) -> usize {
+        self.frame
+    }
+
     pub fn amplitude(&self, index: usize) -> StereoSample {
         StereoSample::new(self.amplitudes[0][index], self.amplitudes[1][index])
     }
@@ -45,9 +51,12 @@ impl Harmonics {
 
     pub fn copy_channels(
         &mut self,
+        frame: usize,
         amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
         phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
     ) {
+        self.frame = frame;
+
         for (dst, src) in self.amplitudes.iter_mut().zip(amplitudes.iter()) {
             dst.copy_from_slice(src.as_slice());
         }
@@ -56,22 +65,58 @@ impl Harmonics {
             dst.copy_from_slice(src.as_slice());
         }
     }
+
+    pub fn write_frame(&self, frame: &mut super::config::HarmonicFrame) {
+        for channel in 0..NUM_CHANNELS {
+            frame.amplitudes[channel].resize(SPECTRAL_BUFFER_SIZE, 0.0);
+            frame.phases[channel].resize(SPECTRAL_BUFFER_SIZE, 0.0);
+            frame.amplitudes[channel].copy_from_slice(self.amplitudes[channel].as_slice());
+            frame.phases[channel].copy_from_slice(self.phases[channel].as_slice());
+        }
+    }
 }
 
 pub enum UiEvent {
-    SetAmplitude { index: u32, gain: StereoSample },
-    SetPhase { index: u32, phase: StereoSample },
-    Clear,
-    HarmonicSeries,
-    Sawtooth,
-    RandomPhases,
-    RandomPhasesStereo,
-    EditRequest(EditRequest),
+    SetAmplitude {
+        frame: u8,
+        index: u32,
+        gain: StereoSample,
+    },
+    SetPhase {
+        frame: u8,
+        index: u32,
+        phase: StereoSample,
+    },
+    Clear {
+        frame: u8,
+    },
+    HarmonicSeries {
+        frame: u8,
+    },
+    Sawtooth {
+        frame: u8,
+    },
+    RandomPhases {
+        frame: u8,
+    },
+    RandomPhasesStereo {
+        frame: u8,
+    },
+    EditRequest {
+        frame: u8,
+        request: EditRequest,
+    },
     ApplyDraft,
     DiscardDraft,
     Bandwidth(i32),
     Stereo(bool),
     CaptureInput(bool),
+    Position(StereoSample),
+    SetEditFrame(u8),
+    AddFrame {
+        copy_from: u8,
+    },
+    RemoveFrame(u8),
 }
 
 pub trait HarmonicEditorAudioEnd: Send {
@@ -79,6 +124,7 @@ pub trait HarmonicEditorAudioEnd: Send {
     fn update_display_spectrum(&mut self, spectrum: &[ComplexSample]);
     fn publish_harmonics(
         &mut self,
+        frame: usize,
         amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
         phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
     );
@@ -87,19 +133,24 @@ pub trait HarmonicEditorAudioEnd: Send {
 pub trait HarmonicEditorUiEnd: Send {
     fn get_display_spectrum(&mut self) -> &DisplaySpectrum;
     fn get_harmonics_mut(&mut self) -> &mut Harmonics;
-    fn set_amplitude(&mut self, index: usize, gain: StereoSample) -> bool;
-    fn set_phase(&mut self, index: usize, phase: StereoSample) -> bool;
-    fn clear(&mut self) -> bool;
-    fn harmonic_series(&mut self) -> bool;
-    fn sawtooth(&mut self) -> bool;
-    fn random_phases(&mut self) -> bool;
-    fn random_phases_stereo(&mut self) -> bool;
-    fn edit_request(&mut self, request: EditRequest) -> bool;
+    fn update_harmonics(&mut self) -> bool;
+    fn set_amplitude(&mut self, frame: usize, index: usize, gain: StereoSample) -> bool;
+    fn set_phase(&mut self, frame: usize, index: usize, phase: StereoSample) -> bool;
+    fn clear(&mut self, frame: usize) -> bool;
+    fn harmonic_series(&mut self, frame: usize) -> bool;
+    fn sawtooth(&mut self, frame: usize) -> bool;
+    fn random_phases(&mut self, frame: usize) -> bool;
+    fn random_phases_stereo(&mut self, frame: usize) -> bool;
+    fn edit_request(&mut self, frame: usize, request: EditRequest) -> bool;
     fn apply_draft(&mut self) -> bool;
     fn discard_draft(&mut self) -> bool;
     fn set_bandwidth(&mut self, bandwidth: i32) -> bool;
     fn set_stereo(&mut self, stereo: bool) -> bool;
     fn set_capture_input(&mut self, capture_input: bool) -> bool;
+    fn set_position(&mut self, position: StereoSample) -> bool;
+    fn set_edit_frame(&mut self, frame: usize) -> bool;
+    fn add_frame(&mut self, copy_from: usize) -> bool;
+    fn remove_frame(&mut self, frame: usize) -> bool;
 }
 
 pub trait HarmonicEditorLinks: Send {

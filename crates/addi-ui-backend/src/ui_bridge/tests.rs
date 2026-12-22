@@ -2,10 +2,11 @@ use std::ops::{Deref, DerefMut};
 
 use addi_dsp::filters::spectral_filter::FilterType;
 use addi_engine::{
-    EngineConfig, EngineParams, Input, InputId, LinkConfig, ModuleConfig, ModuleId, ModuleType,
-    OUTPUT_MODULE_ID, Smp, StereoSample, SynthEngine,
+    ComplexSample, EngineConfig, EngineParams, HostTransport, Input, InputId, LinkConfig,
+    ModuleConfig, ModuleId, ModuleType, Note, OUTPUT_MODULE_ID, Smp, StereoSample, SynthEngine,
     automation::{AutomationConfig, NUM_EXT_PARAMS, UnitsMap},
     harmonic_editor::HarmonicEditorConfig,
+    harmonic_editor::{HarmonicEditor, MAX_HARMONIC_FRAMES},
     oscillator::{Oscillator, OscillatorConfig},
     spectral_eq::{EqEdit, EqFilter, SpectralEq},
     synth_module::SynthModule,
@@ -15,7 +16,10 @@ use crate::{
     links::PluginLinks,
     ui_bridge::{
         UiBridge,
-        modules::{ModuleBridge, oscillator::OscillatorUiBridge, spectral_eq::SpectralEqUiBridge},
+        modules::{
+            ModuleBridge, harmonic_editor::HarmonicEditorUiBridge, oscillator::OscillatorUiBridge,
+            spectral_eq::SpectralEqUiBridge,
+        },
         ui_config::{DetailView, GridVec, UiConfig, UiModuleConfig},
     },
 };
@@ -390,6 +394,138 @@ fn svf_eq_adds_edits_and_saves_the_same_frames_as_the_engine() {
         serde_json::to_value(live).unwrap(),
         serde_json::to_value(saved).unwrap()
     );
+}
+
+#[test]
+fn harmonic_editor_adds_edits_and_saves_the_same_frames_as_the_engine() {
+    let mut editor = HarmonicEditor::<crate::links::harmonic_editor::Links>::new(1);
+    let mut bridge = HarmonicEditorUiBridge::try_new(&mut editor).unwrap();
+
+    assert_eq!(bridge.config().frames.len(), 1);
+    assert!(bridge.add_frame());
+    bridge.set_edit_frame(1);
+    bridge.set_harmonic(2, StereoSample::splat(0.25));
+    bridge.set_phase(2, StereoSample::splat(0.4));
+    bridge.set_position(StereoSample::new(0.25, 1.5));
+
+    editor.process_ui_events();
+    let config = editor.get_config();
+    assert_eq!(config.frames.len(), 2);
+    assert_eq!(config.position, StereoSample::new(0.25, 1.0));
+    assert_eq!(config.position, bridge.config().position);
+    assert!((config.frames[1].amplitudes[0][2] - 0.25).abs() < 1e-6);
+    assert!((config.frames[1].phases[0][2] - 0.4).abs() < 1e-6);
+    assert_eq!(
+        config.frames[0].amplitudes[0][2],
+        HarmonicEditorConfig::default().frames[0].amplitudes[0][2]
+    );
+
+    for _ in 2..MAX_HARMONIC_FRAMES {
+        assert!(bridge.add_frame());
+    }
+    assert!(!bridge.add_frame());
+    editor.process_ui_events();
+    assert_eq!(editor.get_config().frames.len(), MAX_HARMONIC_FRAMES);
+}
+
+struct TestTransport;
+
+impl HostTransport for TestTransport {
+    fn tempo(&self) -> f64 {
+        120.0
+    }
+
+    fn pos_seconds(&self) -> f64 {
+        0.0
+    }
+
+    fn pos_beats(&self) -> f64 {
+        0.0
+    }
+
+    fn origin(&self) -> isize {
+        0
+    }
+}
+
+fn bin_amplitude(idx: usize, bin: ComplexSample) -> Smp {
+    bin.norm() * idx as Smp * std::f32::consts::PI
+}
+
+#[test]
+fn harmonic_editor_widget_shows_the_blended_spectrum() {
+    let mut first = HarmonicEditorConfig {
+        id: HARMONIC_EDITOR_ID,
+        bandwidth: 8,
+        ..HarmonicEditorConfig::default()
+    };
+    for channel in 0..first.frames[0].amplitudes.len() {
+        first.frames[0].amplitudes[channel].fill(0.0);
+        first.frames[0].phases[channel].fill(0.0);
+        first.frames[0].amplitudes[channel][2] = 1.0;
+    }
+    let mut second = first.frames[0].clone();
+    for amplitudes in &mut second.amplitudes {
+        amplitudes[2] = 0.0;
+    }
+    first.frames.push(second);
+    first.position = StereoSample::splat(0.5);
+
+    let engine = SynthEngine::<PluginLinks>::try_new(
+        &EngineConfig {
+            engine: EngineParams::default(),
+            modules: vec![
+                ModuleConfig::HarmonicEditor(Box::new(first)),
+                ModuleConfig::Oscillator(Box::new(OscillatorConfig {
+                    id: OSCILLATOR_ID,
+                    ..OscillatorConfig::default()
+                })),
+            ],
+            links: vec![
+                LinkConfig::direct(HARMONIC_EDITOR_ID, OSCILLATOR_ID, Input::Spectrum(0)),
+                LinkConfig::direct(OSCILLATOR_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
+            ],
+        },
+        SAMPLE_RATE,
+        false,
+    )
+    .expect("valid engine");
+    let mut harness = make_bridge(engine);
+    harness.engine.handle_note_on(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 1.0,
+            host_id: None,
+        },
+        0,
+    );
+
+    let samples = harness.engine.block_size();
+    let mut left = vec![0.0; samples];
+    let mut right = vec![0.0; samples];
+    let mut terminated = Vec::new();
+    harness.engine.process(
+        samples,
+        true,
+        &TestTransport,
+        &mut terminated,
+        [&mut left[..], &mut right[..]],
+    );
+
+    harness
+        .bridge
+        .with_module_bridge(HARMONIC_EDITOR_ID, |_bridge, module_bridge| {
+            let ModuleBridge::HarmonicEditor(editor_bridge) = module_bridge else {
+                panic!("harmonic editor bridge");
+            };
+            let spectrum = editor_bridge.get_display_spectrum();
+            let amp = bin_amplitude(2, spectrum[2]);
+            assert!(
+                (amp - 0.5).abs() < 1e-4,
+                "widget should show the blended harmonic, got {amp}"
+            );
+        });
 }
 
 #[test]

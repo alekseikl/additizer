@@ -113,7 +113,7 @@ fn silent_right_harmonics() -> HarmonicEditorConfig {
         ..HarmonicEditorConfig::default()
     };
 
-    he.amplitudes[RIGHT_CHANNEL].fill(0.0);
+    he.frames[0].amplitudes[RIGHT_CHANNEL].fill(0.0);
 
     he
 }
@@ -124,7 +124,7 @@ fn inverted_right_harmonics() -> HarmonicEditorConfig {
         ..HarmonicEditorConfig::default()
     };
 
-    for phase in &mut he.phases[RIGHT_CHANNEL] {
+    for phase in &mut he.frames[0].phases[RIGHT_CHANNEL] {
         *phase = (*phase + 0.5) % 1.0;
     }
 
