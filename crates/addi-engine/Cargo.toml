@@ -53,5 +53,9 @@ name = "spectral_eq"
 harness = false
 
 [[bench]]
+name = "harmonic_editor"
+harness = false
+
+[[bench]]
 name = "wave_shaper"
 harness = false

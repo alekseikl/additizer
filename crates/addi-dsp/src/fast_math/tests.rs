@@ -12,7 +12,7 @@ fn wide(values: &[f32]) -> WideSmp {
 
 use super::{
     db_to_gain_fast_wide, fast_exp2_wide, fast_sin_pi_wide, fast_tan_pi_wide, fast_tanh_wide,
-    pitch_to_freq_wide, to_bipolar_wide,
+    lerp_wide, pitch_to_freq_wide, sincos_turns_wide, to_bipolar_wide,
 };
 
 fn fast_exp2(x: f32) -> f32 {
@@ -200,4 +200,47 @@ fn to_bipolar_wide_maps_unit_interval_to_minus_one_one() {
     let out = to_bipolar_wide(wide(&xs)).to_array();
 
     assert_eq!(out, [-1.0, -0.5, 0.0, 1.0]);
+}
+
+#[test]
+fn lerp_wide_matches_scalar_lerp() {
+    let a = wide(&[0.0, 1.0, -2.0, 4.0]);
+    let b = wide(&[1.0, 3.0, 2.0, 0.0]);
+    let t = WideSmp::splat(0.25);
+    let out = lerp_wide(a, b, t).to_array();
+
+    for (i, y) in out.into_iter().enumerate() {
+        let expected = a.to_array()[i] + (b.to_array()[i] - a.to_array()[i]) * 0.25;
+        assert_eq!(y, expected);
+    }
+}
+
+#[test]
+fn sincos_turns_wide_matches_libm_sin_cos() {
+    let mut worst = 0.0f32;
+
+    for i in -20_000..=20_000 {
+        let phase = i as f32 / 10_000.0; // [-2, 2] turns
+        let (sin, cos) = sincos_turns_wide(WideSmp::splat(phase));
+        let (exact_sin, exact_cos) = (phase * std::f32::consts::TAU).sin_cos();
+        worst = worst
+            .max((sin.to_array()[0] - exact_sin).abs())
+            .max((cos.to_array()[0] - exact_cos).abs());
+    }
+
+    assert!(worst < 1e-6, "max absolute error {worst}");
+}
+
+#[test]
+fn sincos_turns_wide_lanes_are_independent() {
+    let phases = [0.0f32, 0.25, 0.5, 0.75];
+    let (sin, cos) = sincos_turns_wide(wide(&phases));
+    let sin = sin.to_array();
+    let cos = cos.to_array();
+
+    for (i, phase) in phases.into_iter().enumerate() {
+        let (lane_sin, lane_cos) = sincos_turns_wide(WideSmp::splat(phase));
+        assert_eq!(sin[i], lane_sin.to_array()[0], "sin(2π * {phase})");
+        assert_eq!(cos[i], lane_cos.to_array()[0], "cos(2π * {phase})");
+    }
 }

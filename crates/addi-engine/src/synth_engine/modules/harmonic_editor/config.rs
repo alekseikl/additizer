@@ -68,10 +68,6 @@ pub fn frame_pair(frame_count: usize, position: Smp) -> (usize, usize, Smp) {
     (from, (from + 1).min(last), t)
 }
 
-pub fn lerp(a: Smp, b: Smp, t: Smp) -> Smp {
-    a + (b - a) * t
-}
-
 #[derive(Clone, Serialize)]
 pub struct HarmonicEditorConfig {
     pub id: ModuleId,

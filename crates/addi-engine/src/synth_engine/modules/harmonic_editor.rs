@@ -8,7 +8,7 @@ use crate::{
     synth_engine::{
         ComplexSample, MAX_BANDWIDTH, Smp, StereoSample,
         buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE, SpectralBuffer, VoicesLayout},
-        harmonic_editor::config::{fill_harmonic_series, fill_sawtooth, lerp},
+        harmonic_editor::config::{fill_harmonic_series, fill_sawtooth},
         routing::{
             DataType, Input, InputMeta, InputSlots, MixedSlots, ModuleId, ProcessContext,
             RouterFactory, SpectralOutput, SpectralRouterType, VoiceTarget,
@@ -733,14 +733,6 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         self.publish_edit_frame();
     }
 
-    fn frame_amplitudes(&self, frame: usize) -> &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS] {
-        if self.draft_enabled && frame == self.edit_frame {
-            &self.amplitudes_draft
-        } else {
-            &self.frames[frame].amplitudes
-        }
-    }
-
     fn write_interpolated(
         &self,
         channel: usize,
@@ -749,21 +741,23 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         t: Smp,
         out: &mut [ComplexSample],
     ) {
-        let amps_from = &self.frame_amplitudes(from)[channel];
-        let amps_to = &self.frame_amplitudes(to)[channel];
-        let phases_from = &self.frames[from].phases[channel];
-        let phases_to = &self.frames[to].phases[channel];
+        let bins_from = &self.frames[from].harmonics[channel][..out.len()];
+        let bins_to = &self.frames[to].harmonics[channel][..out.len()];
 
         if let Some(dc) = out.first_mut() {
             *dc = ComplexSample::ZERO;
         }
 
-        for (idx, bin) in out.iter_mut().enumerate().skip(DC_OFFSET) {
-            *bin = frequency_bin(
-                idx,
-                lerp(amps_from[idx], amps_to[idx], t),
-                lerp(phases_from[idx], phases_to[idx], t),
-            );
+        if out.len() <= DC_OFFSET {
+            return;
+        }
+
+        for (bin, &from, &to) in izip!(
+            out[DC_OFFSET..].iter_mut(),
+            &bins_from[DC_OFFSET..],
+            &bins_to[DC_OFFSET..]
+        ) {
+            *bin = from + (to - from) * t;
         }
     }
 
@@ -803,11 +797,7 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         let (from, to, t) = frame_pair(self.frames.len(), position);
 
         if t <= 0.0 || from == to {
-            if self.draft_enabled && from == self.edit_frame {
-                self.write_interpolated(target.channel_idx, from, from, 0.0, out);
-            } else {
-                out.copy_from_slice(&self.frames[from].harmonics[target.channel_idx][..length]);
-            }
+            out.copy_from_slice(&self.frames[from].harmonics[target.channel_idx][..length]);
         } else {
             self.write_interpolated(target.channel_idx, from, to, t, out);
         }

@@ -3,8 +3,8 @@ use realfft::RealFftPlanner;
 use super::*;
 use crate::synth_engine::{
     ComplexSample, DC_OFFSET, DataType, DefaultTransport, EngineConfig, EngineParams, Input,
-    LinkConfig, ModuleConfig, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID, SPECTRAL_BUFFER_SIZE,
-    Smp, StereoSample, SynthEngine, modules::oscillator::WAVEFORM_SIZE,
+    LinkConfig, MAX_BANDWIDTH, ModuleConfig, ModuleId, NUM_CHANNELS, Note, OUTPUT_MODULE_ID,
+    SPECTRAL_BUFFER_SIZE, Smp, StereoSample, SynthEngine, modules::oscillator::WAVEFORM_SIZE,
     oscillator::OscillatorConfig, synth_module::SynthModule, voices::LEFT_CHANNEL,
 };
 
@@ -514,6 +514,46 @@ fn position_lerps_between_adjacent_frames() {
     let mid_rms = mid_left.iter().map(|s| s * s).sum::<Smp>().sqrt();
     assert!(mid_rms < first_rms);
     assert!(mid_rms > last_rms);
+}
+
+#[test]
+fn write_interpolated_lerps_prebaked_frequency_bins() {
+    let mut second = HarmonicFrame::default();
+    for channel in 0..NUM_CHANNELS {
+        for idx in DC_OFFSET..SPECTRAL_BUFFER_SIZE {
+            second.amplitudes[channel][idx] = 1.0;
+            second.phases[channel][idx] = baseline_phase(idx);
+        }
+    }
+
+    let editor = <HarmonicEditor>::from_config(&HarmonicEditorConfig {
+        id: SRC_ID,
+        frames: vec![HarmonicFrame::default(), second],
+        position: StereoSample::splat(0.5),
+        bandwidth: MAX_BANDWIDTH as i32,
+        ..HarmonicEditorConfig::default()
+    });
+
+    for length in [1, 2, 5, 6, SPECTRAL_BUFFER_SIZE] {
+        let mut out = [ComplexSample::ZERO; SPECTRAL_BUFFER_SIZE];
+        editor.write_interpolated(LEFT_CHANNEL, 0, 1, 0.5, &mut out[..length]);
+
+        if length > 0 {
+            assert_eq!(out[0], ComplexSample::ZERO);
+        }
+
+        for idx in DC_OFFSET..length {
+            let from = editor.frames[0].harmonics[LEFT_CHANNEL][idx];
+            let to = editor.frames[1].harmonics[LEFT_CHANNEL][idx];
+            let expected = from + (to - from) * 0.5;
+            let got = out[idx];
+
+            assert!(
+                (got.re - expected.re).abs() < 1e-6 && (got.im - expected.im).abs() < 1e-6,
+                "bin {idx} of length {length}: {got:?} != {expected:?}"
+            );
+        }
+    }
 }
 
 #[test]

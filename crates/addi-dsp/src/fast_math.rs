@@ -170,6 +170,38 @@ pub(crate) fn fast_sin_pi_wide(ratio: WideSmp) -> WideSmp {
     x * p
 }
 
+/// Linear interpolation for each lane: `a + (b - a) * t`.
+#[inline(always)]
+pub fn lerp_wide(a: WideSmp, b: WideSmp, t: WideSmp) -> WideSmp {
+    a + (b - a) * t
+}
+
+/// `sin(π x)` for each lane, with `x` in `[-1, 1]`.
+#[inline(always)]
+fn sin_pi_wide(x: WideSmp) -> WideSmp {
+    let abs = x.abs();
+    let folded = abs
+        .simd_gt(WideSmp::splat(0.5))
+        .select(WideSmp::ONE - abs, abs);
+    let magnitude = fast_sin_pi_wide(folded);
+
+    x.is_sign_negative().select(-magnitude, magnitude)
+}
+
+/// `sin(2π p)` and `cos(2π p)` for each lane. `p` is in turns.
+///
+/// The argument is reduced to `[-0.5, 0.5]` turns, then evaluated with
+/// [`fast_sin_pi_wide`]. Absolute error against libm `sin_cos` is below 1e-6.
+#[inline(always)]
+pub fn sincos_turns_wide(phase: WideSmp) -> (WideSmp, WideSmp) {
+    let p = phase - (phase + WideSmp::splat(0.5)).floor();
+    let u = p + p;
+    let sin = sin_pi_wide(u);
+    let cos = fast_sin_pi_wide(WideSmp::splat(0.5) - u.abs());
+
+    (sin, cos)
+}
+
 /// Catmull–Rom reads four neighbors, so the kernel stays [`f32x4`].
 pub const CATMULL_TAPS: usize = 4;
 const _: () = assert!(CATMULL_TAPS == 4);
