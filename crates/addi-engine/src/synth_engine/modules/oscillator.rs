@@ -532,7 +532,13 @@ impl<L: OscillatorLinks> Oscillator<L> {
             state.gain.to = 0.0;
         }
 
-        self.store_unison_lanes(channel_idx, voice_idx, render_count);
+        for (params, voices) in self
+            .lane_params
+            .iter_mut()
+            .zip(voice.unison[..render_count].chunks(OSC_LANES))
+        {
+            *params = UnisonBlockParams::from_voices(voices);
+        }
         render_count
     }
 
@@ -578,24 +584,6 @@ impl<L: OscillatorLinks> Oscillator<L> {
             state.rate.to = update.rate;
             state.phase_shift.to = update.phase_shift;
             state.gain.to = update.gain;
-        }
-    }
-
-    fn store_unison_lanes(&mut self, channel_idx: usize, voice_idx: usize, unison: usize) {
-        let full_chunks = unison / OSC_LANES;
-        let rem_lanes = unison % OSC_LANES;
-        let voice = self.voices.at(channel_idx, voice_idx);
-
-        for chunk_idx in 0..full_chunks {
-            let start = chunk_idx * OSC_LANES;
-            let params = UnisonBlockParams::from_voices(&voice.unison[start..start + OSC_LANES]);
-            self.lane_params[chunk_idx] = params;
-        }
-
-        if rem_lanes > 0 {
-            let start = full_chunks * OSC_LANES;
-            let params = UnisonBlockParams::from_voices(&voice.unison[start..start + rem_lanes]);
-            self.lane_params[full_chunks] = params;
         }
     }
 

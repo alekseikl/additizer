@@ -95,8 +95,8 @@ fn render(
 
     env.modulated.fill(PointParams::default());
 
-    for index in 0..len_state {
-        env.modulated[index] = PointParams {
+    for (index, point) in env.modulated.iter_mut().enumerate().take(len_state) {
+        *point = PointParams {
             duration: durations.get(index).copied().unwrap_or(0.0),
             level: level_offsets.get(index).copied().unwrap_or(0.0),
         };

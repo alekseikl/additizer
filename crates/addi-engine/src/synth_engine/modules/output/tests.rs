@@ -282,13 +282,13 @@ fn kill_and_reset_events_update_every_channel() {
     voice_mut(&mut output, 1, 2).killing_time = 0.02;
     output.process_events(&[reset_event(2), kill_event(1, 0)]);
 
-    for channel in 0..NUM_CHANNELS {
-        let reset = &output.channels[channel].voices[2];
+    for channel in &output.channels {
+        let reset = &channel.voices[2];
         assert!(!reset.killing);
         assert_eq!(reset.killing_offset, None);
         assert_eq!(reset.killing_time, 0.0);
 
-        let killed = &output.channels[channel].voices[1];
+        let killed = &channel.voices[1];
         assert!(killed.killing);
         assert_eq!(killed.killing_offset, Some(0));
     }

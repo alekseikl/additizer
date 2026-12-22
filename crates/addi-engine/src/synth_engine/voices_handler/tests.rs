@@ -2577,9 +2577,7 @@ fn alloc_voice_fills_partial_block_before_opening_a_new_one() {
     }
 
     // Block 0 is fully free. Block 1 keeps only its last slot.
-    for slot in 0..VOICE_BLOCK_LEN * 2 - 1 {
-        h.voices[slot] = None;
-    }
+    h.voices[..VOICE_BLOCK_LEN * 2 - 1].fill(None);
 
     for offset in 0..VOICE_BLOCK_LEN - 1 {
         assert_eq!(h.alloc_voice(), Some(VOICE_BLOCK_LEN + offset));
