@@ -8,8 +8,13 @@ use crate::synth_engine::{
     stub::AudioEnd,
     synth_module::SynthModule,
     voices::NUM_CHANNELS,
-    voices_handler::{PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
 };
+
+fn note_on(handler: &mut VoicesHandler, note: Note, offset: usize) {
+    handler.push_note_event(NoteEvent::NoteOn { note, offset });
+    handler.process(|_| {});
+}
 
 type TestHold = Hold<stub::Links>;
 
@@ -27,7 +32,7 @@ fn note(note: u8) -> Note {
 fn triggered_at(offset: usize) -> PlayingVoice {
     let mut handler = VoicesHandler::new(8, false, false);
 
-    handler.handle_note_on(note(60), offset);
+    note_on(&mut handler, note(60), offset);
 
     let mut playing = PlayingVoices::new();
 
@@ -38,8 +43,15 @@ fn triggered_at(offset: usize) -> PlayingVoice {
 fn two_notes() -> PlayingVoices {
     let mut handler = VoicesHandler::new(8, false, false);
 
-    handler.handle_note_on(note(60), 0);
-    handler.handle_note_on(note(64), 0);
+    handler.push_note_event(NoteEvent::NoteOn {
+        note: note(60),
+        offset: 0,
+    });
+    handler.push_note_event(NoteEvent::NoteOn {
+        note: note(64),
+        offset: 0,
+    });
+    handler.process(|_| {});
 
     let mut playing = PlayingVoices::new();
 

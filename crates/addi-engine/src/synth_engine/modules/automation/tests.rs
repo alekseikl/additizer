@@ -7,8 +7,13 @@ use crate::synth_engine::{
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
-    voices_handler::{PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoices, VoicesHandler},
 };
+
+fn note_on(handler: &mut VoicesHandler, note: Note, offset: usize) {
+    handler.push_note_event(NoteEvent::NoteOn { note, offset });
+    handler.process(|_| {});
+}
 
 struct MeterEnd {
     values: Vec<Smp>,
@@ -485,7 +490,8 @@ fn audio_pass_does_not_map_the_shared_block_again() {
     arena.allocate_slot(&mut module);
 
     let mut handler = VoicesHandler::new(2, false, false);
-    handler.handle_note_on(
+    note_on(
+        &mut handler,
         Note {
             channel: 0,
             note: 60,
@@ -498,9 +504,10 @@ fn audio_pass_does_not_map_the_shared_block_again() {
     let last = handler.get_playing_voices(&mut playing);
     render_block(&mut module, &mut arena, &playing, last);
 
-    handler.reset_triggers();
+    handler.process(|_| {});
     playing.clear();
-    handler.handle_note_on(
+    note_on(
+        &mut handler,
         Note {
             channel: 0,
             note: 64,
@@ -645,7 +652,8 @@ fn block_rate_trigger_writes_the_span_edges() {
     audio_module.handle_mono_automation(0, 0, 0.4);
 
     let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
+    note_on(
+        &mut handler,
         Note {
             channel: 0,
             note: 60,
@@ -696,7 +704,8 @@ fn block_rate_maps_the_triggered_span_edges() {
     audio_module.handle_mono_automation(0, 2, 1.0);
 
     let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
+    note_on(
+        &mut handler,
         Note {
             channel: 0,
             note: 60,

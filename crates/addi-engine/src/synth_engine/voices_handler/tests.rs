@@ -61,6 +61,89 @@ fn new_defaults() {
 }
 
 #[test]
+fn process_resets_triggers_then_applies_and_dispatches_queued_events() {
+    let mut h = handler(2);
+
+    h.handle_note_on(midi(60), 0);
+    h.voice_events.clear();
+
+    let mut playing = PlayingVoices::new();
+    h.get_playing_voices(&mut playing);
+    assert!(playing.iter().any(|voice| voice.triggered().is_some()));
+
+    h.push_note_event(NoteEvent::NoteOn {
+        note: midi(64),
+        offset: 8,
+    });
+
+    h.process(|events| {
+        assert_eq!(count_by_kind(events).0, 1);
+        assert_eq!(trigger_indices(events), vec![1]);
+    });
+    assert!(h.voice_events.is_empty());
+
+    playing.clear();
+    h.get_playing_voices(&mut playing);
+    assert_eq!(
+        playing
+            .iter()
+            .filter(|voice| voice.triggered().is_some())
+            .count(),
+        1
+    );
+    assert!(
+        playing
+            .iter()
+            .any(|voice| { voice.note() == 64 && voice.triggered() == Some(8) })
+    );
+}
+
+#[test]
+fn process_skips_dispatch_when_no_voice_events() {
+    let mut h = handler(1);
+    let mut dispatched = false;
+    h.process(|_| dispatched = true);
+    assert!(!dispatched);
+}
+
+#[test]
+fn process_drops_pending_poly_modulation_from_the_previous_block() {
+    let mut h = handler(1);
+
+    h.handle_poly_modulation(0, 1, 0, 0.5);
+    h.process(|_| {});
+
+    h.push_note_event(NoteEvent::NoteOn {
+        note: voiced(60, 1),
+        offset: 0,
+    });
+
+    h.process(|events| {
+        assert!(restored_poly_mods(events).is_empty());
+    });
+}
+
+#[test]
+fn process_applies_pending_poly_modulation_queued_before_note_on() {
+    let mut h = handler(1);
+
+    h.push_note_event(NoteEvent::PolyModulation {
+        param_idx: 0,
+        host_id: 1,
+        offset: 0,
+        value_offset: 0.8,
+    });
+    h.push_note_event(NoteEvent::NoteOn {
+        note: voiced(60, 1),
+        offset: 4,
+    });
+
+    h.process(|events| {
+        assert_eq!(restored_poly_mods(events), vec![(0, 0.8)]);
+    });
+}
+
+#[test]
 fn set_num_voices_clamps() {
     let mut h = VoicesHandler::new(1, false, true);
 
@@ -87,12 +170,12 @@ fn set_num_voices_kills_first_occupied_slots() {
     h.handle_note_on(midi(67), 0);
     h.handle_note_off(midi(67), 0);
     h.handle_note_on(midi(72), 0);
-    h.clear_events();
+    h.voice_events.clear();
 
     // Slot 0 is 67 (releasing, newer). Slot 1 is 64 (held, older). Slot 2 is 72.
     h.set_num_voices(8);
     assert_eq!(h.get_telemetry().killing, 0);
-    assert!(h.get_events().is_empty());
+    assert!(h.voice_events.is_empty());
 
     h.set_num_voices(2);
 
@@ -105,7 +188,7 @@ fn set_num_voices_kills_first_occupied_slots() {
     }));
     assert!(h.voices[1].is_some_and(|slot| slot.phase == Phase::NoteOn && slot.note.note == 64));
     assert!(h.voices[2].is_some_and(|slot| slot.phase == Phase::NoteOn && slot.note.note == 72));
-    assert_eq!(count_by_kind(h.get_events()).3, 1);
+    assert_eq!(count_by_kind(&h.voice_events).3, 1);
 
     h.set_num_voices(1);
 
@@ -117,7 +200,7 @@ fn set_num_voices_kills_first_occupied_slots() {
         slot.phase == Phase::Kill && slot.note.note == 64 && slot.owns_host_id
     }));
     assert!(h.voices[2].is_some_and(|slot| slot.phase == Phase::NoteOn && slot.note.note == 72));
-    assert_eq!(count_by_kind(h.get_events()).3, 2);
+    assert_eq!(count_by_kind(&h.voice_events).3, 2);
 }
 
 #[test]
@@ -154,9 +237,9 @@ fn poly_single_note_on() {
         0,
     );
 
-    let (trig, _, _, _) = count_by_kind(&h.events);
+    let (trig, _, _, _) = count_by_kind(&h.voice_events);
     assert_eq!(trig, 1);
-    match &h.events[0] {
+    match &h.voice_events[0] {
         VoiceEvent::Reset {
             replaced_voice_idx,
             prev_note,
@@ -208,7 +291,7 @@ fn poly_multiple_notes_get_unique_voices() {
 
     assert_eq!(h.get_telemetry().playing, 3);
 
-    let mut indices = trigger_indices(&h.events);
+    let mut indices = trigger_indices(&h.voice_events);
     let orig_len = indices.len();
     indices.sort();
     indices.dedup();
@@ -228,13 +311,13 @@ fn reset_prev_note_follows_last_note_on_channel() {
         },
         0,
     );
-    let voice_60 = trigger_indices(&h.events)[0];
-    match &h.events[0] {
+    let voice_60 = trigger_indices(&h.voice_events)[0];
+    match &h.voice_events[0] {
         VoiceEvent::Reset { prev_note, .. } => assert_eq!(*prev_note, None),
         _ => panic!("expected Reset"),
     }
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -244,8 +327,8 @@ fn reset_prev_note_follows_last_note_on_channel() {
         },
         0,
     );
-    let voice_64 = trigger_indices(&h.events)[0];
-    match &h.events[0] {
+    let voice_64 = trigger_indices(&h.voice_events)[0];
+    match &h.voice_events[0] {
         VoiceEvent::Reset { prev_note, .. } => {
             let prev = prev_note.expect("prev note");
             assert_eq!(prev.note, 60);
@@ -256,7 +339,7 @@ fn reset_prev_note_follows_last_note_on_channel() {
         _ => panic!("expected Reset"),
     }
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 1,
@@ -266,12 +349,12 @@ fn reset_prev_note_follows_last_note_on_channel() {
         },
         0,
     );
-    match &h.events[0] {
+    match &h.voice_events[0] {
         VoiceEvent::Reset { prev_note, .. } => assert_eq!(*prev_note, None),
         _ => panic!("expected Reset"),
     }
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -281,7 +364,7 @@ fn reset_prev_note_follows_last_note_on_channel() {
         },
         0,
     );
-    match &h.events[0] {
+    match &h.voice_events[0] {
         VoiceEvent::Reset { prev_note, .. } => {
             let prev = prev_note.expect("prev note");
             assert_eq!(prev.note, 64);
@@ -306,7 +389,7 @@ fn reset_prev_note_voice_idx_from_releasing() {
         },
         0,
     );
-    let voice_60 = trigger_indices(&h.events)[0];
+    let voice_60 = trigger_indices(&h.voice_events)[0];
 
     h.handle_note_off(
         Note {
@@ -319,7 +402,7 @@ fn reset_prev_note_voice_idx_from_releasing() {
     );
     assert_eq!(h.get_telemetry().releasing, 1);
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -329,7 +412,7 @@ fn reset_prev_note_voice_idx_from_releasing() {
         },
         0,
     );
-    match &h.events[0] {
+    match &h.voice_events[0] {
         VoiceEvent::Reset { prev_note, .. } => {
             let prev = prev_note.expect("prev note");
             assert_eq!(prev.note, 60);
@@ -368,7 +451,7 @@ fn reset_prev_note_voice_idx_none_after_decay() {
     let _ = flush_terminated(&mut h, &decaying);
     assert_eq!(h.get_telemetry().releasing, 0);
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -378,7 +461,7 @@ fn reset_prev_note_voice_idx_none_after_decay() {
         },
         0,
     );
-    match &h.events[0] {
+    match &h.voice_events[0] {
         VoiceEvent::Reset { prev_note, .. } => {
             let prev = prev_note.expect("prev note");
             assert_eq!(prev.note, 60);
@@ -404,7 +487,7 @@ fn reset_prev_note_overlap_when_waiting() {
         0,
     );
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -416,7 +499,7 @@ fn reset_prev_note_overlap_when_waiting() {
     );
 
     let reset = h
-        .events
+        .voice_events
         .iter()
         .find_map(|e| match e {
             VoiceEvent::Reset { prev_note, .. } => Some(*prev_note),
@@ -451,7 +534,7 @@ fn mono_note_off_restored_waiting_note_overlaps_previous() {
         0,
     );
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_off(
         Note {
             channel: 0,
@@ -463,7 +546,7 @@ fn mono_note_off_restored_waiting_note_overlaps_previous() {
     );
 
     let reset = h
-        .events
+        .voice_events
         .iter()
         .find_map(|e| match e {
             VoiceEvent::Reset { prev_note, .. } => Some(*prev_note),
@@ -508,7 +591,7 @@ fn poly_note_off_restored_waiting_note_overlaps_previous() {
     );
     assert_eq!(h.get_telemetry().waiting, 1);
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_off(
         Note {
             channel: 0,
@@ -520,7 +603,7 @@ fn poly_note_off_restored_waiting_note_overlaps_previous() {
     );
 
     let reset = h
-        .events
+        .voice_events
         .iter()
         .find_map(|e| match e {
             VoiceEvent::Reset { prev_note, .. } => Some(*prev_note),
@@ -555,7 +638,7 @@ fn poly_duplicate_note_ignored() {
         0,
     );
 
-    assert_eq!(h.events.len(), 1);
+    assert_eq!(h.voice_events.len(), 1);
     assert_eq!(h.get_telemetry().playing, 1);
 }
 
@@ -566,7 +649,7 @@ fn poly_same_key_different_host_id_is_ignored() {
     h.handle_note_on(voiced(60, 1), 0);
     h.handle_note_on(voiced(60, 2), 0);
 
-    assert_eq!(h.events.len(), 1);
+    assert_eq!(h.voice_events.len(), 1);
     assert_eq!(h.get_telemetry().playing, 1);
     assert_eq!(
         h.voices.iter().flatten().next().unwrap().note.host_id,
@@ -636,26 +719,28 @@ fn poly_retrigger_different_host_id_kills_release() {
 }
 
 #[test]
-fn voice_idx_for_host_id_includes_every_phase() {
+fn retrigger_keeps_host_id_on_killing_and_playing_voices() {
     let mut h = handler(4);
 
     h.handle_note_on(voiced(60, 1), 0);
     h.handle_note_off(voiced(60, 1), 0);
     h.handle_note_on(voiced(60, 1), 0);
 
-    let indices = h.voice_idx_for_host_id(1);
-    assert_eq!(indices.len(), 2);
+    let matching: Vec<_> = h
+        .voices
+        .iter()
+        .flatten()
+        .filter(|slot| slot.note.host_id == Some(1))
+        .collect();
+    assert_eq!(matching.len(), 2);
+    assert!(matching.iter().any(|slot| slot.phase == Phase::Kill));
+    assert!(matching.iter().any(|slot| slot.phase == Phase::NoteOn));
     assert!(
-        indices
+        h.voices
             .iter()
-            .any(|&idx| h.voices[idx].unwrap().phase == Phase::Kill)
+            .flatten()
+            .all(|slot| slot.note.host_id != Some(2))
     );
-    assert!(
-        indices
-            .iter()
-            .any(|&idx| h.voices[idx].unwrap().phase == Phase::NoteOn)
-    );
-    assert!(h.voice_idx_for_host_id(2).is_empty());
 }
 
 #[test]
@@ -666,7 +751,7 @@ fn expression_and_choke_ignore_host_id() {
 
     assert!(h.handle_expression(voiced(60, 2), Expression::Pitch, 3, 0.25));
     assert!(matches!(
-        h.get_events().last(),
+        h.voice_events.last(),
         Some(VoiceEvent::Expression {
             voice_idx: 0,
             expression: Expression::Pitch,
@@ -764,7 +849,7 @@ fn poly_voice_stealing_when_full() {
         0,
     );
 
-    let (trig, _, _, kill) = count_by_kind(&h.events);
+    let (trig, _, _, kill) = count_by_kind(&h.voice_events);
     assert_eq!(trig, 3);
     assert_eq!(kill, 1);
 
@@ -920,7 +1005,7 @@ fn poly_note_off_releases() {
         },
         0,
     );
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_off(
         Note {
             channel: 0,
@@ -931,7 +1016,7 @@ fn poly_note_off_releases() {
         0,
     );
 
-    let (_, _, rel, _) = count_by_kind(&h.events);
+    let (_, _, rel, _) = count_by_kind(&h.voice_events);
     assert_eq!(rel, 1);
 
     let ui = h.get_telemetry();
@@ -952,7 +1037,7 @@ fn poly_note_off_unknown_is_noop() {
         },
         0,
     );
-    assert!(h.events.is_empty());
+    assert!(h.voice_events.is_empty());
 }
 
 #[test]
@@ -1153,7 +1238,7 @@ fn mono_no_legato_kills_and_retriggers() {
         0,
     );
 
-    let (trig, _, _, kill) = count_by_kind(&h.events);
+    let (trig, _, _, kill) = count_by_kind(&h.voice_events);
     assert_eq!(kill, 1);
     assert_eq!(trig, 2);
 }
@@ -1223,12 +1308,12 @@ fn mono_legato_updates_instead_of_retriggering() {
         0,
     );
 
-    let (trig, upd, _, kill) = count_by_kind(&h.events);
+    let (trig, upd, _, kill) = count_by_kind(&h.voice_events);
     assert_eq!(trig, 1);
     assert_eq!(upd, 1);
     assert_eq!(kill, 0);
 
-    match &h.events[1] {
+    match &h.voice_events[1] {
         VoiceEvent::Update { pitch, .. } => {
             assert_eq!(*pitch, note_pitch(64));
         }
@@ -1274,7 +1359,7 @@ fn mono_legato_note_off_returns_to_previous() {
     assert_eq!(ui.waiting, 0);
     assert_eq!(ui.releasing, 0);
 
-    match h.events.last().unwrap() {
+    match h.voice_events.last().unwrap() {
         VoiceEvent::Update { pitch, .. } => {
             assert_eq!(*pitch, note_pitch(60));
         }
@@ -1331,7 +1416,7 @@ fn mono_legato_three_notes_unwind() {
         },
         0,
     );
-    match h.events.last().unwrap() {
+    match h.voice_events.last().unwrap() {
         VoiceEvent::Update { pitch, .. } => assert_eq!(*pitch, note_pitch(64)),
         _ => panic!("expected Update"),
     }
@@ -1345,12 +1430,12 @@ fn mono_legato_three_notes_unwind() {
         },
         0,
     );
-    match h.events.last().unwrap() {
+    match h.voice_events.last().unwrap() {
         VoiceEvent::Update { pitch, .. } => assert_eq!(*pitch, note_pitch(60)),
         _ => panic!("expected Update"),
     }
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_off(
         Note {
             channel: 0,
@@ -1360,7 +1445,7 @@ fn mono_legato_three_notes_unwind() {
         },
         0,
     );
-    let (_, _, rel, _) = count_by_kind(&h.events);
+    let (_, _, rel, _) = count_by_kind(&h.voice_events);
     assert!(rel >= 1);
     assert_eq!(h.get_telemetry().playing, 0);
 }
@@ -1389,7 +1474,7 @@ fn note_off_waiting_note_just_removes() {
         },
         0,
     );
-    let before_len = h.events.len();
+    let before_len = h.voice_events.len();
 
     h.handle_note_off(
         Note {
@@ -1401,7 +1486,7 @@ fn note_off_waiting_note_just_removes() {
         0,
     );
 
-    assert_eq!(h.events.len(), before_len);
+    assert_eq!(h.voice_events.len(), before_len);
     assert_eq!(h.get_telemetry().waiting, 0);
 }
 
@@ -1658,7 +1743,7 @@ fn choke_killing_only_note_terminates() {
     assert_eq!(terminated[0].host_id, Some(1));
 }
 
-// ---- choke_all_voices ----
+// ---- reset ----
 
 fn assert_all_voices_free(h: &VoicesHandler) {
     let ui = h.get_telemetry();
@@ -1670,7 +1755,7 @@ fn assert_all_voices_free(h: &VoicesHandler) {
 }
 
 #[test]
-fn choke_all_voices_returns_all_slots_and_terminates() {
+fn reset_returns_all_slots_and_terminates() {
     let mut h = handler(2);
 
     h.handle_note_on(
@@ -1716,7 +1801,7 @@ fn choke_all_voices_returns_all_slots_and_terminates() {
     assert_eq!(ui.killing, 1);
     assert_eq!(ui.waiting, 0);
 
-    h.choke_all_voices();
+    h.reset();
     assert_all_voices_free(&h);
 
     let mut terminated = flush_terminated(&mut h, &[]);
@@ -1731,7 +1816,7 @@ fn choke_all_voices_returns_all_slots_and_terminates() {
 }
 
 #[test]
-fn choke_all_voices_stolen_note_terminates_once() {
+fn reset_stolen_note_terminates_once() {
     let mut h = handler(2);
 
     h.handle_note_on(
@@ -1765,7 +1850,7 @@ fn choke_all_voices_stolen_note_terminates_once() {
     assert_eq!(h.get_telemetry().waiting, 1);
     assert_eq!(h.get_telemetry().killing, 1);
 
-    h.choke_all_voices();
+    h.reset();
     assert_all_voices_free(&h);
 
     let mut terminated = flush_terminated(&mut h, &[]);
@@ -1780,7 +1865,7 @@ fn choke_all_voices_stolen_note_terminates_once() {
 }
 
 #[test]
-fn choke_all_voices_allows_retrigger() {
+fn reset_allows_retrigger() {
     let mut h = handler(4);
 
     h.handle_note_on(
@@ -1793,10 +1878,10 @@ fn choke_all_voices_allows_retrigger() {
         0,
     );
 
-    h.choke_all_voices();
+    h.reset();
     let _ = flush_terminated(&mut h, &[]);
 
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -1810,11 +1895,11 @@ fn choke_all_voices_allows_retrigger() {
     let ui = h.get_telemetry();
     assert_eq!(ui.playing, 1);
     assert_eq!(ui.waiting, 0);
-    assert_eq!(count_by_kind(&h.events).0, 1);
+    assert_eq!(count_by_kind(&h.voice_events).0, 1);
 }
 
 #[test]
-fn choke_all_voices_terminates_waiting_only_note() {
+fn reset_terminates_waiting_only_note() {
     let mut h = handler(1);
 
     h.handle_note_on(
@@ -1842,7 +1927,7 @@ fn choke_all_voices_terminates_waiting_only_note() {
     assert_eq!(h.get_telemetry().waiting, 1);
     assert_eq!(h.get_telemetry().killing, 0);
 
-    h.choke_all_voices();
+    h.reset();
     assert_all_voices_free(&h);
 
     let mut terminated = flush_terminated(&mut h, &[]);
@@ -1852,6 +1937,30 @@ fn choke_all_voices_terminates_waiting_only_note() {
     assert_eq!(terminated[0].host_id, Some(1));
     assert_eq!(terminated[1].note, 64);
     assert_eq!(terminated[1].host_id, Some(2));
+}
+
+#[test]
+fn reset_drops_queued_events_and_chokes_voices() {
+    let mut h = handler(2);
+
+    h.handle_note_on(midi(60), 0);
+    h.voice_events.clear();
+    h.push_note_event(NoteEvent::NoteOn {
+        note: midi(64),
+        offset: 0,
+    });
+
+    h.reset();
+    assert_all_voices_free(&h);
+
+    let mut dispatched = false;
+    h.process(|_| dispatched = true);
+    assert!(!dispatched);
+    assert_all_voices_free(&h);
+
+    let terminated = flush_terminated(&mut h, &[]);
+    assert_eq!(terminated.len(), 1);
+    assert_eq!(terminated[0].note, 60);
 }
 
 #[test]
@@ -1879,7 +1988,7 @@ fn expression_on_playing_note() {
         0.5,
     ));
     assert!(matches!(
-        h.get_events().last(),
+        h.voice_events.last(),
         Some(VoiceEvent::Expression {
             expression: Expression::Pitch,
             offset: 0,
@@ -1941,7 +2050,7 @@ fn expression_on_killing_note() {
         expression,
         offset,
         value,
-    }) = h.get_events().last()
+    }) = h.voice_events.last()
     else {
         panic!("expression on the retriggered note");
     };
@@ -2000,21 +2109,25 @@ fn parked_note_restores_last_poly_modulation() {
 
     h.handle_note_on(voiced(60, 1), 0);
     h.handle_note_on(voiced(64, 2), 0);
-    assert!(h.is_waiting(&voiced(60, 1)));
+    assert!(
+        h.waiting
+            .iter()
+            .any(|parked| parked.note.matches(&voiced(60, 1)))
+    );
 
     h.handle_poly_modulation(0, 1, 1, 0.1);
     h.handle_poly_modulation(0, 1, 2, 0.4);
     h.handle_poly_modulation(3, 1, 3, 0.25);
-    h.clear_events();
+    h.voice_events.clear();
 
     h.handle_note_off(voiced(64, 2), 8);
 
     assert_eq!(
-        restored_poly_mods(h.get_events()),
+        restored_poly_mods(&h.voice_events),
         vec![(0, 0.4), (3, 0.25)]
     );
     assert!(
-        h.get_events().iter().all(
+        h.voice_events.iter().all(
             |event| !matches!(event, VoiceEvent::PolyModulation { offset, .. } if *offset != 8)
         )
     );
@@ -2031,16 +2144,16 @@ fn parked_note_restores_last_expression() {
     assert!(h.handle_expression(voiced(60, 1), Expression::Pitch, 2, 0.5));
     assert!(h.handle_expression(voiced(60, 1), Expression::Pressure, 3, 0.3));
     assert!(
-        h.get_events()
+        h.voice_events
             .iter()
             .all(|event| { !matches!(event, VoiceEvent::Expression { .. }) })
     );
-    h.clear_events();
+    h.voice_events.clear();
 
     h.handle_note_off(voiced(64, 2), 8);
 
     assert_eq!(
-        restored_expressions(h.get_events()),
+        restored_expressions(&h.voice_events),
         vec![(Expression::Pitch, 0.5), (Expression::Pressure, 0.3)]
     );
 }
@@ -2054,12 +2167,12 @@ fn parked_note_restores_controls_from_before_steal() {
     assert!(h.handle_expression(voiced(60, 1), Expression::Pan, 0, -0.4));
 
     h.handle_note_on(voiced(64, 2), 4);
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_off(voiced(64, 2), 8);
 
-    assert_eq!(restored_poly_mods(h.get_events()), vec![(1, 0.2)]);
+    assert_eq!(restored_poly_mods(&h.voice_events), vec![(1, 0.2)]);
     assert_eq!(
-        restored_expressions(h.get_events()),
+        restored_expressions(&h.voice_events),
         vec![(Expression::Pan, -0.4)]
     );
 }
@@ -2072,14 +2185,13 @@ fn parked_controls_survive_pending_poly_mod_clear() {
     h.handle_note_on(voiced(64, 2), 0);
     h.handle_poly_modulation(0, 1, 0, 0.6);
     assert!(h.handle_expression(voiced(60, 1), Expression::Timbre, 0, 0.7));
-    h.clear_pending_poly_modulations();
-    h.clear_events();
+    h.process(|_| {});
 
     h.handle_note_off(voiced(64, 2), 0);
 
-    assert_eq!(restored_poly_mods(h.get_events()), vec![(0, 0.6)]);
+    assert_eq!(restored_poly_mods(&h.voice_events), vec![(0, 0.6)]);
     assert_eq!(
-        restored_expressions(h.get_events()),
+        restored_expressions(&h.voice_events),
         vec![(Expression::Timbre, 0.7)]
     );
 }
@@ -2092,7 +2204,7 @@ fn pending_poly_modulation_before_note_on_keeps_last_value() {
     h.handle_poly_modulation(0, 1, 1, 0.8);
     h.handle_note_on(voiced(60, 1), 4);
 
-    assert_eq!(restored_poly_mods(h.get_events()), vec![(0, 0.8)]);
+    assert_eq!(restored_poly_mods(&h.voice_events), vec![(0, 0.8)]);
 }
 
 #[test]
@@ -2105,12 +2217,16 @@ fn releasing_parked_note_drops_held_controls() {
     assert!(h.handle_expression(voiced(60, 1), Expression::Pitch, 0, 0.2));
 
     h.handle_note_off(voiced(60, 1), 4);
-    assert!(!h.is_waiting(&voiced(60, 1)));
-    h.clear_events();
+    assert!(
+        h.waiting
+            .iter()
+            .all(|parked| !parked.note.matches(&voiced(60, 1)))
+    );
+    h.voice_events.clear();
 
     h.handle_note_on(voiced(60, 1), 8);
-    assert!(restored_poly_mods(h.get_events()).is_empty());
-    assert!(restored_expressions(h.get_events()).is_empty());
+    assert!(restored_poly_mods(&h.voice_events).is_empty());
+    assert!(restored_expressions(&h.voice_events).is_empty());
 }
 
 // ---- DecayingVoice lifecycle ----
@@ -2584,7 +2700,7 @@ fn mono_legato_return_updates_prev_note() {
     );
 
     // The next Reset must glide from note 60 (last sounding), not note 64.
-    h.clear_events();
+    h.voice_events.clear();
     h.handle_note_on(
         Note {
             channel: 0,
@@ -2596,7 +2712,7 @@ fn mono_legato_return_updates_prev_note() {
     );
 
     let reset = h
-        .events
+        .voice_events
         .iter()
         .find_map(|e| match e {
             VoiceEvent::Reset { prev_note, .. } => Some(*prev_note),

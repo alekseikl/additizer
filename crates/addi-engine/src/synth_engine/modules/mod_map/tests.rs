@@ -11,7 +11,7 @@ use crate::synth_engine::{
     stub::AudioEnd,
     synth_module::SynthModule,
     voices::NUM_CHANNELS,
-    voices_handler::{PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
 };
 
 type TestMap = ModMap<Links>;
@@ -134,7 +134,11 @@ fn note(note: u8) -> Note {
 fn triggered_at(offset: usize) -> PlayingVoice {
     let mut handler = VoicesHandler::new(8, false, false);
 
-    handler.handle_note_on(note(60), offset);
+    handler.push_note_event(NoteEvent::NoteOn {
+        note: note(60),
+        offset,
+    });
+    handler.process(|_| {});
 
     let mut playing = PlayingVoices::new();
 

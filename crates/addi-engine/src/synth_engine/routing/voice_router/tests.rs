@@ -15,7 +15,7 @@ use crate::synth_engine::{
     routing_state::RoutingState,
     synth_module::SynthModule,
     voices::{VOICE_BLOCK_LEN, VOICE_BLOCKS},
-    voices_handler::{Note, PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{Note, NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
 };
 
 const SAMPLE_RATE: Smp = 48_000.0;
@@ -254,7 +254,11 @@ fn midi(note: u8) -> Note {
 
 fn note_on_voice(offset: usize) -> PlayingVoice {
     let mut handler = VoicesHandler::new(4, false, false);
-    handler.handle_note_on(midi(60), offset);
+    handler.push_note_event(NoteEvent::NoteOn {
+        note: midi(60),
+        offset,
+    });
+    handler.process(|_| {});
 
     let mut playing = PlayingVoices::new();
     handler.get_playing_voices(&mut playing);

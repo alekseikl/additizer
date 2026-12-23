@@ -11,7 +11,7 @@ use crate::synth_engine::{
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
-    voices_handler::{PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
 };
 
 type TestLfo = Lfo<stub::Links>;
@@ -218,8 +218,12 @@ fn triggered_at(index: usize, offset: usize) -> PlayingVoice {
     let mut handler = VoicesHandler::new(8, false, false);
 
     for i in 0..=index {
-        handler.handle_note_on(note(60 + i as u8), offset);
+        handler.push_note_event(NoteEvent::NoteOn {
+            note: note(60 + i as u8),
+            offset,
+        });
     }
+    handler.process(|_| {});
 
     let mut playing = PlayingVoices::new();
     handler.get_playing_voices(&mut playing);

@@ -291,8 +291,7 @@ impl<E: EngineLinks> SynthEngine<E> {
     }
 
     pub fn reset(&mut self) {
-        self.voices_handler.clear_queued_events();
-        self.voices_handler.choke_all_voices();
+        self.voices_handler.reset();
     }
 
     pub fn set_num_voices(&mut self, num_voices: usize) {
@@ -502,14 +501,14 @@ impl<E: EngineLinks> SynthEngine<E> {
     }
 
     pub fn handle_note_on(&mut self, note: Note, offset: usize) {
-        self.queue_note_event(NoteEvent::NoteOn {
+        self.voices_handler.push_note_event(NoteEvent::NoteOn {
             note,
             offset: self.to_internal_offset(offset),
         });
     }
 
     pub fn handle_note_off(&mut self, note: Note, offset: usize) {
-        self.queue_note_event(NoteEvent::NoteOff {
+        self.voices_handler.push_note_event(NoteEvent::NoteOff {
             note,
             offset: self.to_internal_offset(offset),
         });
@@ -522,26 +521,12 @@ impl<E: EngineLinks> SynthEngine<E> {
         offset: usize, // In-block host-sample offset
         value: Smp,
     ) {
-        self.queue_note_event(NoteEvent::Expression {
+        self.voices_handler.push_note_event(NoteEvent::Expression {
             note,
             expression,
             offset: self.to_internal_offset(offset),
             value,
         });
-    }
-
-    fn queue_note_event(&mut self, event: NoteEvent) {
-        nice_assert_no_alloc::permit_alloc(|| {
-            self.voices_handler.push_queued_event(event);
-        });
-    }
-
-    fn dispatch_voice_events(&mut self) {
-        let events = self.voices_handler.get_events();
-        self.modules
-            .values_mut()
-            .for_each(|m| m.process_events(events));
-        self.voices_handler.clear_events();
     }
 
     pub fn handle_mono_automation(&mut self, param_idx: usize, offset: usize, value: Smp) {
@@ -583,16 +568,18 @@ impl<E: EngineLinks> SynthEngine<E> {
             return;
         }
 
-        self.queue_note_event(NoteEvent::PolyModulation {
-            param_idx,
-            host_id,
-            offset: self.to_internal_offset(offset),
-            value_offset,
-        });
+        self.voices_handler
+            .push_note_event(NoteEvent::PolyModulation {
+                param_idx,
+                host_id,
+                offset: self.to_internal_offset(offset),
+                value_offset,
+            });
     }
 
     pub fn handle_choke(&mut self, note: Note) {
-        self.queue_note_event(NoteEvent::Choke { note });
+        self.voices_handler
+            .push_note_event(NoteEvent::Choke { note });
     }
 
     pub fn handle_ui_events(&mut self) {
@@ -659,15 +646,16 @@ impl<E: EngineLinks> SynthEngine<E> {
             self.block_size
         );
 
-        self.voices_handler.apply_queued_events();
-
         nice_assert_no_alloc::permit_alloc(|| {
             self.handle_ui_events();
         });
 
-        if !self.voices_handler.get_events().is_empty() {
-            self.dispatch_voice_events();
-        }
+        let modules = &mut self.modules;
+        self.voices_handler.process(|events| {
+            modules
+                .values_mut()
+                .for_each(|module| module.process_events(events));
+        });
 
         {
             let mut decaying_voices = DecayingVoices::new();
@@ -743,9 +731,6 @@ impl<E: EngineLinks> SynthEngine<E> {
         if let Some(ModuleHandle::Output(output)) = self.modules.get_mut(&OUTPUT_MODULE_ID) {
             output.read_output(self.oversampling > 1, &mut outputs);
         }
-
-        self.voices_handler.reset_triggers();
-        self.voices_handler.clear_pending_poly_modulations();
     }
 
     fn alloc_module_id(&mut self) -> ModuleId {

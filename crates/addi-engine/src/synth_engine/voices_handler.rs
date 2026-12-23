@@ -215,7 +215,7 @@ pub struct VoicesHandler {
     prev_notes: [Option<u8>; NUM_MIDI_CHANNELS],
     triggers: MonoVoicesLayout<Option<u16>>,
     seq_idx: u32,
-    events: Vec<VoiceEvent>,
+    voice_events: Vec<VoiceEvent>,
     note_events: Vec<NoteEvent>,
     pending_poly_modulations: Vec<PendingPolyModulation>,
 }
@@ -232,31 +232,49 @@ impl VoicesHandler {
             prev_notes: [None; NUM_MIDI_CHANNELS],
             triggers: new_mono_voices_layout(),
             seq_idx: 0,
-            events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
+            voice_events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
             note_events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
             pending_poly_modulations: Vec::with_capacity(64),
         }
     }
 
-    pub fn push_queued_event(&mut self, event: NoteEvent) {
-        self.note_events.push(event);
+    pub fn push_note_event(&mut self, event: NoteEvent) {
+        nice_assert_no_alloc::permit_alloc(|| {
+            self.note_events.push(event);
+        });
     }
 
-    pub fn clear_queued_events(&mut self) {
+    pub fn reset(&mut self) {
         self.note_events.clear();
+
+        for idx in 0..MAX_VOICES {
+            let Some(voice) = self.voices[idx].take() else {
+                continue;
+            };
+
+            self.terminate(&voice);
+        }
+
+        for waiting in self.waiting.drain(..) {
+            self.terminate.push(waiting.note);
+        }
     }
 
-    pub fn apply_queued_events(&mut self) {
+    pub fn process(&mut self, dispatch: impl FnOnce(&[VoiceEvent])) {
+        self.triggers.fill(None);
+        self.pending_poly_modulations.clear();
+
         let mut idx = 0;
         while idx < self.note_events.len() {
             self.apply_queued_event(idx);
             idx += 1;
         }
         self.note_events.clear();
-    }
 
-    pub fn clear_pending_poly_modulations(&mut self) {
-        self.pending_poly_modulations.clear();
+        if !self.voice_events.is_empty() {
+            dispatch(&self.voice_events);
+        }
+        self.voice_events.clear();
     }
 
     fn apply_queued_event(&mut self, idx: usize) {
@@ -298,7 +316,7 @@ impl VoicesHandler {
         }
     }
 
-    pub fn handle_poly_modulation(
+    fn handle_poly_modulation(
         &mut self,
         param_idx: usize,
         host_id: i32,
@@ -501,17 +519,9 @@ impl VoicesHandler {
         }
     }
 
-    pub fn get_events(&self) -> &[VoiceEvent] {
-        &self.events
-    }
-
-    pub fn clear_events(&mut self) {
-        self.events.clear();
-    }
-
     fn push_voice_event(&mut self, event: VoiceEvent) {
         nice_assert_no_alloc::permit_alloc(|| {
-            self.events.push(event);
+            self.voice_events.push(event);
         });
     }
 
@@ -821,11 +831,7 @@ impl VoicesHandler {
         true
     }
 
-    pub fn reset_triggers(&mut self) {
-        self.triggers.fill(None);
-    }
-
-    pub fn handle_note_on(&mut self, note: Note, offset: usize) {
+    fn handle_note_on(&mut self, note: Note, offset: usize) {
         if self.note_on_impl(note, offset, None)
             && let Some(host_id) = note.host_id
         {
@@ -833,7 +839,7 @@ impl VoicesHandler {
         }
     }
 
-    pub fn is_waiting(&self, note: &Note) -> bool {
+    fn is_waiting(&self, note: &Note) -> bool {
         self.waiting
             .iter()
             .any(|waiting| waiting.note.matches(note))
@@ -871,7 +877,7 @@ impl VoicesHandler {
     }
 
     /// Releases `note`. Returns a note that started playing again.
-    pub fn handle_note_off(&mut self, note: Note, offset: usize) -> Option<Note> {
+    fn handle_note_off(&mut self, note: Note, offset: usize) -> Option<Note> {
         let monophonic = self.num_voices == 1;
 
         // A parked note owns its host id, so lifting it terminates that id.
@@ -940,7 +946,7 @@ impl VoicesHandler {
         None
     }
 
-    pub fn handle_choke(&mut self, note: Note) {
+    fn handle_choke(&mut self, note: Note) {
         let voices: SmallVec<[usize; MAX_VOICES]> = self
             .voices
             .iter()
@@ -963,21 +969,7 @@ impl VoicesHandler {
         }
     }
 
-    pub fn choke_all_voices(&mut self) {
-        for idx in 0..MAX_VOICES {
-            let Some(voice) = self.voices[idx].take() else {
-                continue;
-            };
-
-            self.terminate(&voice);
-        }
-
-        for waiting in self.waiting.drain(..) {
-            self.terminate.push(waiting.note);
-        }
-    }
-
-    pub fn handle_expression(
+    fn handle_expression(
         &mut self,
         note: Note,
         expression: Expression,
@@ -1009,7 +1001,7 @@ impl VoicesHandler {
         false
     }
 
-    pub fn voice_idx_for_host_id(&self, host_id: i32) -> SmallVec<[usize; 2]> {
+    fn voice_idx_for_host_id(&self, host_id: i32) -> SmallVec<[usize; 2]> {
         self.voices
             .iter()
             .enumerate()

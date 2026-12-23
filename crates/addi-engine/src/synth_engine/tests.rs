@@ -1,4 +1,4 @@
-use super::{routing_helpers, *};
+use super::{routing_helpers, voices_handler::PlayingVoices, *};
 use crate::{
     automation::NUM_EXT_PARAMS,
     synth_engine::{MAX_CUTOFF, MIN_CUTOFF, from_ms},
@@ -799,8 +799,10 @@ fn restored_voice_receives_pending_poly_modulation() {
     engine.handle_note_off(note(64, 2), 0);
     process_block(&mut engine, 64);
 
-    assert_eq!(engine.voices_handler.voice_idx_for_host_id(1).len(), 1);
-    assert!(engine.voices_handler.voice_idx_for_host_id(2).is_empty());
+    let mut playing = PlayingVoices::new();
+    engine.voices_handler.get_playing_voices(&mut playing);
+    assert_eq!(playing.len(), 1);
+    assert_eq!(playing[0].note(), 60);
 }
 
 #[test]
@@ -852,9 +854,11 @@ fn same_sample_pair_does_not_park_a_held_note() {
     engine.handle_note_off(note(64, 2), 0);
     process_block(&mut engine, 64);
 
-    assert_eq!(engine.voices_handler.voice_idx_for_host_id(1).len(), 1);
-    assert!(engine.voices_handler.voice_idx_for_host_id(2).is_empty());
-    assert!(!engine.voices_handler.is_waiting(&note(60, 1)));
+    let mut playing = PlayingVoices::new();
+    engine.voices_handler.get_playing_voices(&mut playing);
+    assert_eq!(playing.len(), 1);
+    assert_eq!(playing[0].note(), 60);
+    assert_eq!(engine.voices_handler.get_telemetry().waiting, 0);
 }
 
 #[test]
@@ -878,15 +882,16 @@ fn same_sample_parked_note_off_is_cleared_before_restore() {
 
     engine.handle_note_on(note(64, 2), 0);
     process_block(&mut engine, 64);
-    assert!(engine.voices_handler.is_waiting(&note(60, 1)));
+    assert_eq!(engine.voices_handler.get_telemetry().waiting, 1);
 
     engine.handle_note_off(note(64, 2), 0);
     engine.handle_note_off(note(60, 1), 0);
     process_block(&mut engine, 64);
 
-    assert!(engine.voices_handler.voice_idx_for_host_id(1).is_empty());
-    assert!(engine.voices_handler.voice_idx_for_host_id(2).is_empty());
-    assert!(!engine.voices_handler.is_waiting(&note(60, 1)));
+    let mut playing = PlayingVoices::new();
+    engine.voices_handler.get_playing_voices(&mut playing);
+    assert!(playing.is_empty());
+    assert_eq!(engine.voices_handler.get_telemetry().waiting, 0);
     assert_eq!(engine.voices_handler.get_telemetry().playing, 0);
 }
 

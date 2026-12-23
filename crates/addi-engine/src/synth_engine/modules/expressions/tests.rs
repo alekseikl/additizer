@@ -8,7 +8,7 @@ use crate::synth_engine::{
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
-    voices_handler::{PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoices, VoicesHandler},
 };
 
 const SAMPLES: usize = 8;
@@ -231,15 +231,16 @@ fn block_rate_trigger_writes_the_span_edges() {
     audio_module.process_events(&[pressure(0, 0.4)]);
 
     let mut handler = VoicesHandler::new(1, false, false);
-    handler.handle_note_on(
-        Note {
+    handler.push_note_event(NoteEvent::NoteOn {
+        note: Note {
             channel: 0,
             note: 60,
             velocity: 1.0,
             host_id: None,
         },
-        2,
-    );
+        offset: 2,
+    });
+    handler.process(|_| {});
     let mut playing = PlayingVoices::new();
     handler.get_playing_voices(&mut playing);
 
