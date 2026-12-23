@@ -782,7 +782,10 @@ impl<L: MultiEnvelopeLinks> SynthModule for MultiEnvelope<L> {
                         voice.stage = Stage::Trigger(start_level);
                     }
                 }
-                VoiceEvent::Update { .. } | VoiceEvent::Kill { .. } => {}
+                VoiceEvent::Update { .. }
+                | VoiceEvent::Kill { .. }
+                | VoiceEvent::Expression { .. }
+                | VoiceEvent::PolyModulation { .. } => {}
             }
         }
     }

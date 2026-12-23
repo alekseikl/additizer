@@ -401,8 +401,19 @@ impl<L: AutomationLinks> SynthModule for Automation<L> {
 
     fn process_events(&mut self, events: &[VoiceEvent]) {
         for event in events {
-            if let VoiceEvent::Reset { voice_idx, .. } = event {
-                self.voices[*voice_idx].values.clear();
+            match event {
+                VoiceEvent::Reset { voice_idx, .. } => {
+                    self.voices[*voice_idx].values.clear();
+                }
+                VoiceEvent::PolyModulation {
+                    param_idx,
+                    voice_idx,
+                    offset,
+                    value_offset,
+                } => {
+                    self.handle_poly_modulation(*param_idx, *voice_idx, *offset, *value_offset);
+                }
+                _ => {}
             }
         }
     }

@@ -9,7 +9,7 @@ use crate::synth_engine::{
         MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams, data_types_compatible,
     },
     synth_module::SynthModule,
-    voices_handler::{DecayingVoices, PlayingVoices, VoicesHandler},
+    voices_handler::{DecayingVoices, NoteEvent, PlayingVoices, VoicesHandler},
 };
 
 pub use buffer::{
@@ -46,8 +46,8 @@ pub use modules::{
 };
 pub(crate) use nth_element::NthElement;
 pub use routing::{
-    AUDIO_TO_UI_RING_CAPACITY, DataType, Expression, ExpressionEvent, Input, InputId, InputSource,
-    LevelType, MIN_MODULE_ID, MixType, ModuleId, OUTPUT_LEVEL, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
+    AUDIO_TO_UI_RING_CAPACITY, DataType, Expression, Input, InputId, InputSource, LevelType,
+    MIN_MODULE_ID, MixType, ModuleId, OUTPUT_LEVEL, OUTPUT_MODULE_ID, PITCH_MODULE_ID,
     UI_TO_AUDIO_RING_CAPACITY, Units, VoiceEvent,
 };
 pub use smooth::{SmoothedSampleParams, Smoother};
@@ -104,14 +104,6 @@ const BASE_BLOCK_SIZE: usize = 128;
 type ModulesMap<E> = FxHashMap<ModuleId, ModuleHandle<E>>;
 pub type RoutingMap = FxHashMap<InputId, InputSource>;
 
-#[derive(Clone, Copy)]
-struct PendingPolyModulation {
-    param_idx: usize,
-    host_id: i32,
-    offset: usize,
-    value_offset: Smp,
-}
-
 pub struct SynthEngine<E: EngineLinks = stub::StubLinks> {
     next_id: ModuleId,
     host_sample_rate: f32,
@@ -125,7 +117,6 @@ pub struct SynthEngine<E: EngineLinks = stub::StubLinks> {
     audio_end: E::AudioEnd,
     ui_end: Option<E::UiEnd>,
     outputs_arena: OutputsArena,
-    pending_poly_modulations: Vec<PendingPolyModulation>,
 }
 
 impl<E: EngineLinks> SynthEngine<E> {
@@ -162,7 +153,6 @@ impl<E: EngineLinks> SynthEngine<E> {
             audio_end,
             ui_end,
             outputs_arena: OutputsArena::new(buffer_size),
-            pending_poly_modulations: Vec::with_capacity(64),
         };
 
         engine.modules.insert(
@@ -301,6 +291,7 @@ impl<E: EngineLinks> SynthEngine<E> {
     }
 
     pub fn reset(&mut self) {
+        self.voices_handler.clear_queued_events();
         self.voices_handler.choke_all_voices();
     }
 
@@ -511,37 +502,17 @@ impl<E: EngineLinks> SynthEngine<E> {
     }
 
     pub fn handle_note_on(&mut self, note: Note, offset: usize) {
-        let offset = self.to_internal_offset(offset);
-
-        self.voices_handler.handle_note_on(note, offset);
-        self.dispatch_voice_events();
-
-        if let Some(host_id) = note.host_id {
-            self.apply_pending_poly_modulations(host_id);
-        }
+        self.queue_note_event(NoteEvent::NoteOn {
+            note,
+            offset: self.to_internal_offset(offset),
+        });
     }
 
     pub fn handle_note_off(&mut self, note: Note, offset: usize) {
-        let offset = self.to_internal_offset(offset);
-
-        let restored_host_id = self
-            .voices_handler
-            .handle_note_off(note, offset)
-            .and_then(|restored| restored.host_id);
-
-        self.dispatch_voice_events();
-
-        if let Some(host_id) = restored_host_id {
-            self.apply_pending_poly_modulations(host_id);
-        }
-    }
-
-    fn dispatch_voice_events(&mut self) {
-        let events = self.voices_handler.get_events();
-        self.modules
-            .values_mut()
-            .for_each(|m| m.process_events(events));
-        self.voices_handler.clear_events();
+        self.queue_note_event(NoteEvent::NoteOff {
+            note,
+            offset: self.to_internal_offset(offset),
+        });
     }
 
     pub fn handle_note_expression(
@@ -551,18 +522,26 @@ impl<E: EngineLinks> SynthEngine<E> {
         offset: usize, // In-block host-sample offset
         value: Smp,
     ) {
-        let offset = self.to_internal_offset(offset);
+        self.queue_note_event(NoteEvent::Expression {
+            note,
+            expression,
+            offset: self.to_internal_offset(offset),
+            value,
+        });
+    }
 
-        if let Some(event) = self
-            .voices_handler
-            .handle_expression(note, expression, offset, value)
-        {
-            self.modules.values_mut().for_each(|m| {
-                if let ModuleHandle::Expressions(module) = m {
-                    module.process_expression(&event);
-                }
-            });
-        }
+    fn queue_note_event(&mut self, event: NoteEvent) {
+        nice_assert_no_alloc::permit_alloc(|| {
+            self.voices_handler.push_queued_event(event);
+        });
+    }
+
+    fn dispatch_voice_events(&mut self) {
+        let events = self.voices_handler.get_events();
+        self.modules
+            .values_mut()
+            .for_each(|m| m.process_events(events));
+        self.voices_handler.clear_events();
     }
 
     pub fn handle_mono_automation(&mut self, param_idx: usize, offset: usize, value: Smp) {
@@ -604,60 +583,16 @@ impl<E: EngineLinks> SynthEngine<E> {
             return;
         }
 
-        let voice_indices = self.voices_handler.voice_idx_for_host_id(host_id);
-        if voice_indices.is_empty() {
-            self.pending_poly_modulations.push(PendingPolyModulation {
-                param_idx,
-                host_id,
-                offset,
-                value_offset,
-            });
-            return;
-        }
-
-        for voice_idx in voice_indices {
-            self.apply_poly_modulation(param_idx, voice_idx, offset, value_offset);
-        }
-    }
-
-    fn apply_pending_poly_modulations(&mut self, host_id: i32) {
-        let voice_indices = self.voices_handler.voice_idx_for_host_id(host_id);
-        if voice_indices.is_empty() {
-            return;
-        }
-
-        let mut pending = std::mem::take(&mut self.pending_poly_modulations);
-        for event in pending.extract_if(.., |event| event.host_id == host_id) {
-            for &voice_idx in &voice_indices {
-                self.apply_poly_modulation(
-                    event.param_idx,
-                    voice_idx,
-                    event.offset,
-                    event.value_offset,
-                );
-            }
-        }
-        self.pending_poly_modulations = pending;
-    }
-
-    fn apply_poly_modulation(
-        &mut self,
-        param_idx: usize,
-        voice_idx: usize,
-        offset: usize,
-        value_offset: Smp,
-    ) {
-        let offset = self.to_internal_offset(offset);
-
-        self.modules.values_mut().for_each(|m| {
-            if let ModuleHandle::Automation(module) = m {
-                module.handle_poly_modulation(param_idx, voice_idx, offset, value_offset);
-            }
+        self.queue_note_event(NoteEvent::PolyModulation {
+            param_idx,
+            host_id,
+            offset: self.to_internal_offset(offset),
+            value_offset,
         });
     }
 
     pub fn handle_choke(&mut self, note: Note) {
-        self.voices_handler.handle_choke(note);
+        self.queue_note_event(NoteEvent::Choke { note });
     }
 
     pub fn handle_ui_events(&mut self) {
@@ -723,6 +658,8 @@ impl<E: EngineLinks> SynthEngine<E> {
             "host block of {samples} samples is outside 1..={}",
             self.block_size
         );
+
+        self.voices_handler.apply_queued_events();
 
         nice_assert_no_alloc::permit_alloc(|| {
             self.handle_ui_events();
@@ -808,7 +745,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         }
 
         self.voices_handler.reset_triggers();
-        self.pending_poly_modulations.clear();
+        self.voices_handler.clear_pending_poly_modulations();
     }
 
     fn alloc_module_id(&mut self) -> ModuleId {

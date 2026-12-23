@@ -39,6 +39,7 @@ fn count_by_kind(events: &[VoiceEvent]) -> (usize, usize, usize, usize) {
             VoiceEvent::Update { .. } => upd += 1,
             VoiceEvent::Release { .. } => rel += 1,
             VoiceEvent::Kill { .. } => kill += 1,
+            VoiceEvent::Expression { .. } | VoiceEvent::PolyModulation { .. } => {}
         }
     }
     (trig, upd, rel, kill)
@@ -663,10 +664,16 @@ fn expression_and_choke_ignore_host_id() {
 
     h.handle_note_on(voiced(60, 1), 0);
 
-    let event = h
-        .handle_expression(voiced(60, 2), Expression::Pitch, 3, 0.25)
-        .expect("expression");
-    assert_eq!(event.voice_idx, 0);
+    assert!(h.handle_expression(voiced(60, 2), Expression::Pitch, 3, 0.25));
+    assert!(matches!(
+        h.get_events().last(),
+        Some(VoiceEvent::Expression {
+            voice_idx: 0,
+            expression: Expression::Pitch,
+            offset: 3,
+            value: 0.25,
+        })
+    ));
 
     h.handle_choke(voiced(60, 2));
 
@@ -716,10 +723,7 @@ fn expression_and_choke_match_channel_and_key() {
 
     h.handle_note_on(voiced(60, 1), 0);
 
-    assert!(
-        h.handle_expression(midi(60), Expression::Pitch, 0, 0.5)
-            .is_some()
-    );
+    assert!(h.handle_expression(midi(60), Expression::Pitch, 0, 0.5));
 
     h.handle_choke(midi(60));
     assert_eq!(h.get_telemetry().playing, 0);
@@ -1863,23 +1867,26 @@ fn expression_on_playing_note() {
         },
         0,
     );
-    let event = h
-        .handle_expression(
-            Note {
-                channel: 0,
-                note: 60,
-                velocity: 0.0,
-                host_id: None,
-            },
-            Expression::Pitch,
-            0,
-            0.5,
-        )
-        .expect("expression on playing note");
-
-    assert_eq!(event.expression, Expression::Pitch);
-    assert_eq!(event.offset, 0);
-    assert_eq!(event.value, 0.5);
+    assert!(h.handle_expression(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 0.0,
+            host_id: None,
+        },
+        Expression::Pitch,
+        0,
+        0.5,
+    ));
+    assert!(matches!(
+        h.get_events().last(),
+        Some(VoiceEvent::Expression {
+            expression: Expression::Pitch,
+            offset: 0,
+            value: 0.5,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -1906,20 +1913,17 @@ fn expression_on_releasing_note() {
     );
     assert_eq!(h.get_telemetry().releasing, 1);
 
-    assert!(
-        h.handle_expression(
-            Note {
-                channel: 0,
-                note: 60,
-                velocity: 0.0,
-                host_id: None,
-            },
-            Expression::Pressure,
-            0,
-            0.3,
-        )
-        .is_none()
-    );
+    assert!(!h.handle_expression(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 0.0,
+            host_id: None,
+        },
+        Expression::Pressure,
+        0,
+        0.3,
+    ));
 }
 
 #[test]
@@ -1931,36 +1935,37 @@ fn expression_on_killing_note() {
     h.handle_note_on(voiced(60, 2), 0);
     assert_eq!(h.get_telemetry().killing, 1);
 
-    let event = h
-        .handle_expression(midi(60), Expression::Pitch, 4, 0.7)
-        .expect("expression on the retriggered note");
-    assert_eq!(event.expression, Expression::Pitch);
-    assert_eq!(event.offset, 4);
-    assert_eq!(event.value, 0.7);
-    assert!(matches!(
-        h.voices[event.voice_idx].unwrap().phase,
-        Phase::NoteOn
-    ));
+    assert!(h.handle_expression(midi(60), Expression::Pitch, 4, 0.7));
+    let Some(VoiceEvent::Expression {
+        voice_idx,
+        expression,
+        offset,
+        value,
+    }) = h.get_events().last()
+    else {
+        panic!("expression on the retriggered note");
+    };
+    assert_eq!(*expression, Expression::Pitch);
+    assert_eq!(*offset, 4);
+    assert_eq!(*value, 0.7);
+    assert!(matches!(h.voices[*voice_idx].unwrap().phase, Phase::NoteOn));
 }
 
 #[test]
 fn expression_on_unknown_note_is_noop() {
     let mut h = handler(4);
 
-    assert!(
-        h.handle_expression(
-            Note {
-                channel: 0,
-                note: 60,
-                velocity: 0.0,
-                host_id: None,
-            },
-            Expression::Gain,
-            0,
-            0.5,
-        )
-        .is_none()
-    );
+    assert!(!h.handle_expression(
+        Note {
+            channel: 0,
+            note: 60,
+            velocity: 0.0,
+            host_id: None,
+        },
+        Expression::Gain,
+        0,
+        0.5,
+    ));
 }
 
 // ---- DecayingVoice lifecycle ----

@@ -796,20 +796,98 @@ fn restored_voice_receives_pending_poly_modulation() {
     engine.handle_note_on(note(60, 1), 0);
     engine.handle_note_on(note(64, 2), 0);
     engine.handle_poly_modulation(0, 1, 0, 0.25);
-    assert!(
-        engine
-            .pending_poly_modulations
-            .iter()
-            .any(|event| event.host_id == 1)
+    engine.handle_note_off(note(64, 2), 0);
+    process_block(&mut engine, 64);
+
+    assert_eq!(engine.voices_handler.voice_idx_for_host_id(1).len(), 1);
+    assert!(engine.voices_handler.voice_idx_for_host_id(2).is_empty());
+}
+
+#[test]
+fn same_sample_note_on_off_pair_is_dropped() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
     );
+    let note = Note {
+        channel: 0,
+        note: 60,
+        velocity: 1.0,
+        host_id: None,
+    };
+
+    engine.handle_note_on(note, 0);
+    engine.handle_note_off(note, 0);
+    let (left, right) = process_block(&mut engine, 64);
+
+    assert!(rms(&left) < 1e-6);
+    assert!(rms(&right) < 1e-6);
+    assert_eq!(engine.voices_handler.get_telemetry().playing, 0);
+    assert_eq!(engine.voices_handler.get_telemetry().releasing, 0);
+}
+
+#[test]
+fn same_sample_pair_does_not_park_a_held_note() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    let note = |key: u8, host_id: i32| Note {
+        channel: 0,
+        note: key,
+        velocity: 1.0,
+        host_id: Some(host_id),
+    };
+
+    engine.handle_note_on(note(60, 1), 0);
+    process_block(&mut engine, 64);
+
+    engine.handle_note_on(note(64, 2), 0);
+    engine.handle_note_off(note(64, 2), 0);
+    process_block(&mut engine, 64);
+
+    assert_eq!(engine.voices_handler.voice_idx_for_host_id(1).len(), 1);
+    assert!(engine.voices_handler.voice_idx_for_host_id(2).is_empty());
+    assert!(!engine.voices_handler.is_waiting(&note(60, 1)));
+}
+
+#[test]
+fn same_sample_parked_note_off_is_cleared_before_restore() {
+    let mut engine = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    let note = |key: u8, host_id: i32| Note {
+        channel: 0,
+        note: key,
+        velocity: 1.0,
+        host_id: Some(host_id),
+    };
+
+    engine.handle_note_on(note(60, 1), 0);
+    process_block(&mut engine, 64);
+
+    engine.handle_note_on(note(64, 2), 0);
+    process_block(&mut engine, 64);
+    assert!(engine.voices_handler.is_waiting(&note(60, 1)));
 
     engine.handle_note_off(note(64, 2), 0);
-    assert!(
-        engine
-            .pending_poly_modulations
-            .iter()
-            .all(|event| event.host_id != 1)
-    );
+    engine.handle_note_off(note(60, 1), 0);
+    process_block(&mut engine, 64);
+
+    assert!(engine.voices_handler.voice_idx_for_host_id(1).is_empty());
+    assert!(engine.voices_handler.voice_idx_for_host_id(2).is_empty());
+    assert!(!engine.voices_handler.is_waiting(&note(60, 1)));
+    assert_eq!(engine.voices_handler.get_telemetry().playing, 0);
 }
 
 #[test]

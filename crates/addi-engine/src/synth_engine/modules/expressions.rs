@@ -20,8 +20,8 @@ use crate::{
             MonoVoicesLayout, ValueBuffer, VoicesLayout, new_mono_voices_layout_with, zero_buffer,
         },
         routing::{
-            ControlRouterType, DataType, ExpressionEvent, InputMeta, ProcessContext, RouterFactory,
-            SamplesOutput, Units, VoiceEvent, VoiceRouter, VoiceTarget,
+            ControlRouterType, DataType, InputMeta, ProcessContext, RouterFactory, SamplesOutput,
+            Units, VoiceEvent, VoiceRouter, VoiceTarget,
         },
         synth_module::SynthModule,
         voices::RIGHT_CHANNEL,
@@ -190,15 +190,21 @@ impl<L: ExpressionsLinks> Expressions<L> {
         }
     }
 
-    pub fn process_expression(&mut self, e: &ExpressionEvent) {
-        if e.expression != self.params.expression {
+    fn process_expression(
+        &mut self,
+        voice_idx: usize,
+        expression: Expression,
+        offset: usize,
+        value: Smp,
+    ) {
+        if expression != self.params.expression {
             return;
         }
 
-        let voice = &mut self.mono_voices[e.voice_idx];
-        let value = Self::transform_value(e.expression, e.value);
+        let voice = &mut self.mono_voices[voice_idx];
+        let value = Self::transform_value(expression, value);
 
-        voice.values.set(value, e.offset);
+        voice.values.set(value, offset);
     }
 
     fn process_voice(
@@ -358,6 +364,14 @@ impl<L: ExpressionsLinks> SynthModule for Expressions<L> {
                         *velocity,
                         *offset,
                     );
+                }
+                VoiceEvent::Expression {
+                    voice_idx,
+                    expression,
+                    offset,
+                    value,
+                } => {
+                    self.process_expression(*voice_idx, *expression, *offset, *value);
                 }
                 _ => (),
             }

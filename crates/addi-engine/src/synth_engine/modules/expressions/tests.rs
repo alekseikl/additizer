@@ -1,7 +1,7 @@
 use super::*;
 use crate::synth_engine::{
-    DataType, EngineConfig, EngineParams, ExpressionEvent, HostTimeline, Input, LinkConfig,
-    ModuleConfig, ModuleHandle, ModuleId, Note, PlayingVoice, ProcessContext, ProcessParams,
+    DataType, EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig,
+    ModuleHandle, ModuleId, Note, PlayingVoice, ProcessContext, ProcessParams,
     SmoothedSampleParams, SynthEngine, Units,
     amplifier::AmplifierConfig,
     routing::OutputsArena,
@@ -61,12 +61,12 @@ fn pitch_is_written_in_octaves() {
     let mut arena = OutputsArena::new(SAMPLES);
     arena.allocate_slot(&mut module);
 
-    module.process_expression(&ExpressionEvent {
+    module.process_events(&[VoiceEvent::Expression {
         voice_idx: 0,
         expression: Expression::Pitch,
         offset: 0,
         value: 12.0,
-    });
+    }]);
     render(&mut module, &mut arena);
 
     let slot = module.output_slot();
@@ -90,12 +90,12 @@ fn smooth_slews_toward_the_expression_value() {
     let mut arena = OutputsArena::new(SAMPLES);
     arena.allocate_slot(&mut module);
 
-    module.process_expression(&ExpressionEvent {
+    module.process_events(&[VoiceEvent::Expression {
         voice_idx: 0,
         expression: Expression::Pressure,
         offset: 0,
         value: 1.0,
-    });
+    }]);
     render(&mut module, &mut arena);
 
     let slot = module.output_slot();
@@ -118,8 +118,8 @@ fn sanitize_clamps_smooth() {
     assert_eq!(config.smooth, MAX_SMOOTH);
 }
 
-fn pressure(offset: usize, value: Smp) -> ExpressionEvent {
-    ExpressionEvent {
+fn pressure(offset: usize, value: Smp) -> VoiceEvent {
+    VoiceEvent::Expression {
         voice_idx: 0,
         expression: Expression::Pressure,
         offset,
@@ -166,8 +166,8 @@ fn block_rate_matches_audio_rate_at_edges() {
     assert!(!block_module.needs_audio_rate);
     assert!(audio_module.needs_audio_rate);
 
-    block_module.process_expression(&pressure(0, 0.5));
-    audio_module.process_expression(&pressure(0, 0.5));
+    block_module.process_events(&[pressure(0, 0.5)]);
+    audio_module.process_events(&[pressure(0, 0.5)]);
 
     let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
     let block_slot = block_module.output_slot();
@@ -179,8 +179,8 @@ fn block_rate_matches_audio_rate_at_edges() {
     );
     assert_eq!(block_arena.sample_buffer(block_slot, 1, 0)[0], 0.5);
 
-    block_module.process_expression(&pressure(3, 1.0));
-    audio_module.process_expression(&pressure(3, 1.0));
+    block_module.process_events(&[pressure(3, 1.0)]);
+    audio_module.process_events(&[pressure(3, 1.0)]);
 
     let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
 
@@ -207,8 +207,8 @@ fn block_rate_skips_smoothing() {
     let mut audio_module = Expressions::from_config(&config, SAMPLES);
 
     audio_module.set_needs_audio_rate(true);
-    block_module.process_expression(&pressure(0, 1.0));
-    audio_module.process_expression(&pressure(0, 1.0));
+    block_module.process_events(&[pressure(0, 1.0)]);
+    audio_module.process_events(&[pressure(0, 1.0)]);
 
     let (block_arena, audio_arena) = render_pair(&mut block_module, &mut audio_module);
     let block_buf = block_arena.sample_buffer(block_module.output_slot(), 0, 0);
@@ -227,8 +227,8 @@ fn block_rate_trigger_writes_the_span_edges() {
     let mut audio_module = pressure_module();
 
     audio_module.set_needs_audio_rate(true);
-    block_module.process_expression(&pressure(0, 0.4));
-    audio_module.process_expression(&pressure(0, 0.4));
+    block_module.process_events(&[pressure(0, 0.4)]);
+    audio_module.process_events(&[pressure(0, 0.4)]);
 
     let mut handler = VoicesHandler::new(1, false, false);
     handler.handle_note_on(

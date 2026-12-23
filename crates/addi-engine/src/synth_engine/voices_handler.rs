@@ -4,14 +4,14 @@ use crate::synth_engine::{
     Expression, Smp,
     buffer::{MonoVoicesLayout, new_mono_voices_layout},
     note_to_pitch,
-    routing::{ExpressionEvent, PrevNote, VoiceEvent},
+    routing::{PrevNote, VoiceEvent},
     voices::{AVAILABLE_VOICES, MAX_VOICES, VOICE_BLOCK_LEN},
 };
 
 pub const BAND_LIMIT_FREQUENCY: Smp = 24_000.0;
 const NUM_MIDI_CHANNELS: usize = 16;
 const MAX_MIDI_CHANNEL: u8 = NUM_MIDI_CHANNELS as u8 - 1;
-const MAX_NOTE_EVENTS: usize = MAX_VOICES * 4;
+const NOTE_EVENT_QUEUE_CAPACITY: usize = 256;
 
 const _: () = assert!(MAX_VOICES <= u8::MAX as usize);
 
@@ -27,6 +27,42 @@ impl Note {
     fn matches(&self, event: &Self) -> bool {
         self.channel == event.channel && self.note == event.note
     }
+}
+
+#[derive(Clone, Copy)]
+pub enum NoteEvent {
+    Dropped,
+    NoteOn {
+        note: Note,
+        offset: usize,
+    },
+    NoteOff {
+        note: Note,
+        offset: usize,
+    },
+    Expression {
+        note: Note,
+        expression: Expression,
+        offset: usize,
+        value: Smp,
+    },
+    PolyModulation {
+        param_idx: usize,
+        host_id: i32,
+        offset: usize,
+        value_offset: Smp,
+    },
+    Choke {
+        note: Note,
+    },
+}
+
+#[derive(Clone, Copy)]
+struct PendingPolyModulation {
+    param_idx: usize,
+    host_id: i32,
+    offset: usize,
+    value_offset: Smp,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,6 +166,8 @@ pub struct VoicesHandler {
     triggers: MonoVoicesLayout<Option<u16>>,
     seq_idx: u32,
     events: Vec<VoiceEvent>,
+    note_events: Vec<NoteEvent>,
+    pending_poly_modulations: Vec<PendingPolyModulation>,
 }
 
 impl VoicesHandler {
@@ -144,7 +182,181 @@ impl VoicesHandler {
             prev_notes: [None; NUM_MIDI_CHANNELS],
             triggers: new_mono_voices_layout(),
             seq_idx: 0,
-            events: Vec::with_capacity(MAX_NOTE_EVENTS),
+            events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
+            note_events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
+            pending_poly_modulations: Vec::with_capacity(64),
+        }
+    }
+
+    pub fn push_queued_event(&mut self, event: NoteEvent) {
+        self.note_events.push(event);
+    }
+
+    pub fn clear_queued_events(&mut self) {
+        self.note_events.clear();
+    }
+
+    pub fn apply_queued_events(&mut self) {
+        let mut idx = 0;
+        while idx < self.note_events.len() {
+            self.apply_queued_event(idx);
+            idx += 1;
+        }
+        self.note_events.clear();
+    }
+
+    pub fn clear_pending_poly_modulations(&mut self) {
+        self.pending_poly_modulations.clear();
+    }
+
+    fn apply_queued_event(&mut self, idx: usize) {
+        match self.note_events[idx] {
+            NoteEvent::Dropped => {}
+            NoteEvent::NoteOn { note, offset } => {
+                if !self.is_held(&note)
+                    && let Some(off_idx) =
+                        self.matching_same_sample_note_off(idx + 1, &note, offset)
+                {
+                    self.note_events[idx] = NoteEvent::Dropped;
+                    self.note_events[off_idx] = NoteEvent::Dropped;
+                    self.terminate_note(note);
+                } else {
+                    self.handle_note_on(note, offset);
+                    if let Some(host_id) = note.host_id {
+                        self.take_pending_poly_modulations(host_id);
+                    }
+                }
+            }
+            NoteEvent::NoteOff { note, offset } => {
+                self.clear_parked_notes_released_at(idx + 1, &note, offset);
+                if let Some(restored) = self.handle_note_off(note, offset)
+                    && let Some(host_id) = restored.host_id
+                {
+                    self.take_pending_poly_modulations(host_id);
+                }
+            }
+            NoteEvent::Expression {
+                note,
+                expression,
+                offset,
+                value,
+            } => {
+                self.handle_expression(note, expression, offset, value);
+            }
+            NoteEvent::PolyModulation {
+                param_idx,
+                host_id,
+                offset,
+                value_offset,
+            } => self.queue_or_emit_poly_modulation(param_idx, host_id, offset, value_offset),
+            NoteEvent::Choke { note } => {
+                self.handle_choke(note);
+            }
+        }
+    }
+
+    fn queue_or_emit_poly_modulation(
+        &mut self,
+        param_idx: usize,
+        host_id: i32,
+        offset: usize,
+        value_offset: Smp,
+    ) {
+        let voice_indices = self.voice_idx_for_host_id(host_id);
+        if voice_indices.is_empty() {
+            self.pending_poly_modulations.push(PendingPolyModulation {
+                param_idx,
+                host_id,
+                offset,
+                value_offset,
+            });
+            return;
+        }
+
+        for voice_idx in voice_indices {
+            self.push_voice_event(VoiceEvent::PolyModulation {
+                param_idx,
+                voice_idx,
+                offset,
+                value_offset,
+            });
+        }
+    }
+
+    fn take_pending_poly_modulations(&mut self, host_id: i32) {
+        let voice_indices = self.voice_idx_for_host_id(host_id);
+        if voice_indices.is_empty() {
+            return;
+        }
+
+        let mut pending = std::mem::take(&mut self.pending_poly_modulations);
+        for event in pending.extract_if(.., |event| event.host_id == host_id) {
+            for &voice_idx in &voice_indices {
+                self.push_voice_event(VoiceEvent::PolyModulation {
+                    param_idx: event.param_idx,
+                    voice_idx,
+                    offset: event.offset,
+                    value_offset: event.value_offset,
+                });
+            }
+        }
+        self.pending_poly_modulations = pending;
+    }
+
+    fn matching_same_sample_note_off(
+        &self,
+        start: usize,
+        note: &Note,
+        offset: usize,
+    ) -> Option<usize> {
+        for (idx, event) in self.note_events.iter().enumerate().skip(start) {
+            match event {
+                NoteEvent::NoteOn {
+                    note: other,
+                    offset: other_offset,
+                } if other.matches(note) && *other_offset == offset => {
+                    return None;
+                }
+                NoteEvent::NoteOff {
+                    note: other,
+                    offset: other_offset,
+                } if other.matches(note) => {
+                    return (*other_offset == offset).then_some(idx);
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn queued_note_off_at(&self, start: usize, note: &Note, offset: usize) -> Option<usize> {
+        self.note_events
+            .iter()
+            .enumerate()
+            .skip(start)
+            .find_map(|(idx, event)| match event {
+                NoteEvent::NoteOff {
+                    note: other,
+                    offset: other_offset,
+                } if other.matches(note) && *other_offset == offset => Some(idx),
+                _ => None,
+            })
+    }
+
+    /// Drop parked notes that are released on this sample before a playing note-off
+    /// would restore them and enqueue voice events.
+    fn clear_parked_notes_released_at(&mut self, start: usize, note: &Note, offset: usize) {
+        if self.is_waiting(note) {
+            return;
+        }
+
+        while let Some(candidate) = self.restore_candidate(note) {
+            let Some(off_idx) = self.queued_note_off_at(start, &candidate, offset) else {
+                break;
+            };
+
+            self.note_events[off_idx] = NoteEvent::Dropped;
+            self.handle_note_off(candidate, offset);
         }
     }
 
@@ -156,6 +368,12 @@ impl VoicesHandler {
         self.events.clear();
     }
 
+    fn push_voice_event(&mut self, event: VoiceEvent) {
+        nice_assert_no_alloc::permit_alloc(|| {
+            self.events.push(event);
+        });
+    }
+
     fn push_reset(
         &mut self,
         voice_idx: usize,
@@ -164,7 +382,7 @@ impl VoicesHandler {
         note: Note,
         offset: usize,
     ) {
-        self.events.push(VoiceEvent::Reset {
+        self.push_voice_event(VoiceEvent::Reset {
             voice_idx,
             replaced_voice_idx: replaced_idx,
             prev_note,
@@ -175,7 +393,7 @@ impl VoicesHandler {
     }
 
     fn push_update(&mut self, voice_idx: usize, note: Note, offset: usize) {
-        self.events.push(VoiceEvent::Update {
+        self.push_voice_event(VoiceEvent::Update {
             voice_idx,
             pitch: note_to_pitch(note.note as f32),
             velocity: note.velocity,
@@ -184,7 +402,7 @@ impl VoicesHandler {
     }
 
     fn push_release(&mut self, voice_idx: usize, velocity: Smp, offset: usize) {
-        self.events.push(VoiceEvent::Release {
+        self.push_voice_event(VoiceEvent::Release {
             voice_idx,
             velocity,
             offset,
@@ -192,7 +410,7 @@ impl VoicesHandler {
     }
 
     fn push_kill(&mut self, voice_idx: usize, offset: usize) {
-        self.events.push(VoiceEvent::Kill { voice_idx, offset });
+        self.push_voice_event(VoiceEvent::Kill { voice_idx, offset });
     }
 
     /// Prefer a free slot in a block that already holds a voice, so its lanes stay occupied.
@@ -469,6 +687,41 @@ impl VoicesHandler {
         self.note_on_impl(note, offset, None);
     }
 
+    pub fn is_waiting(&self, note: &Note) -> bool {
+        self.waiting.iter().any(|waiting| waiting.matches(note))
+    }
+
+    fn is_held(&self, note: &Note) -> bool {
+        self.is_waiting(note) || self.has_slot_with_note(Phase::NoteOn, note)
+    }
+
+    fn terminate_note(&mut self, note: Note) {
+        if note.host_id.is_some() {
+            self.terminate.push(note);
+        }
+    }
+
+    /// Parked note that `handle_note_off` would start again after releasing `note`.
+    fn restore_candidate(&self, note: &Note) -> Option<Note> {
+        if self.is_waiting(note) {
+            return None;
+        }
+
+        let (_, playing) = self.slot_with_note(Phase::NoteOn, note)?;
+        let channel = playing.note.channel;
+        let monophonic = self.num_voices == 1;
+
+        if monophonic {
+            self.waiting
+                .iter()
+                .rev()
+                .find(|waiting| waiting.channel == channel)
+                .copied()
+        } else {
+            self.waiting.last().copied()
+        }
+    }
+
     /// Releases `note`. Returns a note that started playing again, so pending modulation for its
     /// host id can be applied.
     pub fn handle_note_off(&mut self, note: Note, offset: usize) -> Option<Note> {
@@ -572,15 +825,18 @@ impl VoicesHandler {
         expression: Expression,
         offset: usize,
         value: Smp,
-    ) -> Option<ExpressionEvent> {
-        let (voice_idx, _) = self.slot_with_note(Phase::NoteOn, &note)?;
+    ) -> bool {
+        let Some((voice_idx, _)) = self.slot_with_note(Phase::NoteOn, &note) else {
+            return false;
+        };
 
-        Some(ExpressionEvent {
+        self.push_voice_event(VoiceEvent::Expression {
             voice_idx,
             expression,
             offset,
             value,
-        })
+        });
+        true
     }
 
     pub fn voice_idx_for_host_id(&self, host_id: i32) -> SmallVec<[usize; 2]> {
