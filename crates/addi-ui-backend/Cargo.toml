@@ -12,6 +12,7 @@ auto_impl = { workspace = true }
 directories = "6.0.0"
 enum_dispatch = { workspace = true }
 parking_lot = { workspace = true, features = ["serde"] }
+rand_pcg = "0.10.2"
 rtrb = "0.4.0"
 rustc-hash = { workspace = true }
 serde = { workspace = true, features = ["rc"] }

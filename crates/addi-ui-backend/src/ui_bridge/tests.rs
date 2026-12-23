@@ -401,7 +401,7 @@ fn harmonic_editor_adds_edits_and_saves_the_same_frames_as_the_engine() {
     let mut editor = HarmonicEditor::<crate::links::harmonic_editor::Links>::new(1);
     let mut bridge = HarmonicEditorUiBridge::try_new(&mut editor).unwrap();
 
-    assert_eq!(bridge.config().frames.len(), 1);
+    assert_eq!(bridge.frame_count(), 1);
     assert!(bridge.add_frame());
     bridge.set_edit_frame(1);
     bridge.set_harmonic(2, StereoSample::splat(0.25));
@@ -412,7 +412,7 @@ fn harmonic_editor_adds_edits_and_saves_the_same_frames_as_the_engine() {
     let config = editor.get_config();
     assert_eq!(config.frames.len(), 2);
     assert_eq!(config.position, StereoSample::new(0.25, 1.0));
-    assert_eq!(config.position, bridge.config().position);
+    assert_eq!(config.position, bridge.position());
     assert!((config.frames[1].amplitudes[0][2] - 0.25).abs() < 1e-6);
     assert!((config.frames[1].phases[0][2] - 0.4).abs() < 1e-6);
     assert_eq!(
@@ -426,6 +426,67 @@ fn harmonic_editor_adds_edits_and_saves_the_same_frames_as_the_engine() {
     assert!(!bridge.add_frame());
     editor.process_ui_events();
     assert_eq!(editor.get_config().frames.len(), MAX_HARMONIC_FRAMES);
+}
+
+#[test]
+fn harmonic_editor_batch_edits_stay_on_the_bridge_and_reach_the_engine() {
+    let mut editor = HarmonicEditor::<crate::links::harmonic_editor::Links>::new(1);
+    let mut bridge = HarmonicEditorUiBridge::try_new(&mut editor).unwrap();
+
+    bridge.clear();
+    editor.process_ui_events();
+    assert!(
+        editor.get_config().frames[0].amplitudes[0]
+            .iter()
+            .all(|&amplitude| amplitude == 0.0)
+    );
+    assert_eq!(bridge.amplitude(2), StereoSample::ZERO);
+
+    bridge.harmonic_series();
+    editor.process_ui_events();
+    assert_eq!(editor.get_config().frames[0].amplitudes[0][2], 1.0);
+    assert_eq!(bridge.amplitude(2), StereoSample::splat(1.0));
+
+    let idle = bridge.position_spectrum();
+    let amp = idle[2].norm() * 2.0 * std::f32::consts::PI;
+    assert!((amp - 1.0).abs() < 1e-5);
+
+    bridge.edit_request(addi_engine::harmonic_editor::EditRequest::Gain {
+        range: addi_engine::harmonic_editor::HarmonicsRange {
+            from: 2,
+            to: 2,
+            mul: 1,
+            add: 0,
+        },
+        gain: StereoSample::splat(0.25),
+    });
+    assert_eq!(bridge.amplitude(2), StereoSample::splat(0.25));
+    editor.process_ui_events();
+    assert!((editor.get_config().frames[0].amplitudes[0][2] - 0.25).abs() < 1e-6);
+
+    bridge.discard_draft();
+    editor.process_ui_events();
+    assert_eq!(bridge.amplitude(2), StereoSample::splat(1.0));
+    assert_eq!(editor.get_config().frames[0].amplitudes[0][2], 1.0);
+}
+
+#[test]
+fn harmonic_editor_idle_spectrum_blends_frames_by_position() {
+    let mut editor = HarmonicEditor::<crate::links::harmonic_editor::Links>::new(1);
+    let mut bridge = HarmonicEditorUiBridge::try_new(&mut editor).unwrap();
+
+    bridge.harmonic_series();
+    assert!(bridge.add_frame());
+    bridge.set_edit_frame(1);
+    bridge.clear();
+    bridge.set_position(StereoSample::splat(0.5));
+
+    let idle = bridge.position_spectrum();
+    let amp = idle[2].norm() * 2.0 * std::f32::consts::PI;
+    assert!(
+        (amp - 0.5).abs() < 1e-5,
+        "idle display should blend adjacent frames, got {amp}"
+    );
 }
 
 struct TestTransport;

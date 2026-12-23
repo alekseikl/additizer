@@ -3,7 +3,7 @@ use egui::emath::GuiRounding;
 
 use crate::{frequency_bins::FrequencyBins, grid::WidgetCtx};
 use addi_engine::ModuleId;
-use addi_ui_backend::ui_bridge::ModuleBridge;
+use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 
 use super::GridWidgetContent;
 
@@ -15,7 +15,12 @@ pub struct HarmonicEditorWidget {
 }
 
 impl HarmonicEditorWidget {
-    fn editor_ui(&mut self, ui: &mut egui::Ui, editor_bridge: &mut HarmonicEditorUiBridge) {
+    fn editor_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        bridge: &mut UiBridge,
+        editor_bridge: &mut HarmonicEditorUiBridge,
+    ) {
         let size = ui.available_size();
         let response = ui.allocate_response(size, egui::Sense::hover());
         let rect = response
@@ -27,17 +32,22 @@ impl HarmonicEditorWidget {
             return;
         }
 
-        self.bins
-            .paint(ui.painter(), rect, editor_bridge.get_display_spectrum());
+        let spectrum = if bridge.has_active_voices() {
+            editor_bridge.get_display_spectrum()
+        } else {
+            editor_bridge.position_spectrum()
+        };
+
+        self.bins.paint(ui.painter(), rect, spectrum);
     }
 }
 
 impl GridWidgetContent for HarmonicEditorWidget {
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut WidgetCtx, module_id: ModuleId) {
         ctx.bridge
-            .with_module_bridge(module_id, |_bridge, module_bridge| {
+            .with_module_bridge(module_id, |bridge, module_bridge| {
                 if let ModuleBridge::HarmonicEditor(editor_bridge) = module_bridge {
-                    self.editor_ui(ui, editor_bridge);
+                    self.editor_ui(ui, bridge, editor_bridge);
                 }
             });
     }

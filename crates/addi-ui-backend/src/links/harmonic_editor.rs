@@ -1,9 +1,8 @@
 use triple_buffer::triple_buffer;
 
 use addi_engine::{
-    ComplexSample, DISPLAY_SPECTRUM_SIZE, DisplaySpectrum, NUM_CHANNELS, SPECTRAL_BUFFER_SIZE, Smp,
-    StereoSample, UI_TO_AUDIO_RING_CAPACITY, buffer::copy_to_display_spectrum,
-    harmonic_editor::EditRequest,
+    ComplexSample, DISPLAY_SPECTRUM_SIZE, NUM_CHANNELS, SpectralBuffer, StereoSample,
+    UI_TO_AUDIO_RING_CAPACITY,
 };
 
 use addi_engine::harmonic_editor::{
@@ -12,88 +11,46 @@ use addi_engine::harmonic_editor::{
 
 pub struct UiEnd {
     tx: rtrb::Producer<UiEvent>,
-    display_spectrum: triple_buffer::Output<DisplaySpectrum>,
-    harmonics: triple_buffer::Output<Harmonics>,
+    display_spectrum: triple_buffer::Output<Vec<ComplexSample>>,
+    audio_frame: triple_buffer::Output<Harmonics>,
+    ui_frame: triple_buffer::Input<Harmonics>,
 }
 
 impl UiEnd {
-    pub fn get_display_spectrum(&mut self) -> &DisplaySpectrum {
+    pub fn get_display_spectrum(&mut self) -> &[ComplexSample] {
         self.display_spectrum.update();
         self.display_spectrum.output_buffer()
     }
 
-    pub fn get_harmonics_mut(&mut self) -> &mut Harmonics {
-        self.harmonics.update();
-        self.harmonics.output_buffer_mut()
+    pub fn get_audio_frame_mut(&mut self) -> &mut Harmonics {
+        self.audio_frame.update();
+        self.audio_frame.output_buffer_mut()
     }
 
-    pub fn update_harmonics(&mut self) -> bool {
-        self.harmonics.update()
+    pub fn update_audio_frame(&mut self) -> bool {
+        self.audio_frame.update()
     }
 
-    pub fn set_amplitude(&mut self, frame: usize, index: usize, gain: StereoSample) -> bool {
+    pub fn set_bin(
+        &mut self,
+        frame: usize,
+        index: usize,
+        bins: [ComplexSample; NUM_CHANNELS],
+    ) -> bool {
         self.tx
-            .push(UiEvent::SetAmplitude {
+            .push(UiEvent::SetBin {
                 frame: frame as u8,
                 index: index as u32,
-                gain,
+                bins,
             })
             .is_ok()
     }
 
-    pub fn set_phase(&mut self, frame: usize, index: usize, phase: StereoSample) -> bool {
-        self.tx
-            .push(UiEvent::SetPhase {
-                frame: frame as u8,
-                index: index as u32,
-                phase,
-            })
-            .is_ok()
-    }
-
-    pub fn clear(&mut self, frame: usize) -> bool {
-        self.tx.push(UiEvent::Clear { frame: frame as u8 }).is_ok()
-    }
-
-    pub fn harmonic_series(&mut self, frame: usize) -> bool {
-        self.tx
-            .push(UiEvent::HarmonicSeries { frame: frame as u8 })
-            .is_ok()
-    }
-
-    pub fn sawtooth(&mut self, frame: usize) -> bool {
-        self.tx
-            .push(UiEvent::Sawtooth { frame: frame as u8 })
-            .is_ok()
-    }
-
-    pub fn random_phases(&mut self, frame: usize) -> bool {
-        self.tx
-            .push(UiEvent::RandomPhases { frame: frame as u8 })
-            .is_ok()
-    }
-
-    pub fn random_phases_stereo(&mut self, frame: usize) -> bool {
-        self.tx
-            .push(UiEvent::RandomPhasesStereo { frame: frame as u8 })
-            .is_ok()
-    }
-
-    pub fn edit_request(&mut self, frame: usize, request: EditRequest) -> bool {
-        self.tx
-            .push(UiEvent::EditRequest {
-                frame: frame as u8,
-                request,
-            })
-            .is_ok()
-    }
-
-    pub fn apply_draft(&mut self) -> bool {
-        self.tx.push(UiEvent::ApplyDraft).is_ok()
-    }
-
-    pub fn discard_draft(&mut self) -> bool {
-        self.tx.push(UiEvent::DiscardDraft).is_ok()
+    pub fn send_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) -> bool {
+        let mut payload = Harmonics::default();
+        payload.copy_from_bins(frame, bins);
+        self.ui_frame.write(payload);
+        self.tx.push(UiEvent::FrameUpdated).is_ok()
     }
 
     pub fn set_bandwidth(&mut self, bandwidth: i32) -> bool {
@@ -131,8 +88,9 @@ impl UiEnd {
 
 pub struct AudioEnd {
     rx: rtrb::Consumer<UiEvent>,
-    display_spectrum: triple_buffer::Input<DisplaySpectrum>,
-    harmonics: triple_buffer::Input<Harmonics>,
+    display_spectrum: triple_buffer::Input<Vec<ComplexSample>>,
+    audio_frame: triple_buffer::Input<Harmonics>,
+    ui_frame: triple_buffer::Output<Harmonics>,
 }
 
 impl AudioEnd {
@@ -141,38 +99,50 @@ impl AudioEnd {
     }
 
     pub fn update_display_spectrum(&mut self, spectrum: &[ComplexSample]) {
-        copy_to_display_spectrum(self.display_spectrum.input_buffer_mut(), spectrum);
+        let dst = self.display_spectrum.input_buffer_mut();
+        let len = spectrum.len().min(DISPLAY_SPECTRUM_SIZE);
+
+        debug_assert!(dst.capacity() >= len);
+        dst.clear();
+        dst.extend_from_slice(&spectrum[..len]);
         self.display_spectrum.publish();
     }
 
-    pub fn publish_harmonics(
+    pub fn publish_audio_frame(
         &mut self,
         frame: usize,
-        amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-        phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
+        bins: &[Box<SpectralBuffer>; NUM_CHANNELS],
     ) {
-        let dst = self.harmonics.input_buffer_mut();
-        dst.copy_channels(frame, amplitudes, phases);
-        self.harmonics.publish();
+        let dst = self.audio_frame.input_buffer_mut();
+        dst.copy_from_bins(frame, bins);
+        self.audio_frame.publish();
+    }
+
+    pub fn read_frame(&mut self) -> &Harmonics {
+        self.ui_frame.read()
     }
 }
 
 pub fn make_link_pair() -> (AudioEnd, UiEnd) {
     let (to_audio_tx, from_ui_rx) = rtrb::RingBuffer::<UiEvent>::new(UI_TO_AUDIO_RING_CAPACITY);
-    let (display_spectrum_input, display_spectrum_output) =
-        triple_buffer(&[ComplexSample::ZERO; DISPLAY_SPECTRUM_SIZE]);
-    let (harmonics_input, harmonics_output) = triple_buffer(&Harmonics::default());
+    // Length, not only capacity: `triple_buffer` clones this, and `Vec::clone` keeps `len`.
+    let display_spectrum = vec![ComplexSample::ZERO; DISPLAY_SPECTRUM_SIZE];
+    let (display_spectrum_input, display_spectrum_output) = triple_buffer(&display_spectrum);
+    let (audio_frame_input, audio_frame_output) = triple_buffer(&Harmonics::default());
+    let (ui_frame_input, ui_frame_output) = triple_buffer(&Harmonics::default());
 
     (
         AudioEnd {
             rx: from_ui_rx,
             display_spectrum: display_spectrum_input,
-            harmonics: harmonics_input,
+            audio_frame: audio_frame_input,
+            ui_frame: ui_frame_output,
         },
         UiEnd {
             tx: to_audio_tx,
             display_spectrum: display_spectrum_output,
-            harmonics: harmonics_output,
+            audio_frame: audio_frame_output,
+            ui_frame: ui_frame_input,
         },
     )
 }
@@ -184,55 +154,29 @@ impl HarmonicEditorAudioEnd for AudioEnd {
     fn update_display_spectrum(&mut self, spectrum: &[ComplexSample]) {
         AudioEnd::update_display_spectrum(self, spectrum)
     }
-    fn publish_harmonics(
-        &mut self,
-        frame: usize,
-        amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-        phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-    ) {
-        AudioEnd::publish_harmonics(self, frame, amplitudes, phases)
+    fn publish_audio_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {
+        AudioEnd::publish_audio_frame(self, frame, bins)
+    }
+    fn read_frame(&mut self) -> &Harmonics {
+        AudioEnd::read_frame(self)
     }
 }
 
 impl HarmonicEditorUiEnd for UiEnd {
-    fn get_display_spectrum(&mut self) -> &DisplaySpectrum {
+    fn get_display_spectrum(&mut self) -> &[ComplexSample] {
         UiEnd::get_display_spectrum(self)
     }
-    fn get_harmonics_mut(&mut self) -> &mut Harmonics {
-        UiEnd::get_harmonics_mut(self)
+    fn get_audio_frame_mut(&mut self) -> &mut Harmonics {
+        UiEnd::get_audio_frame_mut(self)
     }
-    fn update_harmonics(&mut self) -> bool {
-        UiEnd::update_harmonics(self)
+    fn update_audio_frame(&mut self) -> bool {
+        UiEnd::update_audio_frame(self)
     }
-    fn set_amplitude(&mut self, frame: usize, index: usize, gain: StereoSample) -> bool {
-        UiEnd::set_amplitude(self, frame, index, gain)
+    fn set_bin(&mut self, frame: usize, index: usize, bins: [ComplexSample; NUM_CHANNELS]) -> bool {
+        UiEnd::set_bin(self, frame, index, bins)
     }
-    fn set_phase(&mut self, frame: usize, index: usize, phase: StereoSample) -> bool {
-        UiEnd::set_phase(self, frame, index, phase)
-    }
-    fn clear(&mut self, frame: usize) -> bool {
-        UiEnd::clear(self, frame)
-    }
-    fn harmonic_series(&mut self, frame: usize) -> bool {
-        UiEnd::harmonic_series(self, frame)
-    }
-    fn sawtooth(&mut self, frame: usize) -> bool {
-        UiEnd::sawtooth(self, frame)
-    }
-    fn random_phases(&mut self, frame: usize) -> bool {
-        UiEnd::random_phases(self, frame)
-    }
-    fn random_phases_stereo(&mut self, frame: usize) -> bool {
-        UiEnd::random_phases_stereo(self, frame)
-    }
-    fn edit_request(&mut self, frame: usize, request: EditRequest) -> bool {
-        UiEnd::edit_request(self, frame, request)
-    }
-    fn apply_draft(&mut self) -> bool {
-        UiEnd::apply_draft(self)
-    }
-    fn discard_draft(&mut self) -> bool {
-        UiEnd::discard_draft(self)
+    fn send_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) -> bool {
+        UiEnd::send_frame(self, frame, bins)
     }
     fn set_bandwidth(&mut self, bandwidth: i32) -> bool {
         UiEnd::set_bandwidth(self, bandwidth)
@@ -269,3 +213,6 @@ impl HarmonicEditorLinks for Links {
         (audio_end, Some(ui_end))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,13 +1,11 @@
-use super::{
-    EditRequest, HarmonicEditorAudioEnd, HarmonicEditorLinks, HarmonicEditorUiEnd, Harmonics,
-    UiEvent,
-};
+use super::{HarmonicEditorAudioEnd, HarmonicEditorLinks, HarmonicEditorUiEnd, Harmonics, UiEvent};
 
-use crate::synth_engine::{
-    ComplexSample, DisplaySpectrum, NUM_CHANNELS, SPECTRAL_BUFFER_SIZE, Smp, StereoSample,
-};
+use crate::synth_engine::{ComplexSample, NUM_CHANNELS, SpectralBuffer, StereoSample};
 
-pub struct AudioEnd;
+#[derive(Default)]
+pub struct AudioEnd {
+    frame: Harmonics,
+}
 
 pub enum NoUi {}
 
@@ -25,7 +23,7 @@ impl HarmonicEditorLinks for Links {
     type EngineEnd = crate::synth_engine::stub::AudioEnd;
 
     fn create_link_pair() -> (Self::AudioEnd, Option<Self::UiEnd>) {
-        (AudioEnd, None)
+        (AudioEnd::default(), None)
     }
 }
 
@@ -36,65 +34,36 @@ impl HarmonicEditorAudioEnd for AudioEnd {
 
     fn update_display_spectrum(&mut self, _spectrum: &[ComplexSample]) {}
 
-    fn publish_harmonics(
-        &mut self,
-        _frame: usize,
-        _amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-        _phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-    ) {
+    fn publish_audio_frame(&mut self, _frame: usize, _bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {}
+
+    fn read_frame(&mut self) -> &Harmonics {
+        &self.frame
     }
 }
 
 impl HarmonicEditorUiEnd for NoUi {
-    fn get_display_spectrum(&mut self) -> &DisplaySpectrum {
+    fn get_display_spectrum(&mut self) -> &[ComplexSample] {
         self.diverge()
     }
 
-    fn get_harmonics_mut(&mut self) -> &mut Harmonics {
+    fn get_audio_frame_mut(&mut self) -> &mut Harmonics {
         self.diverge()
     }
 
-    fn update_harmonics(&mut self) -> bool {
+    fn update_audio_frame(&mut self) -> bool {
         self.diverge()
     }
 
-    fn set_amplitude(&mut self, _frame: usize, _index: usize, _gain: StereoSample) -> bool {
+    fn set_bin(
+        &mut self,
+        _frame: usize,
+        _index: usize,
+        _bins: [ComplexSample; NUM_CHANNELS],
+    ) -> bool {
         self.diverge()
     }
 
-    fn set_phase(&mut self, _frame: usize, _index: usize, _phase: StereoSample) -> bool {
-        self.diverge()
-    }
-
-    fn clear(&mut self, _frame: usize) -> bool {
-        self.diverge()
-    }
-
-    fn harmonic_series(&mut self, _frame: usize) -> bool {
-        self.diverge()
-    }
-
-    fn sawtooth(&mut self, _frame: usize) -> bool {
-        self.diverge()
-    }
-
-    fn random_phases(&mut self, _frame: usize) -> bool {
-        self.diverge()
-    }
-
-    fn random_phases_stereo(&mut self, _frame: usize) -> bool {
-        self.diverge()
-    }
-
-    fn edit_request(&mut self, _frame: usize, _request: EditRequest) -> bool {
-        self.diverge()
-    }
-
-    fn apply_draft(&mut self) -> bool {
-        self.diverge()
-    }
-
-    fn discard_draft(&mut self) -> bool {
+    fn send_frame(&mut self, _frame: usize, _bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) -> bool {
         self.diverge()
     }
 

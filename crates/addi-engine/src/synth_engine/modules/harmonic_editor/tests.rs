@@ -14,19 +14,17 @@ const DST_ID: ModuleId = 2;
 
 #[test]
 fn harmonic_series_sets_unit_gains_and_baseline_phases() {
-    let mut editor = <HarmonicEditor>::new(SRC_ID);
+    let mut frame = Frame::from_config(&HarmonicFrame::default());
 
-    editor.harmonic_series();
-
-    let after = editor.get_config();
+    frame.apply_harmonic_series();
 
     for channel in 0..NUM_CHANNELS {
-        assert_eq!(after.frames[0].amplitudes[channel][0], 0.0);
-        assert_eq!(after.frames[0].phases[channel][0], 0.0);
+        assert_eq!(frame.amplitudes[channel][0], 0.0);
+        assert_eq!(frame.phases[channel][0], 0.0);
 
-        for (idx, (&amplitude, &phase)) in after.frames[0].amplitudes[channel]
+        for (idx, (&amplitude, &phase)) in frame.amplitudes[channel]
             .iter()
-            .zip(&after.frames[0].phases[channel])
+            .zip(frame.phases[channel].iter())
             .enumerate()
             .skip(1)
         {
@@ -38,79 +36,73 @@ fn harmonic_series_sets_unit_gains_and_baseline_phases() {
 
 #[test]
 fn sawtooth_restores_default_partials() {
-    let mut editor = <HarmonicEditor>::new(SRC_ID);
+    let mut frame = Frame::from_config(&HarmonicFrame::default());
 
-    editor.clear();
-    editor.sawtooth();
+    frame.clear_amplitudes();
+    frame.apply_sawtooth();
 
-    let after = editor.get_config();
-    let expected = HarmonicEditorConfig::default();
+    let expected = HarmonicFrame::default();
 
     for channel in 0..NUM_CHANNELS {
         assert_eq!(
-            after.frames[0].amplitudes[channel],
-            expected.frames[0].amplitudes[channel]
+            frame.amplitudes[channel].as_slice(),
+            expected.amplitudes[channel]
         );
-        assert_eq!(
-            after.frames[0].phases[channel],
-            expected.frames[0].phases[channel]
-        );
+        assert_eq!(frame.phases[channel].as_slice(), expected.phases[channel]);
     }
 }
 
 #[test]
 fn random_phases_assigns_uniform_phases_and_keeps_amplitudes() {
-    let mut editor = <HarmonicEditor>::new(SRC_ID);
-    let before = editor.get_config();
+    let mut frame = Frame::from_config(&HarmonicFrame::default());
+    let before = frame.to_config();
+    let mut rng = rand_pcg::Pcg32::new(0x2b992ddfa23249d6, 0x9e3779b97f4a7c15);
 
-    editor.random_phases();
-
-    let after = editor.get_config();
+    frame.apply_random_phases(false, &mut rng);
 
     for channel in 0..NUM_CHANNELS {
         assert_eq!(
-            after.frames[0].amplitudes[channel],
-            before.frames[0].amplitudes[channel]
+            frame.amplitudes[channel].as_slice(),
+            before.amplitudes[channel]
         );
-        assert_eq!(after.frames[0].phases[channel][0], 0.0);
+        assert_eq!(frame.phases[channel][0], 0.0);
 
-        for &phase in after.frames[0].phases[channel].iter().skip(1) {
+        for &phase in frame.phases[channel].iter().skip(1) {
             assert!((0.0..1.0).contains(&phase));
         }
 
         assert!(
-            after.frames[0].phases[channel]
+            frame.phases[channel]
                 .iter()
                 .skip(1)
                 .any(|&phase| phase != 0.0)
         );
     }
 
-    assert_eq!(after.frames[0].phases[0], after.frames[0].phases[1]);
+    assert_eq!(frame.phases[0], frame.phases[1]);
 }
 
 #[test]
 fn random_phases_stereo_differs_per_channel() {
-    let mut editor = <HarmonicEditor>::new(SRC_ID);
-    let before = editor.get_config();
+    let mut frame = Frame::from_config(&HarmonicFrame::default());
+    let before = frame.to_config();
+    let mut rng = rand_pcg::Pcg32::new(0x2b992ddfa23249d6, 0x9e3779b97f4a7c15);
 
-    editor.random_phases_stereo();
-
-    let after = editor.get_config();
+    frame.apply_random_phases(true, &mut rng);
 
     for channel in 0..NUM_CHANNELS {
         assert_eq!(
-            after.frames[0].amplitudes[channel],
-            before.frames[0].amplitudes[channel]
+            frame.amplitudes[channel].as_slice(),
+            before.amplitudes[channel]
         );
-        assert_eq!(after.frames[0].phases[channel][0], 0.0);
+        assert_eq!(frame.phases[channel][0], 0.0);
 
-        for &phase in after.frames[0].phases[channel].iter().skip(1) {
+        for &phase in frame.phases[channel].iter().skip(1) {
             assert!((0.0..1.0).contains(&phase));
         }
     }
 
-    assert_ne!(after.frames[0].phases[0], after.frames[0].phases[1]);
+    assert_ne!(frame.phases[0], frame.phases[1]);
 }
 
 #[test]
@@ -121,10 +113,7 @@ fn frequency_bin_round_trips_amplitude_and_phase() {
         (7, 0.8, 0.3),
         (16, 1.0, 0.75),
     ] {
-        let (got_amp, got_phase) = <HarmonicEditor>::from_frequency_bin(
-            idx,
-            <HarmonicEditor>::frequency_bin(idx, amp, phase),
-        );
+        let (got_amp, got_phase) = from_frequency_bin(idx, frequency_bin(idx, amp, phase));
 
         assert!(
             (got_amp - amp).abs() < 1e-5,
@@ -136,7 +125,7 @@ fn frequency_bin_round_trips_amplitude_and_phase() {
         );
     }
 
-    let (amp, phase) = <HarmonicEditor>::from_frequency_bin(4, ComplexSample::ZERO);
+    let (amp, phase) = from_frequency_bin(4, ComplexSample::ZERO);
     assert_eq!(amp, 0.0);
     assert_eq!(phase, 0.0);
 }
@@ -325,7 +314,7 @@ fn default_sawtooth_matches_inverted_vital_line() {
         assert!((amplitude - sawtooth_amplitude(idx)).abs() < 1e-6);
         assert!((phase - sawtooth_phase(idx)).abs() < 1e-6);
 
-        *bin = <HarmonicEditor>::frequency_bin(idx, amplitude, phase);
+        *bin = frequency_bin(idx, amplitude, phase);
     }
 
     let mut wave = ifft.make_output_vec();
@@ -543,8 +532,8 @@ fn write_interpolated_lerps_prebaked_frequency_bins() {
         }
 
         for idx in DC_OFFSET..length {
-            let from = editor.frames[0].harmonics[LEFT_CHANNEL][idx];
-            let to = editor.frames[1].harmonics[LEFT_CHANNEL][idx];
+            let from = editor.frames[0][LEFT_CHANNEL][idx];
+            let to = editor.frames[1][LEFT_CHANNEL][idx];
             let expected = from + (to - from) * 0.5;
             let got = out[idx];
 

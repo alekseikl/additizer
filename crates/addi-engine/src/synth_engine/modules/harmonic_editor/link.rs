@@ -1,25 +1,22 @@
-use super::config::HarmonicEditorConfig;
+use super::HarmonicEditorConfig;
 
 use std::array;
 
 use crate::synth_engine::{
-    ComplexSample, DisplaySpectrum, NUM_CHANNELS, SPECTRAL_BUFFER_SIZE, Smp, StereoSample,
-    engine_io, harmonic_editor::EditRequest,
+    ComplexSample, NUM_CHANNELS, SPECTRAL_BUFFER_SIZE, SpectralBuffer, StereoSample, engine_io,
 };
 
 #[derive(Clone)]
 pub struct Harmonics {
     frame: usize,
-    amplitudes: [Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-    phases: [Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
+    bins: [Box<SpectralBuffer>; NUM_CHANNELS],
 }
 
 impl Default for Harmonics {
     fn default() -> Self {
         Self {
             frame: 0,
-            amplitudes: array::from_fn(|_| Box::new([0.0; SPECTRAL_BUFFER_SIZE])),
-            phases: array::from_fn(|_| Box::new([0.0; SPECTRAL_BUFFER_SIZE])),
+            bins: array::from_fn(|_| Box::new([ComplexSample::ZERO; SPECTRAL_BUFFER_SIZE])),
         }
     }
 }
@@ -29,85 +26,32 @@ impl Harmonics {
         self.frame
     }
 
-    pub fn amplitude(&self, index: usize) -> StereoSample {
-        StereoSample::new(self.amplitudes[0][index], self.amplitudes[1][index])
+    pub fn bins(&self) -> &[Box<SpectralBuffer>; NUM_CHANNELS] {
+        &self.bins
     }
 
-    pub fn set_amplitude(&mut self, index: usize, gain: StereoSample) {
-        for (amplitudes, &gain) in self.amplitudes.iter_mut().zip(gain.iter()) {
-            amplitudes[index] = gain;
-        }
-    }
-
-    pub fn phase(&self, index: usize) -> StereoSample {
-        StereoSample::new(self.phases[0][index], self.phases[1][index])
-    }
-
-    pub fn set_phase(&mut self, index: usize, phase: StereoSample) {
-        for (phases, &phase) in self.phases.iter_mut().zip(phase.iter()) {
-            phases[index] = phase;
-        }
-    }
-
-    pub fn copy_channels(
-        &mut self,
-        frame: usize,
-        amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-        phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-    ) {
+    pub fn copy_from_bins(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {
         self.frame = frame;
 
-        for (dst, src) in self.amplitudes.iter_mut().zip(amplitudes.iter()) {
-            dst.copy_from_slice(src.as_slice());
-        }
-
-        for (dst, src) in self.phases.iter_mut().zip(phases.iter()) {
-            dst.copy_from_slice(src.as_slice());
+        for channel in 0..NUM_CHANNELS {
+            self.bins[channel].copy_from_slice(bins[channel].as_slice());
         }
     }
 
-    pub fn write_frame(&self, frame: &mut super::config::HarmonicFrame) {
+    pub fn write_bins(&self, bins: &mut [Box<SpectralBuffer>; NUM_CHANNELS]) {
         for channel in 0..NUM_CHANNELS {
-            frame.amplitudes[channel].resize(SPECTRAL_BUFFER_SIZE, 0.0);
-            frame.phases[channel].resize(SPECTRAL_BUFFER_SIZE, 0.0);
-            frame.amplitudes[channel].copy_from_slice(self.amplitudes[channel].as_slice());
-            frame.phases[channel].copy_from_slice(self.phases[channel].as_slice());
+            bins[channel].copy_from_slice(self.bins[channel].as_slice());
         }
     }
 }
 
 pub enum UiEvent {
-    SetAmplitude {
+    SetBin {
         frame: u8,
         index: u32,
-        gain: StereoSample,
+        bins: [ComplexSample; NUM_CHANNELS],
     },
-    SetPhase {
-        frame: u8,
-        index: u32,
-        phase: StereoSample,
-    },
-    Clear {
-        frame: u8,
-    },
-    HarmonicSeries {
-        frame: u8,
-    },
-    Sawtooth {
-        frame: u8,
-    },
-    RandomPhases {
-        frame: u8,
-    },
-    RandomPhasesStereo {
-        frame: u8,
-    },
-    EditRequest {
-        frame: u8,
-        request: EditRequest,
-    },
-    ApplyDraft,
-    DiscardDraft,
+    FrameUpdated,
     Bandwidth(i32),
     Stereo(bool),
     CaptureInput(bool),
@@ -122,28 +66,16 @@ pub enum UiEvent {
 pub trait HarmonicEditorAudioEnd: Send {
     fn pop_event(&mut self) -> Option<UiEvent>;
     fn update_display_spectrum(&mut self, spectrum: &[ComplexSample]);
-    fn publish_harmonics(
-        &mut self,
-        frame: usize,
-        amplitudes: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-        phases: &[Box<[Smp; SPECTRAL_BUFFER_SIZE]>; NUM_CHANNELS],
-    );
+    fn publish_audio_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]);
+    fn read_frame(&mut self) -> &Harmonics;
 }
 
 pub trait HarmonicEditorUiEnd: Send {
-    fn get_display_spectrum(&mut self) -> &DisplaySpectrum;
-    fn get_harmonics_mut(&mut self) -> &mut Harmonics;
-    fn update_harmonics(&mut self) -> bool;
-    fn set_amplitude(&mut self, frame: usize, index: usize, gain: StereoSample) -> bool;
-    fn set_phase(&mut self, frame: usize, index: usize, phase: StereoSample) -> bool;
-    fn clear(&mut self, frame: usize) -> bool;
-    fn harmonic_series(&mut self, frame: usize) -> bool;
-    fn sawtooth(&mut self, frame: usize) -> bool;
-    fn random_phases(&mut self, frame: usize) -> bool;
-    fn random_phases_stereo(&mut self, frame: usize) -> bool;
-    fn edit_request(&mut self, frame: usize, request: EditRequest) -> bool;
-    fn apply_draft(&mut self) -> bool;
-    fn discard_draft(&mut self) -> bool;
+    fn get_display_spectrum(&mut self) -> &[ComplexSample];
+    fn get_audio_frame_mut(&mut self) -> &mut Harmonics;
+    fn update_audio_frame(&mut self) -> bool;
+    fn set_bin(&mut self, frame: usize, index: usize, bins: [ComplexSample; NUM_CHANNELS]) -> bool;
+    fn send_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) -> bool;
     fn set_bandwidth(&mut self, bandwidth: i32) -> bool;
     fn set_stereo(&mut self, stereo: bool) -> bool;
     fn set_capture_input(&mut self, capture_input: bool) -> bool;

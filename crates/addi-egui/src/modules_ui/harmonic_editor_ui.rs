@@ -197,7 +197,7 @@ impl HarmonicEditorUI {
 
         ui.horizontal(|ui| {
             ui.label(field_label("Position"));
-            let mut position = editor_bridge.config().position;
+            let mut position = editor_bridge.position();
             if ui
                 .add(StereoInput::new(
                     Input::Position(0),
@@ -321,7 +321,7 @@ impl HarmonicEditorUI {
         ui: &mut Ui,
         module_id: ModuleId,
     ) {
-        let count = editor_bridge.config().frames.len();
+        let count = editor_bridge.frame_count();
         *frame = (*frame).min(count.saturating_sub(1));
         ui.horizontal_wrapped(|ui| {
             ui.label(field_label("Frame"));

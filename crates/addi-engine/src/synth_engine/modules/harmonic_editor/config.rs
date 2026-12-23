@@ -1,15 +1,14 @@
 use std::array;
-use std::f32::consts::PI;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 use addi_dsp::utils::SmpUtils;
 
+use super::frame::{fill_sawtooth, fit_bins};
 use crate::synth_engine::{
-    MAX_BANDWIDTH, MAX_LEVEL_DB, ModuleId, Smp, StereoSample,
+    MAX_BANDWIDTH, MAX_LEVEL_DB, ModuleId, NthElement, Smp, StereoSample,
     buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE},
     db_to_gain,
-    modules::oscillator::WAVEFORM_SIZE,
     voices::NUM_CHANNELS,
 };
 
@@ -57,6 +56,55 @@ impl HarmonicFrame {
             fit_bins(phases, |phase| phase.sanitized(0.0, 1.0));
         }
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct HarmonicsRange {
+    pub from: u16,
+    pub to: u16,
+    pub mul: u8,
+    pub add: u8,
+}
+
+impl Default for HarmonicsRange {
+    fn default() -> Self {
+        Self {
+            from: DC_OFFSET as u16,
+            to: (SPECTRAL_BUFFER_SIZE - 1) as u16,
+            mul: 1,
+            add: 0,
+        }
+    }
+}
+
+impl HarmonicsRange {
+    pub fn matching_indices(self) -> impl Iterator<Item = usize> {
+        let from = (self.from as usize).clamp(DC_OFFSET, SPECTRAL_BUFFER_SIZE - 1);
+        let to = (self.to as usize).clamp(from, SPECTRAL_BUFFER_SIZE - 1);
+        let n_th = NthElement::new(self.mul as isize, self.add as isize, false);
+
+        (from..=to).filter(move |&idx| n_th.matches(idx))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum EditRequest {
+    Gain {
+        range: HarmonicsRange,
+        gain: StereoSample,
+    },
+    RandomLevel {
+        range: HarmonicsRange,
+        level_from: Smp, // dB
+        level_to: Smp,   // dB
+        stereo: Smp,
+    },
+    Slope {
+        range: HarmonicsRange,
+        harmonic_from: u16, // Cutoff point
+        level_from: Smp,    // dB
+        slope: Smp,         // dB/octave (positive = rise, negative = fall)
+    },
 }
 
 /// Adjacent frames and blend for a normalized position.
@@ -162,70 +210,5 @@ impl<'de> Deserialize<'de> for HarmonicEditorConfig {
             stereo: raw.stereo,
             capture_input: raw.capture_input,
         })
-    }
-}
-
-fn fit_bins(values: &mut Vec<Smp>, clamp: impl Fn(Smp) -> Smp) {
-    values.resize(SPECTRAL_BUFFER_SIZE, 0.0);
-
-    if let Some(dc) = values.first_mut() {
-        *dc = 0.0;
-    }
-
-    for value in values.iter_mut().skip(DC_OFFSET) {
-        *value = clamp(*value);
-    }
-}
-
-pub fn sawtooth_amplitude(harmonic: usize) -> Smp {
-    debug_assert!(harmonic > 0);
-
-    let theta = PI * harmonic as Smp / WAVEFORM_SIZE as Smp;
-
-    theta / theta.sin()
-}
-
-pub fn baseline_phase(harmonic: usize) -> Smp {
-    if harmonic & 1 == 0 { 0.25 } else { 0.75 }
-}
-
-pub fn sawtooth_phase(harmonic: usize) -> Smp {
-    let half_sample = harmonic as Smp / (2.0 * WAVEFORM_SIZE as Smp);
-
-    (baseline_phase(harmonic) + half_sample).rem_euclid(1.0)
-}
-
-pub(super) fn fill_sawtooth<'a>(
-    mut amplitudes: impl Iterator<Item = &'a mut Smp>,
-    mut phases: impl Iterator<Item = &'a mut Smp>,
-) {
-    if let (Some(dc_amp), Some(dc_phase)) = (amplitudes.next(), phases.next()) {
-        *dc_amp = 0.0;
-        *dc_phase = 0.0;
-    }
-
-    for (idx, (amp, phase)) in amplitudes.zip(phases).enumerate() {
-        let idx = idx + DC_OFFSET;
-
-        *amp = sawtooth_amplitude(idx);
-        *phase = sawtooth_phase(idx);
-    }
-}
-
-/// Unit gain on every harmonic, with [`baseline_phase`]. DC stays at 0.
-pub(super) fn fill_harmonic_series<'a>(
-    mut amplitudes: impl Iterator<Item = &'a mut Smp>,
-    mut phases: impl Iterator<Item = &'a mut Smp>,
-) {
-    if let (Some(dc_amp), Some(dc_phase)) = (amplitudes.next(), phases.next()) {
-        *dc_amp = 0.0;
-        *dc_phase = 0.0;
-    }
-
-    for (idx, (amp, phase)) in amplitudes.zip(phases).enumerate() {
-        let idx = idx + DC_OFFSET;
-
-        *amp = 1.0;
-        *phase = baseline_phase(idx);
     }
 }
