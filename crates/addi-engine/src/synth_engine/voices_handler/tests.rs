@@ -887,7 +887,7 @@ fn poly_steals_oldest_playing_voice() {
     h.set_num_voices(2);
     h.handle_note_on(midi(72), 0);
 
-    assert!(h.waiting.iter().any(|waiting| waiting.note == 64));
+    assert!(h.waiting.iter().any(|waiting| waiting.note.note == 64));
     assert!(h.voices.iter().flatten().any(|playing| {
         playing.phase == Phase::Kill && playing.note.note == 64 && !playing.owns_host_id
     }));
@@ -1968,6 +1968,151 @@ fn expression_on_unknown_note_is_noop() {
     ));
 }
 
+fn restored_poly_mods(events: &[VoiceEvent]) -> Vec<(usize, Smp)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            VoiceEvent::PolyModulation {
+                param_idx,
+                value_offset,
+                ..
+            } => Some((*param_idx, *value_offset)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn restored_expressions(events: &[VoiceEvent]) -> Vec<(Expression, Smp)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            VoiceEvent::Expression {
+                expression, value, ..
+            } => Some((*expression, *value)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn parked_note_restores_last_poly_modulation() {
+    let mut h = handler(1);
+
+    h.handle_note_on(voiced(60, 1), 0);
+    h.handle_note_on(voiced(64, 2), 0);
+    assert!(h.is_waiting(&voiced(60, 1)));
+
+    h.handle_poly_modulation(0, 1, 1, 0.1);
+    h.handle_poly_modulation(0, 1, 2, 0.4);
+    h.handle_poly_modulation(3, 1, 3, 0.25);
+    h.clear_events();
+
+    h.handle_note_off(voiced(64, 2), 8);
+
+    assert_eq!(
+        restored_poly_mods(h.get_events()),
+        vec![(0, 0.4), (3, 0.25)]
+    );
+    assert!(
+        h.get_events().iter().all(
+            |event| !matches!(event, VoiceEvent::PolyModulation { offset, .. } if *offset != 8)
+        )
+    );
+}
+
+#[test]
+fn parked_note_restores_last_expression() {
+    let mut h = handler(1);
+
+    h.handle_note_on(voiced(60, 1), 0);
+    h.handle_note_on(voiced(64, 2), 0);
+
+    assert!(h.handle_expression(voiced(60, 1), Expression::Pitch, 1, 0.1));
+    assert!(h.handle_expression(voiced(60, 1), Expression::Pitch, 2, 0.5));
+    assert!(h.handle_expression(voiced(60, 1), Expression::Pressure, 3, 0.3));
+    assert!(
+        h.get_events()
+            .iter()
+            .all(|event| { !matches!(event, VoiceEvent::Expression { .. }) })
+    );
+    h.clear_events();
+
+    h.handle_note_off(voiced(64, 2), 8);
+
+    assert_eq!(
+        restored_expressions(h.get_events()),
+        vec![(Expression::Pitch, 0.5), (Expression::Pressure, 0.3)]
+    );
+}
+
+#[test]
+fn parked_note_restores_controls_from_before_steal() {
+    let mut h = handler(1);
+
+    h.handle_note_on(voiced(60, 1), 0);
+    h.handle_poly_modulation(1, 1, 0, 0.2);
+    assert!(h.handle_expression(voiced(60, 1), Expression::Pan, 0, -0.4));
+
+    h.handle_note_on(voiced(64, 2), 4);
+    h.clear_events();
+    h.handle_note_off(voiced(64, 2), 8);
+
+    assert_eq!(restored_poly_mods(h.get_events()), vec![(1, 0.2)]);
+    assert_eq!(
+        restored_expressions(h.get_events()),
+        vec![(Expression::Pan, -0.4)]
+    );
+}
+
+#[test]
+fn parked_controls_survive_pending_poly_mod_clear() {
+    let mut h = handler(1);
+
+    h.handle_note_on(voiced(60, 1), 0);
+    h.handle_note_on(voiced(64, 2), 0);
+    h.handle_poly_modulation(0, 1, 0, 0.6);
+    assert!(h.handle_expression(voiced(60, 1), Expression::Timbre, 0, 0.7));
+    h.clear_pending_poly_modulations();
+    h.clear_events();
+
+    h.handle_note_off(voiced(64, 2), 0);
+
+    assert_eq!(restored_poly_mods(h.get_events()), vec![(0, 0.6)]);
+    assert_eq!(
+        restored_expressions(h.get_events()),
+        vec![(Expression::Timbre, 0.7)]
+    );
+}
+
+#[test]
+fn pending_poly_modulation_before_note_on_keeps_last_value() {
+    let mut h = handler(1);
+
+    h.handle_poly_modulation(0, 1, 0, 0.1);
+    h.handle_poly_modulation(0, 1, 1, 0.8);
+    h.handle_note_on(voiced(60, 1), 4);
+
+    assert_eq!(restored_poly_mods(h.get_events()), vec![(0, 0.8)]);
+}
+
+#[test]
+fn releasing_parked_note_drops_held_controls() {
+    let mut h = handler(1);
+
+    h.handle_note_on(voiced(60, 1), 0);
+    h.handle_note_on(voiced(64, 2), 0);
+    h.handle_poly_modulation(0, 1, 0, 0.9);
+    assert!(h.handle_expression(voiced(60, 1), Expression::Pitch, 0, 0.2));
+
+    h.handle_note_off(voiced(60, 1), 4);
+    assert!(!h.is_waiting(&voiced(60, 1)));
+    h.clear_events();
+
+    h.handle_note_on(voiced(60, 1), 8);
+    assert!(restored_poly_mods(h.get_events()).is_empty());
+    assert!(restored_expressions(h.get_events()).is_empty());
+}
+
 // ---- DecayingVoice lifecycle ----
 
 #[test]
@@ -2154,7 +2299,7 @@ fn update_decaying_voices_frees_killing() {
     assert!(h.voices[1].is_some());
     // The note is parked in `waiting`, so the killed slot does not terminate it.
     assert!(terminated.is_empty());
-    assert!(h.waiting.iter().any(|waiting| waiting.note == 60));
+    assert!(h.waiting.iter().any(|waiting| waiting.note.note == 60));
 }
 
 #[test]
