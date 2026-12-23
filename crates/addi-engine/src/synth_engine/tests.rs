@@ -1,4 +1,4 @@
-use super::{routing_helpers, voices_handler::PlayingVoices, *};
+use super::{routing_helpers, *};
 use crate::{
     automation::NUM_EXT_PARAMS,
     synth_engine::{MAX_CUTOFF, MIN_CUTOFF, from_ms},
@@ -799,10 +799,9 @@ fn restored_voice_receives_pending_poly_modulation() {
     engine.handle_note_off(note(64, 2), 0);
     process_block(&mut engine, 64);
 
-    let mut playing = PlayingVoices::new();
-    engine.voices_handler.get_playing_voices(&mut playing);
-    assert_eq!(playing.len(), 1);
-    assert_eq!(playing[0].note(), 60);
+    let telemetry = engine.voices_handler.get_telemetry();
+    assert_eq!(telemetry.playing, 1);
+    assert_eq!(telemetry.waiting, 0);
 }
 
 #[test]
@@ -852,13 +851,24 @@ fn same_sample_pair_does_not_park_a_held_note() {
 
     engine.handle_note_on(note(64, 2), 0);
     engine.handle_note_off(note(64, 2), 0);
-    process_block(&mut engine, 64);
+    let (left, right) = process_block(&mut engine, 64);
 
-    let mut playing = PlayingVoices::new();
-    engine.voices_handler.get_playing_voices(&mut playing);
-    assert_eq!(playing.len(), 1);
-    assert_eq!(playing[0].note(), 60);
-    assert_eq!(engine.voices_handler.get_telemetry().waiting, 0);
+    let telemetry = engine.voices_handler.get_telemetry();
+    assert_eq!(telemetry.playing, 1);
+    assert_eq!(telemetry.waiting, 0);
+
+    let mut held = make_engine(
+        EngineParams::default(),
+        OscillatorConfig {
+            id: OSCILLATOR_ID,
+            ..OscillatorConfig::default()
+        },
+    );
+    held.handle_note_on(note(60, 1), 0);
+    process_block(&mut held, 64);
+    let (held_left, held_right) = process_block(&mut held, 64);
+    assert_eq!(left, held_left);
+    assert_eq!(right, held_right);
 }
 
 #[test]
@@ -886,13 +896,13 @@ fn same_sample_parked_note_off_is_cleared_before_restore() {
 
     engine.handle_note_off(note(64, 2), 0);
     engine.handle_note_off(note(60, 1), 0);
-    process_block(&mut engine, 64);
+    let (left, right) = process_block(&mut engine, 64);
 
-    let mut playing = PlayingVoices::new();
-    engine.voices_handler.get_playing_voices(&mut playing);
-    assert!(playing.is_empty());
-    assert_eq!(engine.voices_handler.get_telemetry().waiting, 0);
-    assert_eq!(engine.voices_handler.get_telemetry().playing, 0);
+    let telemetry = engine.voices_handler.get_telemetry();
+    assert_eq!(telemetry.waiting, 0);
+    assert_eq!(telemetry.playing, 0);
+    assert!(rms(&left) < 1e-6);
+    assert!(rms(&right) < 1e-6);
 }
 
 #[test]

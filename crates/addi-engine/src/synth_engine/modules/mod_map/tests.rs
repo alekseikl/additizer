@@ -1,4 +1,5 @@
 use addi_dsp::{SmoothedSample, segments::rel_segments::RelSegments};
+use rustc_hash::FxHashMap;
 
 use super::stub::Links;
 use super::{ModMap, ModMapConfig, read_table};
@@ -11,8 +12,17 @@ use crate::synth_engine::{
     stub::AudioEnd,
     synth_module::SynthModule,
     voices::NUM_CHANNELS,
-    voices_handler::{NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoice, VoicesHandler},
 };
+
+fn process_voices(handler: &mut VoicesHandler) -> Vec<PlayingVoice> {
+    let mut modules = FxHashMap::<ModuleId, ModuleHandle>::default();
+    let mut terminated = Vec::new();
+    handler
+        .process(&mut modules, &[], &mut terminated)
+        .0
+        .to_vec()
+}
 
 type TestMap = ModMap<Links>;
 
@@ -138,12 +148,10 @@ fn triggered_at(offset: usize) -> PlayingVoice {
         note: note(60),
         offset,
     });
-    handler.process(|_| {});
-
-    let mut playing = PlayingVoices::new();
-
-    handler.get_playing_voices(&mut playing);
-    playing.into_iter().next().expect("allocated voice")
+    process_voices(&mut handler)
+        .first()
+        .copied()
+        .expect("allocated voice")
 }
 
 struct Rig {

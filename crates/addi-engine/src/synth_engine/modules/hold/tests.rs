@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use super::*;
 use crate::synth_engine::{
     DataType, EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig,
@@ -11,9 +13,20 @@ use crate::synth_engine::{
     voices_handler::{NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
 };
 
-fn note_on(handler: &mut VoicesHandler, note: Note, offset: usize) {
+fn process_voices(handler: &mut VoicesHandler) -> PlayingVoices {
+    let mut modules = FxHashMap::<ModuleId, ModuleHandle>::default();
+    let mut terminated = Vec::new();
+    handler
+        .process(&mut modules, &[], &mut terminated)
+        .0
+        .iter()
+        .copied()
+        .collect()
+}
+
+fn note_on(handler: &mut VoicesHandler, note: Note, offset: usize) -> PlayingVoices {
     handler.push_note_event(NoteEvent::NoteOn { note, offset });
-    handler.process(|_| {});
+    process_voices(handler)
 }
 
 type TestHold = Hold<stub::Links>;
@@ -32,12 +45,10 @@ fn note(note: u8) -> Note {
 fn triggered_at(offset: usize) -> PlayingVoice {
     let mut handler = VoicesHandler::new(8, false, false);
 
-    note_on(&mut handler, note(60), offset);
-
-    let mut playing = PlayingVoices::new();
-
-    handler.get_playing_voices(&mut playing);
-    playing.into_iter().next().expect("allocated voice")
+    note_on(&mut handler, note(60), offset)
+        .first()
+        .copied()
+        .expect("allocated voice")
 }
 
 fn two_notes() -> PlayingVoices {
@@ -51,12 +62,7 @@ fn two_notes() -> PlayingVoices {
         note: note(64),
         offset: 0,
     });
-    handler.process(|_| {});
-
-    let mut playing = PlayingVoices::new();
-
-    handler.get_playing_voices(&mut playing);
-    playing
+    process_voices(&mut handler)
 }
 
 struct Rig {

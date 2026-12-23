@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use super::*;
 use crate::synth_engine::{
     EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig, ModuleHandle,
@@ -7,12 +9,21 @@ use crate::synth_engine::{
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
-    voices_handler::{NoteEvent, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, VoicesHandler},
 };
 
-fn note_on(handler: &mut VoicesHandler, note: Note, offset: usize) {
+fn process_voices(handler: &mut VoicesHandler) -> Vec<PlayingVoice> {
+    let mut modules = FxHashMap::<ModuleId, ModuleHandle>::default();
+    let mut terminated = Vec::new();
+    handler
+        .process(&mut modules, &[], &mut terminated)
+        .0
+        .to_vec()
+}
+
+fn note_on(handler: &mut VoicesHandler, note: Note, offset: usize) -> Vec<PlayingVoice> {
     handler.push_note_event(NoteEvent::NoteOn { note, offset });
-    handler.process(|_| {});
+    process_voices(handler)
 }
 
 struct MeterEnd {
@@ -490,7 +501,7 @@ fn audio_pass_does_not_map_the_shared_block_again() {
     arena.allocate_slot(&mut module);
 
     let mut handler = VoicesHandler::new(2, false, false);
-    note_on(
+    let playing = note_on(
         &mut handler,
         Note {
             channel: 0,
@@ -500,13 +511,11 @@ fn audio_pass_does_not_map_the_shared_block_again() {
         },
         0,
     );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
+    let last = playing.last().map(PlayingVoice::voice_idx);
     render_block(&mut module, &mut arena, &playing, last);
 
-    handler.process(|_| {});
-    playing.clear();
-    note_on(
+    process_voices(&mut handler);
+    let playing = note_on(
         &mut handler,
         Note {
             channel: 0,
@@ -516,7 +525,7 @@ fn audio_pass_does_not_map_the_shared_block_again() {
         },
         0,
     );
-    let last = handler.get_playing_voices(&mut playing);
+    let last = playing.last().map(PlayingVoice::voice_idx);
     render_block(&mut module, &mut arena, &playing, last);
 
     let slot = module.output_slot();
@@ -652,7 +661,7 @@ fn block_rate_trigger_writes_the_span_edges() {
     audio_module.handle_mono_automation(0, 0, 0.4);
 
     let mut handler = VoicesHandler::new(1, false, false);
-    note_on(
+    let playing = note_on(
         &mut handler,
         Note {
             channel: 0,
@@ -662,8 +671,7 @@ fn block_rate_trigger_writes_the_span_edges() {
         },
         2,
     );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
+    let last = playing.last().map(PlayingVoice::voice_idx);
 
     let mut block_arena = OutputsArena::new(SAMPLES);
     let mut audio_arena = OutputsArena::new(SAMPLES);
@@ -704,7 +712,7 @@ fn block_rate_maps_the_triggered_span_edges() {
     audio_module.handle_mono_automation(0, 2, 1.0);
 
     let mut handler = VoicesHandler::new(1, false, false);
-    note_on(
+    let playing = note_on(
         &mut handler,
         Note {
             channel: 0,
@@ -714,8 +722,7 @@ fn block_rate_maps_the_triggered_span_edges() {
         },
         2,
     );
-    let mut playing = PlayingVoices::new();
-    let last = handler.get_playing_voices(&mut playing);
+    let last = playing.last().map(PlayingVoice::voice_idx);
 
     let mut block_arena = OutputsArena::new(SAMPLES);
     let mut audio_arena = OutputsArena::new(SAMPLES);

@@ -1,11 +1,12 @@
 use std::array;
 
 use addi_dsp::SmoothedSample;
+use rustc_hash::FxHashMap;
 
 use super::{OutputRouterType, OutputVoiceState, VoiceLane, VoiceOutput, VoicesBlock};
 use crate::synth_engine::{
-    ComplexSample, DataType, EngineAudioEnd, HostTimeline, Input, ModuleId, NUM_CHANNELS,
-    SPECTRAL_BUFFER_SIZE, SmoothedSampleParams, Smp, StereoSample, Units,
+    ComplexSample, DataType, EngineAudioEnd, HostTimeline, Input, ModuleHandle, ModuleId,
+    NUM_CHANNELS, SPECTRAL_BUFFER_SIZE, SmoothedSampleParams, Smp, StereoSample, Units,
     buffer::{VoicesLayout, zero_buffer},
     engine_io::{UiEvent, VoicesTelemetry},
     routing::{
@@ -15,8 +16,17 @@ use crate::synth_engine::{
     routing_state::RoutingState,
     synth_module::SynthModule,
     voices::{VOICE_BLOCK_LEN, VOICE_BLOCKS},
-    voices_handler::{Note, NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{Note, NoteEvent, PlayingVoice, VoicesHandler},
 };
+
+fn process_voices(handler: &mut VoicesHandler) -> Vec<PlayingVoice> {
+    let mut modules = FxHashMap::<ModuleId, ModuleHandle>::default();
+    let mut terminated = Vec::new();
+    handler
+        .process(&mut modules, &[], &mut terminated)
+        .0
+        .to_vec()
+}
 
 const SAMPLE_RATE: Smp = 48_000.0;
 const BUFFER_SIZE: usize = 32;
@@ -258,11 +268,7 @@ fn note_on_voice(offset: usize) -> PlayingVoice {
         note: midi(60),
         offset,
     });
-    handler.process(|_| {});
-
-    let mut playing = PlayingVoices::new();
-    handler.get_playing_voices(&mut playing);
-    let voice = playing[0];
+    let voice = process_voices(&mut handler)[0];
 
     assert_eq!(voice.voice_idx(), 0);
     assert_eq!(voice.triggered(), Some(offset));

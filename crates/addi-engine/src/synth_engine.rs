@@ -9,7 +9,7 @@ use crate::synth_engine::{
         MixedSource, ModuleLink, OutputsArena, ProcessContext, ProcessParams, data_types_compatible,
     },
     synth_module::SynthModule,
-    voices_handler::{DecayingVoices, NoteEvent, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, VoicesHandler},
 };
 
 pub use buffer::{
@@ -650,50 +650,15 @@ impl<E: EngineLinks> SynthEngine<E> {
             self.handle_ui_events();
         });
 
-        let modules = &mut self.modules;
-        self.voices_handler.process(|events| {
-            modules
-                .values_mut()
-                .for_each(|module| module.process_events(events));
-        });
-
-        {
-            let mut decaying_voices = DecayingVoices::new();
-
-            self.voices_handler
-                .get_decaying_voices(&mut decaying_voices);
-
-            self.process_order
-                .iter()
-                .filter_map(|id| self.modules.get(id))
-                .for_each(|module| module.poll_decaying_voices(&mut decaying_voices));
-
-            self.voices_handler
-                .update_decaying_voices(&decaying_voices, terminated_notes);
-        }
-
-        if update_ui {
-            self.audio_end
-                .update_voices_status(&self.voices_handler.get_telemetry());
-        }
-
-        let mut playing_voices = PlayingVoices::new();
-        let last_voice_idx = self.voices_handler.get_playing_voices(&mut playing_voices);
-
-        let mut triggered_voices = PlayingVoices::new();
-
-        triggered_voices.extend(
-            playing_voices
-                .iter()
-                .copied()
-                .filter(|voice| voice.triggered().is_some()),
-        );
-
         let samples = samples * self.oversampling;
         let sample_rate = self.sample_rate();
         let smooth = SmoothedSampleParams::new(sample_rate);
         let timeline =
             HostTimeline::from_transport(f64::from(sample_rate), host_transport, self.oversampling);
+
+        let (playing_voices, triggered_voices, last_voice_idx) =
+            self.voices_handler
+                .process(&mut self.modules, &self.process_order, terminated_notes);
 
         let mut ctx = ProcessContext {
             outputs_arena: &mut self.outputs_arena,
@@ -706,7 +671,7 @@ impl<E: EngineLinks> SynthEngine<E> {
                 timeline,
                 smooth,
                 needs_update_ui: update_ui,
-                active_voices: &triggered_voices,
+                active_voices: triggered_voices,
                 last_voice_idx,
             },
         };
@@ -720,7 +685,7 @@ impl<E: EngineLinks> SynthEngine<E> {
         }
 
         ctx.params.trigger_stage = false;
-        ctx.params.active_voices = &playing_voices;
+        ctx.params.active_voices = playing_voices;
 
         for module_id in &self.process_order {
             if let Some(module) = self.modules.get_mut(module_id) {
@@ -730,6 +695,11 @@ impl<E: EngineLinks> SynthEngine<E> {
 
         if let Some(ModuleHandle::Output(output)) = self.modules.get_mut(&OUTPUT_MODULE_ID) {
             output.read_output(self.oversampling > 1, &mut outputs);
+        }
+
+        if update_ui {
+            self.audio_end
+                .update_voices_status(&self.voices_handler.get_telemetry());
         }
     }
 

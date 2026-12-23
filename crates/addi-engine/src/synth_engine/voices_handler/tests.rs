@@ -1,6 +1,8 @@
+use rustc_hash::FxHashMap;
+
 use super::*;
 use crate::synth_engine::{
-    note_to_pitch,
+    ModuleHandle, ModuleId, note_to_pitch,
     routing::{Expression, VoiceEvent},
     voices::AVAILABLE_VOICES,
 };
@@ -15,9 +17,16 @@ fn handler(num_voices: usize) -> VoicesHandler {
     h
 }
 
-fn flush_terminated(h: &mut VoicesHandler, decaying: &[DecayingVoice]) -> Vec<Note> {
+fn flush_terminated(h: &mut VoicesHandler) -> Vec<Note> {
     let mut terminated = Vec::new();
-    h.update_decaying_voices(decaying, &mut terminated);
+    h.update_decaying_voices(&mut terminated);
+    terminated
+}
+
+fn run_process(h: &mut VoicesHandler) -> Vec<Note> {
+    let mut modules: FxHashMap<ModuleId, ModuleHandle> = FxHashMap::default();
+    let mut terminated = Vec::new();
+    h.process(&mut modules, &[], &mut terminated);
     terminated
 }
 
@@ -67,32 +76,33 @@ fn process_resets_triggers_then_applies_and_dispatches_queued_events() {
     h.handle_note_on(midi(60), 0);
     h.voice_events.clear();
 
-    let mut playing = PlayingVoices::new();
-    h.get_playing_voices(&mut playing);
-    assert!(playing.iter().any(|voice| voice.triggered().is_some()));
+    h.fill_playing_voices();
+    assert!(
+        h.playing_voices
+            .iter()
+            .any(|voice| voice.triggered().is_some())
+    );
 
     h.push_note_event(NoteEvent::NoteOn {
         note: midi(64),
         offset: 8,
     });
 
-    h.process(|events| {
-        assert_eq!(count_by_kind(events).0, 1);
-        assert_eq!(trigger_indices(events), vec![1]);
-    });
+    run_process(&mut h);
     assert!(h.voice_events.is_empty());
+    assert_eq!(h.triggered_voices.len(), 1);
+    assert_eq!(h.triggered_voices[0].note(), 64);
+    assert_eq!(h.triggered_voices[0].triggered(), Some(8));
 
-    playing.clear();
-    h.get_playing_voices(&mut playing);
     assert_eq!(
-        playing
+        h.playing_voices
             .iter()
             .filter(|voice| voice.triggered().is_some())
             .count(),
         1
     );
     assert!(
-        playing
+        h.playing_voices
             .iter()
             .any(|voice| { voice.note() == 64 && voice.triggered() == Some(8) })
     );
@@ -101,9 +111,10 @@ fn process_resets_triggers_then_applies_and_dispatches_queued_events() {
 #[test]
 fn process_skips_dispatch_when_no_voice_events() {
     let mut h = handler(1);
-    let mut dispatched = false;
-    h.process(|_| dispatched = true);
-    assert!(!dispatched);
+    run_process(&mut h);
+    assert!(h.voice_events.is_empty());
+    assert!(h.playing_voices.is_empty());
+    assert!(h.triggered_voices.is_empty());
 }
 
 #[test]
@@ -111,16 +122,17 @@ fn process_drops_pending_poly_modulation_from_the_previous_block() {
     let mut h = handler(1);
 
     h.handle_poly_modulation(0, 1, 0, 0.5);
-    h.process(|_| {});
+    run_process(&mut h);
+    assert!(h.pending_poly_modulations.is_empty());
 
     h.push_note_event(NoteEvent::NoteOn {
         note: voiced(60, 1),
         offset: 0,
     });
 
-    h.process(|events| {
-        assert!(restored_poly_mods(events).is_empty());
-    });
+    run_process(&mut h);
+    let slot = h.voices.iter().flatten().next().expect("voice");
+    assert_eq!(slot.controls.poly_mod[0], None);
 }
 
 #[test]
@@ -138,9 +150,31 @@ fn process_applies_pending_poly_modulation_queued_before_note_on() {
         offset: 4,
     });
 
-    h.process(|events| {
-        assert_eq!(restored_poly_mods(events), vec![(0, 0.8)]);
-    });
+    run_process(&mut h);
+    let slot = h.voices.iter().flatten().next().expect("voice");
+    assert_eq!(slot.controls.poly_mod[0], Some(0.8));
+}
+
+#[test]
+fn process_fills_releasing_and_killing_voices() {
+    let mut h = handler(1);
+
+    h.handle_note_on(midi(60), 0);
+    h.handle_note_off(midi(60), 0);
+
+    run_process(&mut h);
+    assert_eq!(h.decaying_voices.len(), 1);
+    assert_eq!(h.decaying_voices[0].index(), 0);
+    assert!(h.playing_voices.is_empty());
+
+    h.handle_note_on(midi(60), 0);
+    h.handle_note_on(midi(64), 0);
+    let killing = h.get_telemetry().killing;
+    run_process(&mut h);
+    assert_eq!(h.decaying_voices.len(), killing);
+    assert!(h.decaying_voices.iter().all(DecayingVoice::is_done));
+    assert_eq!(h.playing_voices.len(), 1);
+    assert_eq!(h.playing_voices[0].note(), 64);
 }
 
 #[test]
@@ -164,9 +198,8 @@ fn set_num_voices_kills_first_occupied_slots() {
     h.handle_note_on(midi(60), 0);
     h.handle_note_on(midi(64), 0);
     h.handle_note_off(midi(60), 0);
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let _ = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let _ = flush_terminated(&mut h);
     h.handle_note_on(midi(67), 0);
     h.handle_note_off(midi(67), 0);
     h.handle_note_on(midi(72), 0);
@@ -446,9 +479,8 @@ fn reset_prev_note_voice_idx_none_after_decay() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let _ = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let _ = flush_terminated(&mut h);
     assert_eq!(h.get_telemetry().releasing, 0);
 
     h.voice_events.clear();
@@ -763,7 +795,7 @@ fn expression_and_choke_ignore_host_id() {
     h.handle_choke(voiced(60, 2));
 
     assert_eq!(h.get_telemetry().playing, 0);
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].host_id, Some(1));
 }
@@ -812,7 +844,7 @@ fn expression_and_choke_match_channel_and_key() {
 
     h.handle_choke(midi(60));
     assert_eq!(h.get_telemetry().playing, 0);
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].host_id, Some(1));
 }
@@ -930,9 +962,8 @@ fn voiced(note: u8, host_id: i32) -> Note {
 /// Free slot 0, then allocate into it so it is newer than slot 1.
 fn newer_note_in_first_slot(h: &mut VoicesHandler, note: u8) {
     h.handle_note_off(midi(60), 0);
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let _ = flush_terminated(h, &decaying);
+    h.fill_decaying_voices();
+    let _ = flush_terminated(h);
     h.handle_note_on(midi(note), 0);
 }
 
@@ -1366,7 +1397,7 @@ fn mono_legato_note_off_returns_to_previous() {
         _ => panic!("expected Update for legato return"),
     }
 
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 64);
     assert_eq!(terminated[0].host_id, Some(2));
@@ -1517,7 +1548,7 @@ fn choke_playing_note_frees_voice() {
     assert_eq!(h.get_telemetry().playing, 0);
     assert!(h.voices[0].is_none());
 
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(7));
@@ -1557,7 +1588,7 @@ fn choke_releasing_note_frees_voice() {
     assert_eq!(h.get_telemetry().releasing, 0);
     assert!(h.voices[0].is_none());
 
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(8));
@@ -1573,7 +1604,7 @@ fn choke_unknown_is_noop() {
         host_id: None,
     });
     assert!(h.voices.iter().all(|slot| slot.is_none()));
-    assert!(flush_terminated(&mut h, &[]).is_empty());
+    assert!(flush_terminated(&mut h).is_empty());
 }
 
 #[test]
@@ -1621,7 +1652,7 @@ fn choke_stolen_waiting_note_terminates_and_does_not_resound() {
     assert_eq!(h.get_telemetry().waiting, 0);
     assert_eq!(h.get_telemetry().killing, 0);
 
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(1));
@@ -1664,9 +1695,8 @@ fn choke_waiting_only_note_terminates() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
     assert!(terminated.is_empty());
     assert_eq!(h.get_telemetry().waiting, 1);
     assert_eq!(h.get_telemetry().killing, 0);
@@ -1679,7 +1709,7 @@ fn choke_waiting_only_note_terminates() {
     });
 
     assert_eq!(h.get_telemetry().waiting, 0);
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(1));
@@ -1737,7 +1767,7 @@ fn choke_killing_only_note_terminates() {
     });
 
     assert_eq!(h.get_telemetry().killing, 0);
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(1));
@@ -1804,7 +1834,7 @@ fn reset_returns_all_slots_and_terminates() {
     h.reset();
     assert_all_voices_free(&h);
 
-    let mut terminated = flush_terminated(&mut h, &[]);
+    let mut terminated = flush_terminated(&mut h);
     terminated.sort_by_key(|n| n.note);
     assert_eq!(terminated.len(), 3);
     assert_eq!(terminated[0].note, 60);
@@ -1853,7 +1883,7 @@ fn reset_stolen_note_terminates_once() {
     h.reset();
     assert_all_voices_free(&h);
 
-    let mut terminated = flush_terminated(&mut h, &[]);
+    let mut terminated = flush_terminated(&mut h);
     terminated.sort_by_key(|n| n.note);
     assert_eq!(terminated.len(), 3);
     assert_eq!(terminated[0].note, 60);
@@ -1879,7 +1909,7 @@ fn reset_allows_retrigger() {
     );
 
     h.reset();
-    let _ = flush_terminated(&mut h, &[]);
+    let _ = flush_terminated(&mut h);
 
     h.voice_events.clear();
     h.handle_note_on(
@@ -1921,16 +1951,15 @@ fn reset_terminates_waiting_only_note() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    assert!(flush_terminated(&mut h, &decaying).is_empty());
+    h.fill_decaying_voices();
+    assert!(flush_terminated(&mut h).is_empty());
     assert_eq!(h.get_telemetry().waiting, 1);
     assert_eq!(h.get_telemetry().killing, 0);
 
     h.reset();
     assert_all_voices_free(&h);
 
-    let mut terminated = flush_terminated(&mut h, &[]);
+    let mut terminated = flush_terminated(&mut h);
     terminated.sort_by_key(|n| n.note);
     assert_eq!(terminated.len(), 2);
     assert_eq!(terminated[0].note, 60);
@@ -1953,12 +1982,9 @@ fn reset_drops_queued_events_and_chokes_voices() {
     h.reset();
     assert_all_voices_free(&h);
 
-    let mut dispatched = false;
-    h.process(|_| dispatched = true);
-    assert!(!dispatched);
+    let terminated = run_process(&mut h);
+    assert!(h.voice_events.is_empty());
     assert_all_voices_free(&h);
-
-    let terminated = flush_terminated(&mut h, &[]);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
 }
@@ -2185,7 +2211,7 @@ fn parked_controls_survive_pending_poly_mod_clear() {
     h.handle_note_on(voiced(64, 2), 0);
     h.handle_poly_modulation(0, 1, 0, 0.6);
     assert!(h.handle_expression(voiced(60, 1), Expression::Timbre, 0, 0.7));
-    h.process(|_| {});
+    run_process(&mut h);
 
     h.handle_note_off(voiced(64, 2), 0);
 
@@ -2244,10 +2270,10 @@ fn decaying_voice_lifecycle() {
     assert!(dv.is_done());
 }
 
-// ---- get_decaying_voices ----
+// ---- fill_decaying_voices ----
 
 #[test]
-fn get_decaying_voices_includes_releasing() {
+fn fill_decaying_voices_includes_releasing() {
     let mut h = handler(4);
 
     h.handle_note_on(
@@ -2269,13 +2295,12 @@ fn get_decaying_voices_includes_releasing() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    assert_eq!(decaying.len(), 1);
+    h.fill_decaying_voices();
+    assert_eq!(h.decaying_voices.len(), 1);
 }
 
 #[test]
-fn get_decaying_voices_includes_killing() {
+fn fill_decaying_voices_includes_killing() {
     let mut h = handler(1);
 
     h.handle_note_on(
@@ -2297,9 +2322,8 @@ fn get_decaying_voices_includes_killing() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    assert_eq!(decaying.len(), h.get_telemetry().killing);
+    h.fill_decaying_voices();
+    assert_eq!(h.decaying_voices.len(), h.get_telemetry().killing);
 }
 
 // ---- update_decaying_voices ----
@@ -2327,11 +2351,10 @@ fn update_decaying_voices_frees_done() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
+    h.fill_decaying_voices();
     assert!(h.voices[0].is_some());
 
-    let terminated = flush_terminated(&mut h, &decaying);
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(h.get_telemetry().releasing, 0);
     assert!(h.voices[0].is_none());
@@ -2363,11 +2386,10 @@ fn update_decaying_voices_keeps_active() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    decaying[0].mark_active();
+    h.fill_decaying_voices();
+    h.decaying_voices[0].mark_active();
 
-    let terminated = flush_terminated(&mut h, &decaying);
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(h.get_telemetry().releasing, 1);
     assert!(h.voices[0].is_some());
@@ -2399,8 +2421,7 @@ fn update_decaying_voices_frees_killing() {
 
     assert!(h.voices[0].is_some());
     assert!(h.voices[1].is_some());
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
+    h.fill_decaying_voices();
 
     assert!(
         h.voices.iter().flatten().any(|slot| {
@@ -2408,7 +2429,7 @@ fn update_decaying_voices_frees_killing() {
         })
     );
 
-    let terminated = flush_terminated(&mut h, &decaying);
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(h.get_telemetry().killing, 0);
     assert!(h.voices[0].is_none());
@@ -2464,9 +2485,8 @@ fn waiting_note_off_terminates() {
     assert_eq!(h.get_telemetry().waiting, 0);
     assert_eq!(h.get_telemetry().playing, 2);
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(1));
@@ -2512,9 +2532,8 @@ fn restored_waiting_note_keeps_host_id_until_its_own_release() {
     }));
 
     // The parked kill no longer owns host id 1, so only the replaced note ends.
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 64);
@@ -2531,9 +2550,8 @@ fn restored_waiting_note_keeps_host_id_until_its_own_release() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
@@ -2577,9 +2595,8 @@ fn retriggered_note_old_instance_still_terminates() {
     assert_eq!(h.get_telemetry().killing, 1);
 
     // The old host id still ends, even though the same key is playing again.
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
@@ -2769,9 +2786,8 @@ fn stolen_releasing_note_terminates_when_kill_completes() {
     assert_eq!(h.get_telemetry().killing, 1);
     assert_eq!(h.get_telemetry().waiting, 0);
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
 
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
@@ -2804,9 +2820,8 @@ fn waiting_note_off_after_kill_then_terminates() {
     assert_eq!(h.get_telemetry().waiting, 1);
     assert_eq!(h.get_telemetry().killing, 1);
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
     assert!(terminated.is_empty());
     assert_eq!(h.get_telemetry().killing, 0);
 
@@ -2820,7 +2835,7 @@ fn waiting_note_off_after_kill_then_terminates() {
         0,
     );
 
-    let terminated = flush_terminated(&mut h, &[]);
+    let terminated = flush_terminated(&mut h);
     assert_eq!(terminated.len(), 1);
     assert_eq!(terminated[0].note, 60);
     assert_eq!(terminated[0].host_id, Some(1));
@@ -2856,10 +2871,10 @@ fn alloc_voice_fills_partial_block_before_opening_a_new_one() {
     assert_eq!(h.alloc_voice(), Some(1));
 }
 
-// ---- get_playing_voices ----
+// ---- fill_playing_voices ----
 
 #[test]
-fn get_playing_voices_includes_all_active() {
+fn fill_playing_voices_includes_all_active() {
     let mut h = handler(4);
 
     h.handle_note_on(
@@ -2890,19 +2905,18 @@ fn get_playing_voices_includes_all_active() {
         0,
     );
 
-    let mut playing = PlayingVoices::new();
-    let last = h.get_playing_voices(&mut playing);
+    let last = h.fill_playing_voices();
 
-    assert_eq!(playing.len(), 2);
-    assert_eq!(playing[0].voice_idx(), 0);
-    assert_eq!(playing[0].note(), 60);
-    assert_eq!(playing[1].voice_idx(), 1);
-    assert_eq!(playing[1].note(), 64);
+    assert_eq!(h.playing_voices.len(), 2);
+    assert_eq!(h.playing_voices[0].voice_idx(), 0);
+    assert_eq!(h.playing_voices[0].note(), 60);
+    assert_eq!(h.playing_voices[1].voice_idx(), 1);
+    assert_eq!(h.playing_voices[1].note(), 64);
     assert_eq!(last, Some(1));
 }
 
 #[test]
-fn get_playing_voices_includes_killing() {
+fn fill_playing_voices_includes_killing() {
     let mut h = handler(1);
 
     h.handle_note_on(
@@ -2924,14 +2938,16 @@ fn get_playing_voices_includes_killing() {
         0,
     );
 
-    let mut playing = PlayingVoices::new();
-    let last = h.get_playing_voices(&mut playing);
+    let last = h.fill_playing_voices();
 
     let ui = h.get_telemetry();
-    assert_eq!(playing.len(), ui.playing + ui.releasing + ui.killing);
-    assert_eq!(playing[0].note(), 60);
-    assert_eq!(playing[1].note(), 64);
-    assert_eq!(last, Some(playing[1].voice_idx()));
+    assert_eq!(
+        h.playing_voices.len(),
+        ui.playing + ui.releasing + ui.killing
+    );
+    assert_eq!(h.playing_voices[0].note(), 60);
+    assert_eq!(h.playing_voices[1].note(), 64);
+    assert_eq!(last, Some(h.playing_voices[1].voice_idx()));
 }
 
 // ---- Cross-channel / edge cases ----
@@ -3047,9 +3063,8 @@ fn voice_reuse_after_full_lifecycle() {
         0,
     );
 
-    let mut decaying = DecayingVoices::new();
-    h.get_decaying_voices(&mut decaying);
-    let terminated = flush_terminated(&mut h, &decaying);
+    h.fill_decaying_voices();
+    let terminated = flush_terminated(&mut h);
 
     assert!(h.voices[0].is_none());
     assert!(h.voices[1].is_none());

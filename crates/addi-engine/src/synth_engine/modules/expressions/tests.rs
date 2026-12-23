@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use super::*;
 use crate::synth_engine::{
     DataType, EngineConfig, EngineParams, HostTimeline, Input, LinkConfig, ModuleConfig,
@@ -8,8 +10,17 @@ use crate::synth_engine::{
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
-    voices_handler::{NoteEvent, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, VoicesHandler},
 };
+
+fn process_voices(handler: &mut VoicesHandler) -> Vec<PlayingVoice> {
+    let mut modules = FxHashMap::<ModuleId, ModuleHandle>::default();
+    let mut terminated = Vec::new();
+    handler
+        .process(&mut modules, &[], &mut terminated)
+        .0
+        .to_vec()
+}
 
 const SAMPLES: usize = 8;
 
@@ -240,11 +251,7 @@ fn block_rate_trigger_writes_the_span_edges() {
         },
         offset: 2,
     });
-    handler.process(|_| {});
-    let mut playing = PlayingVoices::new();
-    handler.get_playing_voices(&mut playing);
-
-    let voice = playing[0];
+    let voice = process_voices(&mut handler)[0];
     let active = [voice];
     let mut block_arena = OutputsArena::new(SAMPLES);
     let mut audio_arena = OutputsArena::new(SAMPLES);

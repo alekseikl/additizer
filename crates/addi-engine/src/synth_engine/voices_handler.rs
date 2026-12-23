@@ -1,11 +1,14 @@
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::synth_engine::{
-    Expression, Smp,
+    Expression, ModuleHandle, ModuleId, Smp,
     automation::NUM_EXT_PARAMS,
     buffer::{MonoVoicesLayout, new_mono_voices_layout},
+    engine_io::EngineLinks,
     note_to_pitch,
     routing::{PrevNote, VoiceEvent},
+    synth_module::SynthModule,
     voices::{AVAILABLE_VOICES, MAX_VOICES, VOICE_BLOCK_LEN},
 };
 
@@ -206,18 +209,36 @@ pub struct VoicesTelemetry {
 }
 
 pub struct VoicesHandler {
+    /// User polyphony. Occupied voices above this count are killed.
     num_voices: usize,
+    /// Mono mode updates the playing voice instead of retriggering.
     legato: bool,
+    /// Retrigger kills a releasing voice of the same note.
     kill_same_note: bool,
+    /// Notes parked until a voice is free. Mono keeps a per-channel held-note stack.
     waiting: Vec<ParkedNote>,
+    /// Allocated slots, including kill headroom past `num_voices`.
     voices: [Option<Slot>; MAX_VOICES],
+    /// Notes whose host ids have ended. Drained by `update_decaying_voices`.
     terminate: Vec<Note>,
+    /// Last note-on on each MIDI channel. Used as the glide source.
     prev_notes: [Option<u8>; NUM_MIDI_CHANNELS],
+    /// Sample offset of a note-on in this block, or `None`.
     triggers: MonoVoicesLayout<Option<u16>>,
+    /// Age stamp assigned on each slot grab. Oldest voices are stolen first.
     seq_idx: u32,
+    /// Voice events dispatched to modules for this block.
     voice_events: Vec<VoiceEvent>,
+    /// Host note, expression, and choke events queued for this block.
     note_events: Vec<NoteEvent>,
+    /// Poly-mod that arrived before the matching note-on.
     pending_poly_modulations: Vec<PendingPolyModulation>,
+    /// Releasing and killing slots, filled each `process` and polled by modules.
+    decaying_voices: DecayingVoices,
+    /// Occupied slots for this block, including releasing and killing voices.
+    playing_voices: PlayingVoices,
+    /// Subset of `playing_voices` whose note-on landed in this block.
+    triggered_voices: PlayingVoices,
 }
 
 impl VoicesHandler {
@@ -235,6 +256,9 @@ impl VoicesHandler {
             voice_events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
             note_events: Vec::with_capacity(NOTE_EVENT_QUEUE_CAPACITY),
             pending_poly_modulations: Vec::with_capacity(64),
+            decaying_voices: DecayingVoices::new(),
+            playing_voices: PlayingVoices::new(),
+            triggered_voices: PlayingVoices::new(),
         }
     }
 
@@ -260,7 +284,12 @@ impl VoicesHandler {
         }
     }
 
-    pub fn process(&mut self, dispatch: impl FnOnce(&[VoiceEvent])) {
+    pub fn process<E: EngineLinks>(
+        &mut self,
+        modules: &mut FxHashMap<ModuleId, ModuleHandle<E>>,
+        process_order: &[ModuleId],
+        terminated: &mut Vec<Note>,
+    ) -> (&[PlayingVoice], &[PlayingVoice], Option<usize>) {
         self.triggers.fill(None);
         self.pending_poly_modulations.clear();
 
@@ -272,9 +301,21 @@ impl VoicesHandler {
         self.note_events.clear();
 
         if !self.voice_events.is_empty() {
-            dispatch(&self.voice_events);
+            modules
+                .values_mut()
+                .for_each(|module| module.process_events(&self.voice_events));
         }
         self.voice_events.clear();
+
+        self.fill_decaying_voices();
+        process_order
+            .iter()
+            .filter_map(|id| modules.get(id))
+            .for_each(|module| module.poll_decaying_voices(&mut self.decaying_voices));
+        self.update_decaying_voices(terminated);
+
+        let last_voice_idx = self.fill_playing_voices();
+        (&self.playing_voices, &self.triggered_voices, last_voice_idx)
     }
 
     fn apply_queued_event(&mut self, idx: usize) {
@@ -1078,24 +1119,26 @@ impl VoicesHandler {
         }
     }
 
-    pub fn get_decaying_voices(&self, decaying_voices: &mut DecayingVoices) {
+    fn fill_decaying_voices(&mut self) {
+        self.decaying_voices.clear();
+
         for (idx, slot) in self.voices.iter().enumerate() {
             let Some(note) = slot else {
                 continue;
             };
             if note.phase == Phase::Release || note.phase == Phase::Kill {
-                decaying_voices.push(DecayingVoice::new(idx as u8));
+                self.decaying_voices.push(DecayingVoice::new(idx as u8));
             }
         }
     }
 
-    pub fn update_decaying_voices(
-        &mut self,
-        decaying_voices: &[DecayingVoice],
-        terminated: &mut Vec<Note>,
-    ) {
-        for decaying in decaying_voices.iter().filter(|decaying| decaying.is_done()) {
-            let idx = decaying.index();
+    pub fn update_decaying_voices(&mut self, terminated: &mut Vec<Note>) {
+        for i in 0..self.decaying_voices.len() {
+            if !self.decaying_voices[i].is_done() {
+                continue;
+            }
+
+            let idx = self.decaying_voices[i].index();
             let Some(voice) = self.voices[idx] else {
                 continue;
             };
@@ -1112,7 +1155,10 @@ impl VoicesHandler {
         terminated.append(&mut self.terminate);
     }
 
-    pub fn get_playing_voices(&mut self, playing_voices: &mut PlayingVoices) -> Option<usize> {
+    fn fill_playing_voices(&mut self) -> Option<usize> {
+        self.playing_voices.clear();
+        self.triggered_voices.clear();
+
         let mut last_voice_idx = None;
         let mut last_seq = 0;
 
@@ -1126,11 +1172,12 @@ impl VoicesHandler {
                 last_voice_idx = Some(idx);
             }
 
-            playing_voices.push(PlayingVoice::new(idx as u8, note.note.note));
-        }
-
-        for playing in playing_voices.iter_mut() {
-            playing.triggered = self.triggers[playing.voice_idx()];
+            let mut playing = PlayingVoice::new(idx as u8, note.note.note);
+            playing.triggered = self.triggers[idx];
+            self.playing_voices.push(playing);
+            if playing.triggered().is_some() {
+                self.triggered_voices.push(playing);
+            }
         }
 
         last_voice_idx

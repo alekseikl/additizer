@@ -1,4 +1,5 @@
 use addi_dsp::segments::rel_segments::{RelSegments, SegPoint};
+use rustc_hash::FxHashMap;
 
 use super::*;
 use crate::synth_engine::{
@@ -11,8 +12,17 @@ use crate::synth_engine::{
     spectral_filter::SpectralFilterConfig,
     stub::AudioEnd,
     synth_module::SynthModule,
-    voices_handler::{NoteEvent, PlayingVoice, PlayingVoices, VoicesHandler},
+    voices_handler::{NoteEvent, PlayingVoice, VoicesHandler},
 };
+
+fn process_voices(handler: &mut VoicesHandler) -> Vec<PlayingVoice> {
+    let mut modules = FxHashMap::<ModuleId, ModuleHandle>::default();
+    let mut terminated = Vec::new();
+    handler
+        .process(&mut modules, &[], &mut terminated)
+        .0
+        .to_vec()
+}
 
 type TestLfo = Lfo<stub::Links>;
 
@@ -223,12 +233,7 @@ fn triggered_at(index: usize, offset: usize) -> PlayingVoice {
             offset,
         });
     }
-    handler.process(|_| {});
-
-    let mut playing = PlayingVoices::new();
-    handler.get_playing_voices(&mut playing);
-
-    playing
+    process_voices(&mut handler)
         .into_iter()
         .find(|voice| voice.voice_idx() == index)
         .expect("allocated voice")
