@@ -1,19 +1,20 @@
 use super::ModuleUiBridge;
+use crate::links::envelope::{Links, UiEnd};
 use addi_engine::envelope::EnvelopePhase;
-use addi_engine::envelope::{Envelope, EnvelopeConfig, EnvelopeLinks, EnvelopeUiEnd};
+use addi_engine::envelope::{Envelope, EnvelopeConfig};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
-pub struct EnvelopeUiBridge<L: EnvelopeLinks = crate::links::envelope::Links> {
-    ui_end: L::UiEnd,
+pub struct EnvelopeUiBridge {
+    ui_end: UiEnd,
     config: EnvelopeConfig,
 }
 
-impl<L: EnvelopeLinks> EnvelopeUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: EnvelopeConfig) -> Self {
+impl EnvelopeUiBridge {
+    pub fn new(ui_end: UiEnd, config: EnvelopeConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(env: &mut Envelope<L>) -> Option<Self> {
+    pub fn try_new(env: &mut Envelope<Links>) -> Option<Self> {
         Some(Self::new(env.take_ui_end()?, env.get_config()))
     }
 
@@ -84,7 +85,7 @@ impl<L: EnvelopeLinks> EnvelopeUiBridge<L> {
     }
 }
 
-impl<L: EnvelopeLinks> ModuleUiBridge for EnvelopeUiBridge<L> {
+impl ModuleUiBridge for EnvelopeUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

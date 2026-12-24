@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::ModuleUiBridge;
+use crate::links::harmonic_editor::{Links, UiEnd};
 use addi_engine::harmonic_editor::{
-    EditRequest, Frame, HarmonicEditor, HarmonicEditorConfig, HarmonicEditorLinks,
-    HarmonicEditorUiEnd, MAX_HARMONIC_FRAMES, clamp_bandwidth, frame_pair, frequency_bin,
+    EditRequest, Frame, HarmonicEditor, HarmonicEditorConfig, MAX_HARMONIC_FRAMES, clamp_bandwidth,
+    frame_pair, frequency_bin,
 };
 use addi_engine::{
     ComplexSample, DC_OFFSET, DISPLAY_SPECTRUM_SIZE, DisplaySpectrum, MAX_LEVEL_DB, ModuleId,
@@ -43,8 +44,8 @@ impl HarmonicBinMode {
     }
 }
 
-pub struct HarmonicEditorUiBridge<L: HarmonicEditorLinks = crate::links::harmonic_editor::Links> {
-    ui_end: L::UiEnd,
+pub struct HarmonicEditorUiBridge {
+    ui_end: UiEnd,
     id: ModuleId,
     frames: Vec<Frame>,
     position: StereoSample,
@@ -54,11 +55,11 @@ pub struct HarmonicEditorUiBridge<L: HarmonicEditorLinks = crate::links::harmoni
     edit_frame: usize,
     draft: Option<Frame>,
     random: Pcg32,
-    edit_spectrum: DisplaySpectrum,
+    still_display: DisplaySpectrum,
 }
 
-impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, mut config: HarmonicEditorConfig) -> Self {
+impl HarmonicEditorUiBridge {
+    pub fn new(ui_end: UiEnd, mut config: HarmonicEditorConfig) -> Self {
         config.sanitize();
         let frames = config.for_audio().iter().map(Frame::from_config).collect();
 
@@ -73,11 +74,11 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
             edit_frame: 0,
             draft: None,
             random: Pcg32::new(0x2b992ddfa23249d6, 0x9e3779b97f4a7c15),
-            edit_spectrum: [ComplexSample::ZERO; DISPLAY_SPECTRUM_SIZE],
+            still_display: [ComplexSample::ZERO; DISPLAY_SPECTRUM_SIZE],
         }
     }
 
-    pub fn try_new(editor: &mut HarmonicEditor<L>) -> Option<Self> {
+    pub fn try_new(editor: &mut HarmonicEditor<Links>) -> Option<Self> {
         Some(Self::new(editor.take_ui_end()?, editor.get_config()))
     }
 
@@ -167,14 +168,14 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
 
     pub fn position_spectrum(&mut self) -> &[ComplexSample] {
         self.sync_published_frame();
-        self.edit_spectrum.fill(ComplexSample::ZERO);
+        self.still_display.fill(ComplexSample::ZERO);
 
         let (from, to, t) = frame_pair(self.frames.len(), self.position[0]);
         let len = DISPLAY_SPECTRUM_SIZE.min(SPECTRAL_BUFFER_SIZE);
 
         for idx in DC_OFFSET..len {
             let from_bin = self.frame_bin(from, idx);
-            self.edit_spectrum[idx] = if t <= 0.0 || from == to {
+            self.still_display[idx] = if t <= 0.0 || from == to {
                 from_bin
             } else {
                 let to_bin = self.frame_bin(to, idx);
@@ -182,7 +183,7 @@ impl<L: HarmonicEditorLinks> HarmonicEditorUiBridge<L> {
             };
         }
 
-        &self.edit_spectrum
+        &self.still_display
     }
 
     pub fn bandwidth(&self) -> i32 {
@@ -420,7 +421,7 @@ fn published_frequency_bin(idx: usize, amp: Smp, phase: Smp) -> ComplexSample {
     )
 }
 
-impl<L: HarmonicEditorLinks> ModuleUiBridge for HarmonicEditorUiBridge<L> {
+impl ModuleUiBridge for HarmonicEditorUiBridge {
     fn id(&self) -> ModuleId {
         self.id
     }

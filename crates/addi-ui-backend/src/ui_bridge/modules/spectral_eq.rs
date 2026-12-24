@@ -1,8 +1,7 @@
 use super::ModuleUiBridge;
+use crate::links::spectral_eq::{Links, UiEnd};
 use addi_dsp::filters::control::pre_q_from_q;
-use addi_engine::spectral_eq::{
-    EqEdit, EqMode, MAX_EQ_FRAMES, SpectralEq, SpectralEqConfig, SpectralEqLinks, SpectralEqUiEnd,
-};
+use addi_engine::spectral_eq::{EqEdit, EqMode, MAX_EQ_FRAMES, SpectralEq, SpectralEqConfig};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 use serde::{Deserialize, Serialize};
 
@@ -17,17 +16,17 @@ impl SpectralEqViewCfg {
     }
 }
 
-pub struct SpectralEqUiBridge<L: SpectralEqLinks = crate::links::spectral_eq::Links> {
-    ui_end: L::UiEnd,
+pub struct SpectralEqUiBridge {
+    ui_end: UiEnd,
     config: SpectralEqConfig,
 }
 
-impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SpectralEqConfig) -> Self {
+impl SpectralEqUiBridge {
+    pub fn new(ui_end: UiEnd, config: SpectralEqConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(eq: &mut SpectralEq<L>) -> Option<Self> {
+    pub fn try_new(eq: &mut SpectralEq<Links>) -> Option<Self> {
         Some(Self::new(eq.take_ui_end()?, eq.get_config()))
     }
 
@@ -95,7 +94,7 @@ impl<L: SpectralEqLinks> SpectralEqUiBridge<L> {
     }
 }
 
-impl<L: SpectralEqLinks> ModuleUiBridge for SpectralEqUiBridge<L> {
+impl ModuleUiBridge for SpectralEqUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

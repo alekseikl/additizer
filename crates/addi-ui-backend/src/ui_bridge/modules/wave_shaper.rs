@@ -1,20 +1,19 @@
 use super::ModuleUiBridge;
-use addi_engine::wave_shaper::{
-    ShaperType, WaveShaper, WaveShaperConfig, WaveShaperLinks, WaveShaperUiEnd,
-};
+use crate::links::wave_shaper::{Links, UiEnd};
+use addi_engine::wave_shaper::{ShaperType, WaveShaper, WaveShaperConfig};
 use addi_engine::{Input, ModuleId, StereoSample};
 
-pub struct WaveShaperUiBridge<L: WaveShaperLinks = crate::links::wave_shaper::Links> {
-    ui_end: L::UiEnd,
+pub struct WaveShaperUiBridge {
+    ui_end: UiEnd,
     config: WaveShaperConfig,
 }
 
-impl<L: WaveShaperLinks> WaveShaperUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: WaveShaperConfig) -> Self {
+impl WaveShaperUiBridge {
+    pub fn new(ui_end: UiEnd, config: WaveShaperConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(shaper: &mut WaveShaper<L>) -> Option<Self> {
+    pub fn try_new(shaper: &mut WaveShaper<Links>) -> Option<Self> {
         Some(Self::new(shaper.take_ui_end()?, shaper.get_config()))
     }
 
@@ -45,7 +44,7 @@ impl<L: WaveShaperLinks> WaveShaperUiBridge<L> {
     }
 }
 
-impl<L: WaveShaperLinks> ModuleUiBridge for WaveShaperUiBridge<L> {
+impl ModuleUiBridge for WaveShaperUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

@@ -1,18 +1,19 @@
 use super::ModuleUiBridge;
-use addi_engine::pitch::{Pitch, PitchConfig, PitchLinks, PitchUiEnd};
+use crate::links::pitch::{Links, UiEnd};
+use addi_engine::pitch::{Pitch, PitchConfig};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
-pub struct PitchUiBridge<L: PitchLinks = crate::links::pitch::Links> {
-    ui_end: L::UiEnd,
+pub struct PitchUiBridge {
+    ui_end: UiEnd,
     config: PitchConfig,
 }
 
-impl<L: PitchLinks> PitchUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: PitchConfig) -> Self {
+impl PitchUiBridge {
+    pub fn new(ui_end: UiEnd, config: PitchConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(pitch: &mut Pitch<L>) -> Option<Self> {
+    pub fn try_new(pitch: &mut Pitch<Links>) -> Option<Self> {
         Some(Self::new(pitch.take_ui_end()?, pitch.get_config()))
     }
 
@@ -56,7 +57,7 @@ impl<L: PitchLinks> PitchUiBridge<L> {
     }
 }
 
-impl<L: PitchLinks> ModuleUiBridge for PitchUiBridge<L> {
+impl ModuleUiBridge for PitchUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

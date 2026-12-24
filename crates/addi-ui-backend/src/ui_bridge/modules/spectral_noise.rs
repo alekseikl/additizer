@@ -1,21 +1,21 @@
 use super::ModuleUiBridge;
+use crate::links::spectral_noise::{Links, UiEnd};
 use addi_engine::spectral_noise::{
-    NoiseColor, SpectralNoise, SpectralNoiseConfig, SpectralNoiseLinks, SpectralNoiseUiEnd,
-    clamp_bandwidth, clamp_cutoff, clamp_rolloff,
+    NoiseColor, SpectralNoise, SpectralNoiseConfig, clamp_bandwidth, clamp_cutoff, clamp_rolloff,
 };
 use addi_engine::{ComplexSample, Input, ModuleId, StereoSample};
 
-pub struct SpectralNoiseUiBridge<L: SpectralNoiseLinks = crate::links::spectral_noise::Links> {
-    ui_end: L::UiEnd,
+pub struct SpectralNoiseUiBridge {
+    ui_end: UiEnd,
     config: SpectralNoiseConfig,
 }
 
-impl<L: SpectralNoiseLinks> SpectralNoiseUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SpectralNoiseConfig) -> Self {
+impl SpectralNoiseUiBridge {
+    pub fn new(ui_end: UiEnd, config: SpectralNoiseConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(noise: &mut SpectralNoise<L>) -> Option<Self> {
+    pub fn try_new(noise: &mut SpectralNoise<Links>) -> Option<Self> {
         Some(Self::new(noise.take_ui_end()?, noise.get_config()))
     }
 
@@ -82,7 +82,7 @@ impl<L: SpectralNoiseLinks> SpectralNoiseUiBridge<L> {
     }
 }
 
-impl<L: SpectralNoiseLinks> ModuleUiBridge for SpectralNoiseUiBridge<L> {
+impl ModuleUiBridge for SpectralNoiseUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

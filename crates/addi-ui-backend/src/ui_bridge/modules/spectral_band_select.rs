@@ -1,23 +1,22 @@
 use super::ModuleUiBridge;
+use crate::links::spectral_band_select::{Links, UiEnd};
 use addi_engine::spectral_band_select::{
     BandSelectMode, MAX_BAND_HZ, MAX_HARMONIC, MAX_HARMONIC_END, MIN_BAND_HZ, MIN_HARMONIC,
-    SpectralBandSelect, SpectralBandSelectConfig, SpectralBandSelectLinks, SpectralBandSelectUiEnd,
+    SpectralBandSelect, SpectralBandSelectConfig,
 };
 use addi_engine::{ModuleId, Smp, types::ComplexSample};
 
-pub struct SpectralBandSelectUiBridge<
-    L: SpectralBandSelectLinks = crate::links::spectral_band_select::Links,
-> {
-    ui_end: L::UiEnd,
+pub struct SpectralBandSelectUiBridge {
+    ui_end: UiEnd,
     config: SpectralBandSelectConfig,
 }
 
-impl<L: SpectralBandSelectLinks> SpectralBandSelectUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SpectralBandSelectConfig) -> Self {
+impl SpectralBandSelectUiBridge {
+    pub fn new(ui_end: UiEnd, config: SpectralBandSelectConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(module: &mut SpectralBandSelect<L>) -> Option<Self> {
+    pub fn try_new(module: &mut SpectralBandSelect<Links>) -> Option<Self> {
         Some(Self::new(module.take_ui_end()?, module.get_config()))
     }
 
@@ -68,7 +67,7 @@ impl<L: SpectralBandSelectLinks> SpectralBandSelectUiBridge<L> {
     }
 }
 
-impl<L: SpectralBandSelectLinks> ModuleUiBridge for SpectralBandSelectUiBridge<L> {
+impl ModuleUiBridge for SpectralBandSelectUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

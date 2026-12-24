@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::ModuleUiBridge;
+use crate::links::lfo::{Links, UiEnd};
 use crate::ui_bridge::ui_config::Tool;
 use addi_dsp::segments::rel_segments::RelSegments;
-use addi_engine::lfo::{Lfo, LfoConfig, LfoLinks, LfoUiEnd, Timebase};
+use addi_engine::lfo::{Lfo, LfoConfig, Timebase};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
 /// Grid and paint tool of the LFO curve editor.
@@ -37,17 +38,17 @@ impl LfoViewCfg {
     }
 }
 
-pub struct LfoUiBridge<L: LfoLinks = crate::links::lfo::Links> {
-    ui_end: L::UiEnd,
+pub struct LfoUiBridge {
+    ui_end: UiEnd,
     config: LfoConfig,
 }
 
-impl<L: LfoLinks> LfoUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: LfoConfig) -> Self {
+impl LfoUiBridge {
+    pub fn new(ui_end: UiEnd, config: LfoConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(lfo: &mut Lfo<L>) -> Option<Self> {
+    pub fn try_new(lfo: &mut Lfo<Links>) -> Option<Self> {
         Some(Self::new(lfo.take_ui_end()?, lfo.get_config()))
     }
 
@@ -111,7 +112,7 @@ impl<L: LfoLinks> LfoUiBridge<L> {
     }
 }
 
-impl<L: LfoLinks> ModuleUiBridge for LfoUiBridge<L> {
+impl ModuleUiBridge for LfoUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

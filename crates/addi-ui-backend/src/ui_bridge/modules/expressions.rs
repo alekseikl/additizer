@@ -1,20 +1,19 @@
 use super::ModuleUiBridge;
-use addi_engine::expressions::{
-    Expressions, ExpressionsConfig, ExpressionsLinks, ExpressionsUiEnd, UiUpdate,
-};
+use crate::links::expressions::{Links, UiEnd};
+use addi_engine::expressions::{Expressions, ExpressionsConfig, UiUpdate};
 use addi_engine::{Expression, ModuleId, Smp};
 
-pub struct ExpressionsUiBridge<L: ExpressionsLinks = crate::links::expressions::Links> {
-    ui_end: L::UiEnd,
+pub struct ExpressionsUiBridge {
+    ui_end: UiEnd,
     config: ExpressionsConfig,
 }
 
-impl<L: ExpressionsLinks> ExpressionsUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: ExpressionsConfig) -> Self {
+impl ExpressionsUiBridge {
+    pub fn new(ui_end: UiEnd, config: ExpressionsConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(exp: &mut Expressions<L>) -> Option<Self> {
+    pub fn try_new(exp: &mut Expressions<Links>) -> Option<Self> {
         Some(Self::new(exp.take_ui_end()?, exp.get_config()))
     }
 
@@ -45,7 +44,7 @@ impl<L: ExpressionsLinks> ExpressionsUiBridge<L> {
     }
 }
 
-impl<L: ExpressionsLinks> ModuleUiBridge for ExpressionsUiBridge<L> {
+impl ModuleUiBridge for ExpressionsUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

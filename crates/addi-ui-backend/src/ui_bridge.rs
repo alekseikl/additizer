@@ -7,11 +7,12 @@ use addi_engine::{
     PITCH_MODULE_ID, Smp, StereoSample, SynthEngine,
     automation::{NUM_EXT_PARAMS, UnitsMap},
     config::EngineParams,
-    engine_io::{EngineLinks, ModuleUiLink},
+    engine_io::ModuleUiLink,
     routing::{DataType, Input, InputMeta, InputSource, data_types_compatible, link_amount_fixed},
     routing_state::{ConnectedInputSource, ModuleIo, RoutingState},
 };
 
+use crate::links::PluginLinks;
 use crate::preset::{Preset, PresetInfo};
 
 pub mod modules;
@@ -63,16 +64,16 @@ struct PendingModule {
     anchor: bool,
 }
 
-pub struct UiBridge<E: EngineLinks = crate::links::PluginLinks> {
+pub struct UiBridge {
     ui_config: UiConfig,
-    ui_end: E::UiEnd,
+    ui_end: crate::links::engine::UiEnd,
     routing: RoutingState,
     engine_params: EngineParams,
     oversampling: bool,
     block_size: usize,
     voices: VoicesStatus,
     modulated_inputs: FxHashMap<InputId, ModulatedInput>,
-    module_bridges: FxHashMap<ModuleId, Option<ModuleBridge<E>>>,
+    module_bridges: FxHashMap<ModuleId, Option<ModuleBridge>>,
     next_tag: i32,
     pending_modules: FxHashMap<i32, PendingModule>,
     placed_module: Option<ModuleId>,
@@ -88,9 +89,9 @@ pub struct UiBridge<E: EngineLinks = crate::links::PluginLinks> {
     is_new: bool,
 }
 
-impl<E: EngineLinks> UiBridge<E> {
+impl UiBridge {
     pub fn create(
-        engine: &mut SynthEngine<E>,
+        engine: &mut SynthEngine<PluginLinks>,
         mut ui_config: UiConfig,
         oversampling: bool,
     ) -> Option<Self> {
@@ -102,7 +103,7 @@ impl<E: EngineLinks> UiBridge<E> {
 
         Self::ensure_fixed_pitch_module(&mut ui_config);
 
-        let mut module_bridges: FxHashMap<ModuleId, Option<ModuleBridge<E>>> = FxHashMap::default();
+        let mut module_bridges: FxHashMap<ModuleId, Option<ModuleBridge>> = FxHashMap::default();
         let mut ext_param_slots = [None; NUM_EXT_PARAMS];
 
         for link in module_links {
@@ -375,7 +376,7 @@ impl<E: EngineLinks> UiBridge<E> {
     pub fn with_module_bridge(
         &mut self,
         module_id: ModuleId,
-        f: impl FnOnce(&mut Self, &mut ModuleBridge<E>),
+        f: impl FnOnce(&mut Self, &mut ModuleBridge),
     ) {
         let bridge = self
             .module_bridges

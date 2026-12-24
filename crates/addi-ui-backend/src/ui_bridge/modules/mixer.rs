@@ -1,18 +1,19 @@
 use super::ModuleUiBridge;
-use addi_engine::mixer::{Mixer, MixerConfig, MixerLinks, MixerUiEnd, UiUpdate};
+use crate::links::mixer::{Links, UiEnd};
+use addi_engine::mixer::{Mixer, MixerConfig, UiUpdate};
 use addi_engine::{Input, LevelType, ModuleId, OUTPUT_LEVEL, StereoSample};
 
-pub struct MixerUiBridge<L: MixerLinks = crate::links::mixer::Links> {
-    ui_end: L::UiEnd,
+pub struct MixerUiBridge {
+    ui_end: UiEnd,
     config: MixerConfig,
 }
 
-impl<L: MixerLinks> MixerUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: MixerConfig) -> Self {
+impl MixerUiBridge {
+    pub fn new(ui_end: UiEnd, config: MixerConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(mixer: &mut Mixer<L>) -> Option<Self> {
+    pub fn try_new(mixer: &mut Mixer<Links>) -> Option<Self> {
         Some(Self::new(mixer.take_ui_end()?, mixer.get_config()))
     }
 
@@ -57,7 +58,7 @@ impl<L: MixerLinks> MixerUiBridge<L> {
     }
 }
 
-impl<L: MixerLinks> ModuleUiBridge for MixerUiBridge<L> {
+impl ModuleUiBridge for MixerUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

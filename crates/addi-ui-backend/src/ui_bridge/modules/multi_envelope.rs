@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 use super::ModuleUiBridge;
+use crate::links::multi_envelope::{Links, UiEnd};
 use addi_dsp::MAX_DURATION;
 use addi_dsp::segments::time_segments::TimeSegments;
 use addi_dsp::utils::SmpUtils;
 use addi_engine::multi_envelope::{
-    MultiEnvelope, MultiEnvelopeConfig, MultiEnvelopeLinks, MultiEnvelopePhase, MultiEnvelopeUiEnd,
-    UiUpdate,
+    MultiEnvelope, MultiEnvelopeConfig, MultiEnvelopePhase, UiUpdate,
 };
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
@@ -40,17 +40,17 @@ impl MultiEnvelopeViewCfg {
     }
 }
 
-pub struct MultiEnvelopeUiBridge<L: MultiEnvelopeLinks = crate::links::multi_envelope::Links> {
-    ui_end: L::UiEnd,
+pub struct MultiEnvelopeUiBridge {
+    ui_end: UiEnd,
     config: MultiEnvelopeConfig,
 }
 
-impl<L: MultiEnvelopeLinks> MultiEnvelopeUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: MultiEnvelopeConfig) -> Self {
+impl MultiEnvelopeUiBridge {
+    pub fn new(ui_end: UiEnd, config: MultiEnvelopeConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(envelope: &mut MultiEnvelope<L>) -> Option<Self> {
+    pub fn try_new(envelope: &mut MultiEnvelope<Links>) -> Option<Self> {
         Some(Self::new(envelope.take_ui_end()?, envelope.get_config()))
     }
 
@@ -108,7 +108,7 @@ impl<L: MultiEnvelopeLinks> MultiEnvelopeUiBridge<L> {
     }
 }
 
-impl<L: MultiEnvelopeLinks> ModuleUiBridge for MultiEnvelopeUiBridge<L> {
+impl ModuleUiBridge for MultiEnvelopeUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::ModuleUiBridge;
+use crate::links::mod_map::{Links, UiEnd};
 use crate::ui_bridge::ui_config::Tool;
 use addi_dsp::segments::rel_segments::RelSegments;
-use addi_engine::mod_map::{ModMap, ModMapConfig, ModMapLinks, ModMapUiEnd};
+use addi_engine::mod_map::{ModMap, ModMapConfig};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
 /// Grid and paint tool of the mod-map curve editor.
@@ -37,17 +38,17 @@ impl ModMapViewCfg {
     }
 }
 
-pub struct ModMapUiBridge<L: ModMapLinks = crate::links::mod_map::Links> {
-    ui_end: L::UiEnd,
+pub struct ModMapUiBridge {
+    ui_end: UiEnd,
     config: ModMapConfig,
 }
 
-impl<L: ModMapLinks> ModMapUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: ModMapConfig) -> Self {
+impl ModMapUiBridge {
+    pub fn new(ui_end: UiEnd, config: ModMapConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(module: &mut ModMap<L>) -> Option<Self> {
+    pub fn try_new(module: &mut ModMap<Links>) -> Option<Self> {
         Some(Self::new(module.take_ui_end()?, module.get_config()))
     }
 
@@ -91,7 +92,7 @@ impl<L: ModMapLinks> ModMapUiBridge<L> {
     }
 }
 
-impl<L: ModMapLinks> ModuleUiBridge for ModMapUiBridge<L> {
+impl ModuleUiBridge for ModMapUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

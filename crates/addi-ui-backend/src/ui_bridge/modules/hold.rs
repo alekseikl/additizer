@@ -1,19 +1,20 @@
 use super::ModuleUiBridge;
+use crate::links::hold::{Links, UiEnd};
 use addi_engine::ModuleId;
 use addi_engine::StereoSample;
-use addi_engine::hold::{Hold, HoldConfig, HoldLinks, HoldUiEnd, HoldUnits, UiUpdate};
+use addi_engine::hold::{Hold, HoldConfig, HoldUnits, UiUpdate};
 
-pub struct HoldUiBridge<L: HoldLinks = crate::links::hold::Links> {
-    ui_end: L::UiEnd,
+pub struct HoldUiBridge {
+    ui_end: UiEnd,
     config: HoldConfig,
 }
 
-impl<L: HoldLinks> HoldUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: HoldConfig) -> Self {
+impl HoldUiBridge {
+    pub fn new(ui_end: UiEnd, config: HoldConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(module: &mut Hold<L>) -> Option<Self> {
+    pub fn try_new(module: &mut Hold<Links>) -> Option<Self> {
         Some(Self::new(module.take_ui_end()?, module.get_config()))
     }
 
@@ -32,7 +33,7 @@ impl<L: HoldLinks> HoldUiBridge<L> {
     }
 }
 
-impl<L: HoldLinks> ModuleUiBridge for HoldUiBridge<L> {
+impl ModuleUiBridge for HoldUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

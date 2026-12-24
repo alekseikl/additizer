@@ -1,18 +1,16 @@
 use super::ModuleUiBridge;
-use addi_engine::automation::{
-    Automation, AutomationConfig, AutomationLinks, AutomationUiEnd, NUM_EXT_PARAMS, UiUpdate,
-    UnitsMap,
-};
+use crate::links::automation::{Links, UiEnd};
+use addi_engine::automation::{Automation, AutomationConfig, NUM_EXT_PARAMS, UiUpdate, UnitsMap};
 use addi_engine::{ModuleId, Smp};
 
-pub struct AutomationUiBridge<L: AutomationLinks = crate::links::automation::Links> {
-    ui_end: L::UiEnd,
+pub struct AutomationUiBridge {
+    ui_end: UiEnd,
     config: AutomationConfig,
     param_display_dirty: bool,
 }
 
-impl<L: AutomationLinks> AutomationUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: AutomationConfig) -> Self {
+impl AutomationUiBridge {
+    pub fn new(ui_end: UiEnd, config: AutomationConfig) -> Self {
         Self {
             ui_end,
             config,
@@ -20,7 +18,7 @@ impl<L: AutomationLinks> AutomationUiBridge<L> {
         }
     }
 
-    pub fn try_new(param: &mut Automation<L>) -> Option<Self> {
+    pub fn try_new(param: &mut Automation<Links>) -> Option<Self> {
         Some(Self::new(param.take_ui_end()?, param.get_config()))
     }
 
@@ -84,7 +82,7 @@ impl<L: AutomationLinks> AutomationUiBridge<L> {
     }
 }
 
-impl<L: AutomationLinks> ModuleUiBridge for AutomationUiBridge<L> {
+impl ModuleUiBridge for AutomationUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

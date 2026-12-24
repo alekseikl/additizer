@@ -1,19 +1,20 @@
 use super::ModuleUiBridge;
+use crate::links::svf::{Links, UiEnd};
 use addi_dsp::filters::svf::SvfType;
-use addi_engine::svf::{Svf, SvfConfig, SvfLinks, SvfUiEnd};
+use addi_engine::svf::{Svf, SvfConfig};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
-pub struct SvfUiBridge<L: SvfLinks = crate::links::svf::Links> {
-    ui_end: L::UiEnd,
+pub struct SvfUiBridge {
+    ui_end: UiEnd,
     config: SvfConfig,
 }
 
-impl<L: SvfLinks> SvfUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SvfConfig) -> Self {
+impl SvfUiBridge {
+    pub fn new(ui_end: UiEnd, config: SvfConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(svf: &mut Svf<L>) -> Option<Self> {
+    pub fn try_new(svf: &mut Svf<Links>) -> Option<Self> {
         Some(Self::new(svf.take_ui_end()?, svf.get_config()))
     }
 
@@ -52,7 +53,7 @@ impl<L: SvfLinks> SvfUiBridge<L> {
     }
 }
 
-impl<L: SvfLinks> ModuleUiBridge for SvfUiBridge<L> {
+impl ModuleUiBridge for SvfUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

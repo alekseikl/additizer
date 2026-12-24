@@ -23,7 +23,9 @@ pub mod wave_shaper;
 
 use enum_dispatch::enum_dispatch;
 
-use addi_engine::{ModuleConfig, ModuleId, ModuleType, ModuleUiLink, engine_io::EngineLinks};
+use addi_engine::{ModuleConfig, ModuleId, ModuleType, ModuleUiLink};
+
+use crate::links::PluginLinks;
 
 use amplifier::AmplifierUiBridge;
 use automation::AutomationUiBridge;
@@ -77,33 +79,33 @@ pub fn module_default_label(module_type: ModuleType) -> &'static str {
 }
 
 #[enum_dispatch(ModuleUiBridge)]
-pub enum ModuleBridge<E: EngineLinks = crate::links::PluginLinks> {
-    Oscillator(Box<OscillatorUiBridge<E::Oscillator>>),
-    Envelope(Box<EnvelopeUiBridge<E::Envelope>>),
-    Amplifier(Box<AmplifierUiBridge<E::Amplifier>>),
-    Lfo(Box<LfoUiBridge<E::Lfo>>),
-    ModMap(Box<ModMapUiBridge<E::ModMap>>),
-    Hold(Box<HoldUiBridge<E::Hold>>),
-    MultiEnvelope(Box<MultiEnvelopeUiBridge<E::MultiEnvelope>>),
-    SegmentsEnvelope(Box<SegmentsEnvelopeUiBridge<E::SegmentsEnvelope>>),
-    Pitch(Box<PitchUiBridge<E::Pitch>>),
-    Mixer(Box<MixerUiBridge<E::Mixer>>),
-    WaveShaper(Box<WaveShaperUiBridge<E::WaveShaper>>),
-    Svf(Box<SvfUiBridge<E::Svf>>),
-    SvfEq(Box<SvfEqUiBridge<E::SvfEq>>),
-    SpectralFilter(Box<SpectralFilterUiBridge<E::SpectralFilter>>),
-    SpectralEq(Box<SpectralEqUiBridge<E::SpectralEq>>),
-    SpectralBandSelect(Box<SpectralBandSelectUiBridge<E::SpectralBandSelect>>),
-    SpectralBlend(Box<SpectralBlendUiBridge<E::SpectralBlend>>),
-    SpectralMixer(Box<SpectralMixerUiBridge<E::SpectralMixer>>),
-    HarmonicEditor(Box<HarmonicEditorUiBridge<E::HarmonicEditor>>),
-    SpectralNoise(Box<SpectralNoiseUiBridge<E::SpectralNoise>>),
-    Expressions(Box<ExpressionsUiBridge<E::Expressions>>),
-    Automation(Box<AutomationUiBridge<E::Automation>>),
+pub enum ModuleBridge {
+    Oscillator(Box<OscillatorUiBridge>),
+    Envelope(Box<EnvelopeUiBridge>),
+    Amplifier(Box<AmplifierUiBridge>),
+    Lfo(Box<LfoUiBridge>),
+    ModMap(Box<ModMapUiBridge>),
+    Hold(Box<HoldUiBridge>),
+    MultiEnvelope(Box<MultiEnvelopeUiBridge>),
+    SegmentsEnvelope(Box<SegmentsEnvelopeUiBridge>),
+    Pitch(Box<PitchUiBridge>),
+    Mixer(Box<MixerUiBridge>),
+    WaveShaper(Box<WaveShaperUiBridge>),
+    Svf(Box<SvfUiBridge>),
+    SvfEq(Box<SvfEqUiBridge>),
+    SpectralFilter(Box<SpectralFilterUiBridge>),
+    SpectralEq(Box<SpectralEqUiBridge>),
+    SpectralBandSelect(Box<SpectralBandSelectUiBridge>),
+    SpectralBlend(Box<SpectralBlendUiBridge>),
+    SpectralMixer(Box<SpectralMixerUiBridge>),
+    HarmonicEditor(Box<HarmonicEditorUiBridge>),
+    SpectralNoise(Box<SpectralNoiseUiBridge>),
+    Expressions(Box<ExpressionsUiBridge>),
+    Automation(Box<AutomationUiBridge>),
 }
 
-impl<E: EngineLinks> ModuleBridge<E> {
-    pub(super) fn new(link: ModuleUiLink<E>) -> Self {
+impl ModuleBridge {
+    pub(super) fn new(link: ModuleUiLink<PluginLinks>) -> Self {
         match link {
             ModuleUiLink::Oscillator(link) => {
                 Self::Oscillator(Box::new(OscillatorUiBridge::new(link.ui_end, link.config)))

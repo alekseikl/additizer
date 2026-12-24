@@ -1,9 +1,8 @@
 use super::ModuleUiBridge;
+use crate::links::svf_eq::{Links, UiEnd};
 use addi_dsp::filters::control::pre_q_from_q;
 use addi_dsp::utils::SmpUtils;
-use addi_engine::svf_eq::{
-    EqEdit, EqMode, MAX_EQ_FRAMES, SvfEq, SvfEqConfig, SvfEqLinks, SvfEqUiEnd,
-};
+use addi_engine::svf_eq::{EqEdit, EqMode, MAX_EQ_FRAMES, SvfEq, SvfEqConfig, SvfEqUiEnd};
 use addi_engine::{Input, MAX_CUTOFF, MIN_CUTOFF, ModuleId, Smp, StereoSample};
 use serde::{Deserialize, Serialize};
 
@@ -18,17 +17,17 @@ impl SvfEqViewCfg {
     }
 }
 
-pub struct SvfEqUiBridge<L: SvfEqLinks = crate::links::svf_eq::Links> {
-    ui_end: L::UiEnd,
+pub struct SvfEqUiBridge {
+    ui_end: UiEnd,
     config: SvfEqConfig,
 }
 
-impl<L: SvfEqLinks> SvfEqUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SvfEqConfig) -> Self {
+impl SvfEqUiBridge {
+    pub fn new(ui_end: UiEnd, config: SvfEqConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(eq: &mut SvfEq<L>) -> Option<Self> {
+    pub fn try_new(eq: &mut SvfEq<Links>) -> Option<Self> {
         Some(Self::new(eq.take_ui_end()?, eq.get_config()))
     }
 
@@ -75,7 +74,7 @@ impl<L: SvfEqLinks> SvfEqUiBridge<L> {
     }
 }
 
-impl<L: SvfEqLinks> ModuleUiBridge for SvfEqUiBridge<L> {
+impl ModuleUiBridge for SvfEqUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

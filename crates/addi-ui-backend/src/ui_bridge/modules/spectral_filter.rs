@@ -1,21 +1,20 @@
 use super::ModuleUiBridge;
+use crate::links::spectral_filter::{Links, UiEnd};
 use addi_dsp::filters::spectral_filter::FilterType;
-use addi_engine::spectral_filter::{
-    SpectralFilter, SpectralFilterConfig, SpectralFilterLinks, SpectralFilterUiEnd,
-};
+use addi_engine::spectral_filter::{SpectralFilter, SpectralFilterConfig};
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
-pub struct SpectralFilterUiBridge<L: SpectralFilterLinks = crate::links::spectral_filter::Links> {
-    ui_end: L::UiEnd,
+pub struct SpectralFilterUiBridge {
+    ui_end: UiEnd,
     config: SpectralFilterConfig,
 }
 
-impl<L: SpectralFilterLinks> SpectralFilterUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SpectralFilterConfig) -> Self {
+impl SpectralFilterUiBridge {
+    pub fn new(ui_end: UiEnd, config: SpectralFilterConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(filter: &mut SpectralFilter<L>) -> Option<Self> {
+    pub fn try_new(filter: &mut SpectralFilter<Links>) -> Option<Self> {
         Some(Self::new(filter.take_ui_end()?, filter.get_config()))
     }
 
@@ -71,7 +70,7 @@ impl<L: SpectralFilterLinks> SpectralFilterUiBridge<L> {
     }
 }
 
-impl<L: SpectralFilterLinks> ModuleUiBridge for SpectralFilterUiBridge<L> {
+impl ModuleUiBridge for SpectralFilterUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

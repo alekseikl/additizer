@@ -1,20 +1,19 @@
 use super::ModuleUiBridge;
-use addi_engine::oscillator::{
-    Oscillator, OscillatorConfig, OscillatorLinks, OscillatorUiEnd, PhasesDst, Unison, UnisonStyle,
-};
+use crate::links::oscillator::{Links, UiEnd};
+use addi_engine::oscillator::{Oscillator, OscillatorConfig, PhasesDst, Unison, UnisonStyle};
 use addi_engine::{DisplaySpectrum, Input, ModuleId, Smp, StereoSample};
 
-pub struct OscillatorUiBridge<L: OscillatorLinks = crate::links::oscillator::Links> {
-    ui_end: L::UiEnd,
+pub struct OscillatorUiBridge {
+    ui_end: UiEnd,
     config: OscillatorConfig,
 }
 
-impl<L: OscillatorLinks> OscillatorUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: OscillatorConfig) -> Self {
+impl OscillatorUiBridge {
+    pub fn new(ui_end: UiEnd, config: OscillatorConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(osc: &mut Oscillator<L>) -> Option<Self> {
+    pub fn try_new(osc: &mut Oscillator<Links>) -> Option<Self> {
         Some(Self::new(osc.take_ui_end()?, osc.get_config()))
     }
 
@@ -121,7 +120,7 @@ impl<L: OscillatorLinks> OscillatorUiBridge<L> {
     }
 }
 
-impl<L: OscillatorLinks> ModuleUiBridge for OscillatorUiBridge<L> {
+impl ModuleUiBridge for OscillatorUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

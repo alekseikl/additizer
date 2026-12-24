@@ -1,22 +1,21 @@
 use super::ModuleUiBridge;
-use addi_engine::spectral_mixer::{
-    SpectralMixer, SpectralMixerConfig, SpectralMixerLinks, SpectralMixerUiEnd, UiUpdate,
-};
+use crate::links::spectral_mixer::{Links, UiEnd};
+use addi_engine::spectral_mixer::{SpectralMixer, SpectralMixerConfig, UiUpdate};
 use addi_engine::{
     Input, LevelType, MixType, ModuleId, OUTPUT_LEVEL, StereoSample, types::ComplexSample,
 };
 
-pub struct SpectralMixerUiBridge<L: SpectralMixerLinks = crate::links::spectral_mixer::Links> {
-    ui_end: L::UiEnd,
+pub struct SpectralMixerUiBridge {
+    ui_end: UiEnd,
     config: SpectralMixerConfig,
 }
 
-impl<L: SpectralMixerLinks> SpectralMixerUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SpectralMixerConfig) -> Self {
+impl SpectralMixerUiBridge {
+    pub fn new(ui_end: UiEnd, config: SpectralMixerConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(mixer: &mut SpectralMixer<L>) -> Option<Self> {
+    pub fn try_new(mixer: &mut SpectralMixer<Links>) -> Option<Self> {
         Some(Self::new(mixer.take_ui_end()?, mixer.get_config()))
     }
 
@@ -67,7 +66,7 @@ impl<L: SpectralMixerLinks> SpectralMixerUiBridge<L> {
     }
 }
 
-impl<L: SpectralMixerLinks> ModuleUiBridge for SpectralMixerUiBridge<L> {
+impl ModuleUiBridge for SpectralMixerUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }

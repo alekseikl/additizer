@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 use super::ModuleUiBridge;
+use crate::links::segments_envelope::{Links, UiEnd};
 use crate::ui_bridge::ui_config::Tool;
 use addi_dsp::segments::rel_segments::RelSegments;
 use addi_engine::segments_envelope::{
-    SegmentsEnvelope, SegmentsEnvelopeConfig, SegmentsEnvelopeLinks, SegmentsEnvelopePhase,
-    SegmentsEnvelopeUiEnd, Timebase,
+    SegmentsEnvelope, SegmentsEnvelopeConfig, SegmentsEnvelopePhase, Timebase,
 };
 use addi_engine::{Input, ModuleId, Smp, StereoSample};
 
@@ -40,19 +40,17 @@ impl SegmentsEnvelopeViewCfg {
     }
 }
 
-pub struct SegmentsEnvelopeUiBridge<
-    L: SegmentsEnvelopeLinks = crate::links::segments_envelope::Links,
-> {
-    ui_end: L::UiEnd,
+pub struct SegmentsEnvelopeUiBridge {
+    ui_end: UiEnd,
     config: SegmentsEnvelopeConfig,
 }
 
-impl<L: SegmentsEnvelopeLinks> SegmentsEnvelopeUiBridge<L> {
-    pub fn new(ui_end: L::UiEnd, config: SegmentsEnvelopeConfig) -> Self {
+impl SegmentsEnvelopeUiBridge {
+    pub fn new(ui_end: UiEnd, config: SegmentsEnvelopeConfig) -> Self {
         Self { ui_end, config }
     }
 
-    pub fn try_new(envelope: &mut SegmentsEnvelope<L>) -> Option<Self> {
+    pub fn try_new(envelope: &mut SegmentsEnvelope<Links>) -> Option<Self> {
         Some(Self::new(envelope.take_ui_end()?, envelope.get_config()))
     }
 
@@ -116,7 +114,7 @@ impl<L: SegmentsEnvelopeLinks> SegmentsEnvelopeUiBridge<L> {
     }
 }
 
-impl<L: SegmentsEnvelopeLinks> ModuleUiBridge for SegmentsEnvelopeUiBridge<L> {
+impl ModuleUiBridge for SegmentsEnvelopeUiBridge {
     fn id(&self) -> ModuleId {
         self.config.id
     }
