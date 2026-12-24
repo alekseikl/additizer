@@ -225,6 +225,8 @@ impl Grid {
         // Never smaller than the viewport so the grid fills the panel.
         let grid_area = (self.content_size + 0.5 * viewport_size).max(viewport_size);
 
+        ui.spacing_mut().scroll.kinetic.rubber_band = false;
+
         ScrollArea::both()
             .id_salt("module-grid-area")
             .scroll_source(ScrollSource {

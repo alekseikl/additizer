@@ -79,6 +79,22 @@ fn value_label_over_fill_uses_extra_padding_at_the_track_end() {
 }
 
 #[test]
+fn value_label_over_fill_uses_white() {
+    assert_eq!(
+        Slider::value_label_text_color(true),
+        Color32::from(VALUE_LABEL_OVER_FILL_TEXT_COLOR)
+    );
+}
+
+#[test]
+fn value_label_off_fill_keeps_the_default_text_color() {
+    assert_eq!(
+        Slider::value_label_text_color(false),
+        Color32::from(VALUE_LABEL_TEXT_COLOR)
+    );
+}
+
+#[test]
 fn equal_stereo_channels_share_one_fill_edge() {
     let mut value = StereoSample::splat(0.5);
     let slider = Slider::stereo(&mut value, 0.0..=1.0, None);

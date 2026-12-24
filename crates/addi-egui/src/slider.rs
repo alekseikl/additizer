@@ -48,6 +48,7 @@ const VALUE_LABEL_SIZE: f32 = 10.0;
 const VALUE_LABEL_GAP: f32 = 3.0;
 const VALUE_LABEL_INSET: f32 = 3.0;
 const VALUE_LABEL_TEXT_COLOR: Hsva = hsva(0.115, 0.05, 0.3, 1.0);
+const VALUE_LABEL_OVER_FILL_TEXT_COLOR: Hsva = hsva(0.115, 0.05, 0.5, 1.0);
 /// Extra gap and inset when the in-slider value sits on the fill.
 const VALUE_LABEL_OVER_FILL_PADDING: f32 = 2.0;
 
@@ -1001,14 +1002,21 @@ impl<'a> Slider<'a> {
         start.clamp(min_start, max_start)
     }
 
+    fn value_label_text_color(over_fill: bool) -> Color32 {
+        if over_fill {
+            Color32::from(VALUE_LABEL_OVER_FILL_TEXT_COLOR)
+        } else {
+            Color32::from(VALUE_LABEL_TEXT_COLOR)
+        }
+    }
+
     fn paint_value_label(&self, painter: &Painter, rect: Rect, norm_value: Smp) {
         if !self.channels_equal() {
             return;
         }
 
         let font = FontId::new(VALUE_LABEL_SIZE, FontFamily::Name("Bold".into()));
-        let text_color = Color32::from(VALUE_LABEL_TEXT_COLOR);
-        let galley = painter.layout_no_wrap(self.format_label(), font, text_color);
+        let galley = painter.layout_no_wrap(self.format_label(), font, Color32::PLACEHOLDER);
         if galley.is_empty() {
             return;
         }
@@ -1017,6 +1025,15 @@ impl<'a> Slider<'a> {
         let span = o.along_span(rect);
         let label_len = galley.size().x;
         let (outer_edge, negative) = self.fill_outer_edge(rect, norm_value);
+        let over_fill = Self::value_label_over_fill(
+            span,
+            outer_edge,
+            label_len,
+            negative,
+            VALUE_LABEL_GAP,
+            VALUE_LABEL_INSET,
+        );
+        let text_color = Self::value_label_text_color(over_fill);
         let start = Self::value_label_start(
             span,
             outer_edge,
