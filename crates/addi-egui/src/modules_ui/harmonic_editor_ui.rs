@@ -14,7 +14,8 @@ use addi_ui_backend::ui_bridge::modules::harmonic_editor::{
 use addi_ui_backend::ui_bridge::ui_config::ModuleViewCfg;
 use addi_ui_backend::ui_bridge::{ModuleBridge, UiBridge};
 use egui::{
-    Button, ComboBox, DragValue, Grid, Id, Modal, ScrollArea, Sides, Ui, Vec2, style::ScrollStyle,
+    Button, Color32, ComboBox, DragValue, Grid, Id, Modal, ScrollArea, Sides, TextStyle, Ui, Vec2,
+    style::ScrollStyle,
 };
 
 const MIN_HARMONIC: u16 = 1;
@@ -133,16 +134,19 @@ impl HarmonicEditorUI {
         let mut bin_mode_changed = false;
 
         ui.horizontal(|ui| {
-            ComboBox::from_id_salt(("harmonic-bin-view", module_id))
-                .selected_text(self.bin_mode.label())
-                .width(0.0)
-                .show_ui(ui, |ui| {
-                    for &mode in HarmonicBinMode::ALL {
-                        bin_mode_changed |= ui
-                            .selectable_value(&mut self.bin_mode, mode, mode.label())
-                            .changed();
-                    }
-                });
+            ui.label(field_label("Position"));
+            let mut position = editor_bridge.position();
+            if ui
+                .add(StereoInput::new(
+                    Input::Position(0),
+                    module_id,
+                    &mut position,
+                    bridge,
+                ))
+                .changed()
+            {
+                editor_bridge.set_position(position);
+            }
 
             ui.label(field_label("Bandwidth:")).on_hover_text(
                 "Reduce the number of frequency bins processed to improve performance.",
@@ -195,29 +199,26 @@ impl HarmonicEditorUI {
 
         ui.add_space(8.0);
 
-        ui.horizontal(|ui| {
-            ui.label(field_label("Position"));
-            let mut position = editor_bridge.position();
-            if ui
-                .add(StereoInput::new(
-                    Input::Position(0),
-                    module_id,
-                    &mut position,
-                    bridge,
-                ))
-                .changed()
-            {
-                editor_bridge.set_position(position);
+        ui.horizontal_wrapped(|ui| {
+            ComboBox::from_id_salt(("harmonic-bin-view", module_id))
+                .selected_text(self.bin_mode.label())
+                .width(Self::bin_mode_combo_width(ui))
+                .show_ui(ui, |ui| {
+                    for &mode in HarmonicBinMode::ALL {
+                        bin_mode_changed |= ui
+                            .selectable_value(&mut self.bin_mode, mode, mode.label())
+                            .changed();
+                    }
+                });
+
+            ui.add_space(8.0);
+
+            if let Some(ModuleViewCfg::HarmonicEditor(view_cfg)) = bridge.view_cfg_mut(module_id) {
+                Self::frame_controls(editor_bridge, &mut view_cfg.edit_frame, ui, module_id);
+                editor_bridge.set_edit_frame(view_cfg.edit_frame);
+                view_cfg.edit_frame = editor_bridge.edit_frame();
             }
         });
-
-        ui.add_space(8.0);
-
-        if let Some(ModuleViewCfg::HarmonicEditor(view_cfg)) = bridge.view_cfg_mut(module_id) {
-            Self::frame_controls(editor_bridge, &mut view_cfg.edit_frame, ui, module_id);
-            editor_bridge.set_edit_frame(view_cfg.edit_frame);
-            view_cfg.edit_frame = editor_bridge.edit_frame();
-        }
 
         ui.add_space(8.0);
 
@@ -315,6 +316,24 @@ impl HarmonicEditorUI {
         }
     }
 
+    fn bin_mode_combo_width(ui: &mut Ui) -> f32 {
+        let font = TextStyle::Button.resolve(ui.style());
+        let text_width = HarmonicBinMode::ALL
+            .iter()
+            .fold(0.0_f32, |max_width, mode| {
+                max_width.max(ui.fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(mode.label().to_owned(), font.clone(), Color32::PLACEHOLDER)
+                        .size()
+                        .x
+                }))
+            });
+        let spacing = ui.spacing();
+
+        (text_width + spacing.button_padding.x * 2.0 + spacing.icon_spacing + spacing.icon_width)
+            .ceil()
+    }
+
     fn frame_controls(
         editor_bridge: &mut HarmonicEditorUiBridge,
         frame: &mut usize,
@@ -323,39 +342,37 @@ impl HarmonicEditorUI {
     ) {
         let count = editor_bridge.frame_count();
         *frame = (*frame).min(count.saturating_sub(1));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(field_label("Frame"));
-            ComboBox::from_id_salt(("harmonic-frame", module_id))
-                .width(64.0)
-                .selected_text(format!("{} / {count}", *frame + 1))
-                .show_ui(ui, |ui| {
-                    for i in 0..count {
-                        ui.selectable_value(frame, i, (i + 1).to_string());
-                    }
-                });
-            if ui
-                .add_enabled(count < MAX_HARMONIC_FRAMES, Button::new("Add frame"))
-                .on_hover_text("Append a copy of the selected frame")
-                .clicked()
-                && editor_bridge.add_frame()
-            {
-                *frame = count;
-            }
-            if ui
-                .add_enabled(count > 1, Button::new("Remove frame"))
-                .clicked()
-                && editor_bridge.remove_frame(*frame)
-            {
-                *frame = (*frame).min(count - 2);
-            }
-            if ui
-                .add_enabled(count > 1, Button::new("Set position"))
-                .on_hover_text("Set both channels to the selected frame")
-                .clicked()
-            {
-                editor_bridge.set_position((*frame as Smp / (count - 1) as Smp).into());
-            }
-        });
+        ui.label(field_label("Frame"));
+        ComboBox::from_id_salt(("harmonic-frame", module_id))
+            .width(64.0)
+            .selected_text(format!("{} / {count}", *frame + 1))
+            .show_ui(ui, |ui| {
+                for i in 0..count {
+                    ui.selectable_value(frame, i, (i + 1).to_string());
+                }
+            });
+        if ui
+            .add_enabled(count < MAX_HARMONIC_FRAMES, Button::new("Add frame"))
+            .on_hover_text("Append a copy of the selected frame")
+            .clicked()
+            && editor_bridge.add_frame()
+        {
+            *frame = count;
+        }
+        if ui
+            .add_enabled(count > 1, Button::new("Remove frame"))
+            .clicked()
+            && editor_bridge.remove_frame(*frame)
+        {
+            *frame = (*frame).min(count - 2);
+        }
+        if ui
+            .add_enabled(count > 1, Button::new("Set position"))
+            .on_hover_text("Set both channels to the selected frame")
+            .clicked()
+        {
+            editor_bridge.set_position((*frame as Smp / (count - 1) as Smp).into());
+        }
     }
 
     fn show_edit_modal(
