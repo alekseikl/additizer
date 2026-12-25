@@ -32,9 +32,9 @@ impl HarmonicEditorAudioEnd for AudioEnd {
         None
     }
 
-    fn update_display_spectrum(&mut self, _spectrum: &[ComplexSample]) {}
+    fn update_telemetry(&mut self, _spectrum: &[ComplexSample]) {}
 
-    fn publish_audio_frame(&mut self, _frame: usize, _bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {}
+    fn publish_captured_frame(&mut self, _bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {}
 
     fn read_frame(&mut self) -> &Harmonics {
         &self.frame
@@ -42,15 +42,15 @@ impl HarmonicEditorAudioEnd for AudioEnd {
 }
 
 impl HarmonicEditorUiEnd for NoUi {
-    fn get_display_spectrum(&mut self) -> &[ComplexSample] {
+    fn get_telemetry(&mut self) -> &[ComplexSample] {
         self.diverge()
     }
 
-    fn get_audio_frame_mut(&mut self) -> &mut Harmonics {
+    fn get_captured_frame_mut(&mut self) -> &mut Harmonics {
         self.diverge()
     }
 
-    fn update_audio_frame(&mut self) -> bool {
+    fn update_captured_frame(&mut self) -> bool {
         self.diverge()
     }
 
@@ -80,10 +80,6 @@ impl HarmonicEditorUiEnd for NoUi {
     }
 
     fn set_position(&mut self, _position: StereoSample) -> bool {
-        self.diverge()
-    }
-
-    fn set_edit_frame(&mut self, _frame: usize) -> bool {
         self.diverge()
     }
 

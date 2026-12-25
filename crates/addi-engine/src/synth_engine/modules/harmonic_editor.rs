@@ -22,8 +22,7 @@ pub mod stub;
 mod tests;
 
 pub use config::{
-    EditRequest, HarmonicEditorConfig, HarmonicFrame, HarmonicsRange, MAX_HARMONIC_FRAMES,
-    frame_pair,
+    CfgFrame, EditRequest, HarmonicEditorConfig, HarmonicsRange, MAX_HARMONIC_FRAMES, frame_pair,
 };
 pub use frame::{
     Frame, baseline_phase, fill_harmonic_series, fill_sawtooth, frequency_bin, from_frequency_bin,
@@ -99,7 +98,7 @@ pub struct HarmonicEditor<L: HarmonicEditorLinks = stub::Links> {
     inputs: Inputs,
     output_slot: usize,
     frames: Vec<FrameBins>,
-    capture_frame: usize,
+    capture_bins: FrameBins,
     position: StereoSample,
     bandwidth: i32,
     stereo: bool,
@@ -121,13 +120,10 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
     pub fn from_config(config: &config::HarmonicEditorConfig) -> Self {
         let (audio_end, ui_end) = L::create_link_pair();
 
-        let mut frames = Vec::with_capacity(MAX_HARMONIC_FRAMES);
-        frames.extend(
-            config
-                .for_audio()
-                .iter()
-                .map(|frame| Frame::from_config(frame).bins()),
-        );
+        let frames = Frame::from_configs(&config.frames)
+            .into_iter()
+            .map(|frame| frame.bins())
+            .collect();
 
         Self {
             id: config.id,
@@ -136,7 +132,7 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
             inputs: Inputs::default(),
             output_slot: usize::MAX,
             frames,
-            capture_frame: 0,
+            capture_bins: Frame::empty().bins(),
             position: config.position.clamp(0.0, 1.0),
             bandwidth: clamp_bandwidth(config.bandwidth),
             stereo: config.stereo,
@@ -207,18 +203,8 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         (frame < self.frames.len()).then_some(frame)
     }
 
-    fn clamp_capture_frame(&mut self) {
-        self.capture_frame = self.capture_frame.min(self.frames.len() - 1);
-    }
-
-    fn set_capture_frame(&mut self, frame: usize) {
-        if self.frame_index(frame).is_some() {
-            self.capture_frame = frame;
-        }
-    }
-
     fn capture_channel(&mut self, channel: usize, input: &[ComplexSample]) {
-        let bins = &mut self.frames[self.capture_frame][channel];
+        let bins = &mut self.capture_bins[channel];
         bins.fill(ComplexSample::ZERO);
 
         for (idx, (bin, &src)) in bins.iter_mut().zip(input).enumerate().skip(DC_OFFSET) {
@@ -227,10 +213,8 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         }
     }
 
-    fn publish_capture_frame(&mut self) {
-        self.clamp_capture_frame();
-        self.audio_end
-            .publish_audio_frame(self.capture_frame, &self.frames[self.capture_frame]);
+    fn publish_capture(&mut self) {
+        self.audio_end.publish_captured_frame(&self.capture_bins);
     }
 
     fn set_bin(&mut self, frame: usize, idx: usize, bins: [ComplexSample; NUM_CHANNELS]) {
@@ -275,10 +259,6 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         }
 
         self.frames.remove(index);
-        if self.capture_frame > index {
-            self.capture_frame -= 1;
-        }
-        self.clamp_capture_frame();
     }
 
     fn write_interpolated(
@@ -324,7 +304,7 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
             self.capture_channel(target.channel_idx, input);
 
             if target.channel_idx == RIGHT_CHANNEL {
-                self.publish_capture_frame();
+                self.publish_capture();
             }
         }
 
@@ -350,7 +330,7 @@ impl<L: HarmonicEditorLinks> HarmonicEditor<L> {
         }
 
         if router.need_update_ui_mono() {
-            self.audio_end.update_display_spectrum(out);
+            self.audio_end.update_telemetry(out);
         }
     }
 
@@ -417,9 +397,6 @@ impl<L: HarmonicEditorLinks> SynthModule for HarmonicEditor<L> {
                 }
                 UiEvent::Position(position) => {
                     self.set_position(position);
-                }
-                UiEvent::SetEditFrame(frame) => {
-                    self.set_capture_frame(frame as usize);
                 }
                 UiEvent::AddFrame { copy_from } => {
                     self.add_frame(copy_from as usize);

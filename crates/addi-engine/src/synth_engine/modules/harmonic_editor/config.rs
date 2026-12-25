@@ -20,12 +20,12 @@ fn default_stereo() -> bool {
 
 /// One morph snapshot: amplitudes and phases for every harmonic.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct HarmonicFrame {
+pub struct CfgFrame {
     pub amplitudes: [Vec<Smp>; NUM_CHANNELS],
     pub phases: [Vec<Smp>; NUM_CHANNELS],
 }
 
-impl Default for HarmonicFrame {
+impl Default for CfgFrame {
     fn default() -> Self {
         let mut amplitudes: [Vec<Smp>; NUM_CHANNELS] =
             array::from_fn(|_| vec![0.0; SPECTRAL_BUFFER_SIZE]);
@@ -40,7 +40,7 @@ impl Default for HarmonicFrame {
     }
 }
 
-impl HarmonicFrame {
+impl CfgFrame {
     /// Clamp bandwidth-independent bins and fit each channel.
     pub fn sanitize(&mut self) {
         let gain_limit = db_to_gain(MAX_LEVEL_DB);
@@ -119,7 +119,7 @@ pub fn frame_pair(frame_count: usize, position: Smp) -> (usize, usize, Smp) {
 #[derive(Clone, Serialize)]
 pub struct HarmonicEditorConfig {
     pub id: ModuleId,
-    pub frames: Vec<HarmonicFrame>,
+    pub frames: Vec<CfgFrame>,
     /// Normalized morph position from the first frame (0) to the last (1).
     #[serde(default)]
     pub position: StereoSample,
@@ -138,7 +138,7 @@ impl Default for HarmonicEditorConfig {
     fn default() -> Self {
         Self {
             id: -1,
-            frames: vec![HarmonicFrame::default()],
+            frames: vec![CfgFrame::default()],
             position: StereoSample::ZERO,
             bandwidth: 0,
             stereo: true,
@@ -154,21 +154,11 @@ impl HarmonicEditorConfig {
         self.position.sanitize(0.0, 1.0);
         self.frames.truncate(MAX_HARMONIC_FRAMES);
         if self.frames.is_empty() {
-            self.frames.push(HarmonicFrame::default());
+            self.frames.push(CfgFrame::default());
         }
         for frame in &mut self.frames {
             frame.sanitize();
         }
-    }
-
-    /// Each frame stores a full spectrum. Reserve the outer vector once before playback.
-    pub fn for_audio(&self) -> Vec<HarmonicFrame> {
-        let mut frames = Vec::with_capacity(MAX_HARMONIC_FRAMES);
-        frames.extend(self.frames.iter().take(MAX_HARMONIC_FRAMES).cloned());
-        if frames.is_empty() {
-            frames.push(HarmonicFrame::default());
-        }
-        frames
     }
 }
 
@@ -176,7 +166,7 @@ impl HarmonicEditorConfig {
 struct HarmonicEditorConfigDe {
     id: ModuleId,
     #[serde(default)]
-    frames: Vec<HarmonicFrame>,
+    frames: Vec<CfgFrame>,
     /// Legacy single-spectrum presets stored amplitudes at the top level.
     #[serde(default)]
     amplitudes: Option<[Vec<Smp>; NUM_CHANNELS]>,
@@ -199,7 +189,7 @@ impl<'de> Deserialize<'de> for HarmonicEditorConfig {
         if frames.is_empty()
             && let (Some(amplitudes), Some(phases)) = (raw.amplitudes, raw.phases)
         {
-            frames.push(HarmonicFrame { amplitudes, phases });
+            frames.push(CfgFrame { amplitudes, phases });
         }
 
         Ok(Self {

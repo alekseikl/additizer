@@ -33,9 +33,9 @@ impl HarmonicEditorWidget {
         }
 
         let spectrum = if bridge.has_active_voices() {
-            editor_bridge.get_display_spectrum()
+            editor_bridge.get_telemetry()
         } else {
-            editor_bridge.position_spectrum()
+            editor_bridge.get_still_spectrum()
         };
 
         self.bins.paint(ui.painter(), rect, spectrum);

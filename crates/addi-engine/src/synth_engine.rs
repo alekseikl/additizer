@@ -56,7 +56,7 @@ pub use stereo_sample::StereoSample;
 pub(crate) use transport::tests::DefaultTransport;
 pub use transport::{HostTimeline, HostTransport};
 pub use types::{ComplexSample, Smp, WideSmp};
-pub use voices::{AVAILABLE_VOICES, MAX_VOICES, NUM_CHANNELS};
+pub use voices::{AVAILABLE_VOICES, LEFT_CHANNEL, MAX_VOICES, NUM_CHANNELS, RIGHT_CHANNEL};
 pub use voices_handler::{Note, PlayingVoice};
 
 pub use addi_dsp::{

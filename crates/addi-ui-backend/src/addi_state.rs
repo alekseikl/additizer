@@ -68,7 +68,10 @@ impl AddiState {
 
     /// Copy the open editor's preset into `preset`, then drop the engine and the UI bridge.
     pub fn deactivate(&self) {
-        let live = self.ui_bridge.lock().as_mut().map(|bridge| bridge.preset());
+        let live = self.ui_bridge.lock().as_mut().map(|bridge| {
+            bridge.update();
+            bridge.preset()
+        });
         if let Some(preset) = live {
             *self.preset.lock() = preset;
         }
@@ -239,6 +242,7 @@ impl PluginState for AddiState {
         let mut serialized = BTreeMap::new();
         let mut bridge = self.ui_bridge.lock();
         let preset_json = if let Some(bridge) = bridge.as_mut() {
+            bridge.update();
             serde_json::to_string(&bridge.preset())
         } else {
             drop(bridge);

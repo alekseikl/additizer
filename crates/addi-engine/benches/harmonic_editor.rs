@@ -12,7 +12,7 @@ use std::hint::black_box;
 use addi_engine::{
     HarmonicEditor, HostTimeline, MAX_BANDWIDTH, NUM_CHANNELS, PlayingVoice, SPECTRAL_BUFFER_SIZE,
     SmoothedSampleParams, Smp, StereoSample,
-    harmonic_editor::{HarmonicEditorConfig, HarmonicFrame, baseline_phase},
+    harmonic_editor::{CfgFrame, HarmonicEditorConfig, baseline_phase},
     routing::{OutputsArena, ProcessContext, ProcessParams},
     stub::AudioEnd,
 };
@@ -30,8 +30,8 @@ fn voices() -> [PlayingVoice; VOICES] {
     std::array::from_fn(|i| PlayingVoice::new(i as u8, 60))
 }
 
-fn harmonic_series_frame() -> HarmonicFrame {
-    let mut frame = HarmonicFrame::default();
+fn harmonic_series_frame() -> CfgFrame {
+    let mut frame = CfgFrame::default();
 
     for (amplitudes, phases) in frame.amplitudes.iter_mut().zip(frame.phases.iter_mut()) {
         amplitudes[0] = 0.0;
@@ -76,7 +76,7 @@ fn ctx<'a>(
 fn harmonic_editor(arena: &mut OutputsArena) -> HarmonicEditor {
     let mut editor = HarmonicEditor::from_config(&HarmonicEditorConfig {
         id: 1,
-        frames: vec![HarmonicFrame::default(), harmonic_series_frame()],
+        frames: vec![CfgFrame::default(), harmonic_series_frame()],
         position: StereoSample::splat(INTERPOLATED_POSITION),
         bandwidth: MAX_BANDWIDTH as i32,
         stereo: true,

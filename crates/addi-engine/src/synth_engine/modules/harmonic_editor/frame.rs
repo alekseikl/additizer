@@ -1,10 +1,11 @@
 use std::array;
 use std::f32::consts::PI;
 
+use addi_dsp::utils::SmpUtils;
 use itertools::izip;
 use rand::RngExt;
 
-use super::config::{EditRequest, HarmonicFrame, HarmonicsRange};
+use super::config::{CfgFrame, EditRequest, HarmonicsRange, MAX_HARMONIC_FRAMES};
 use crate::synth_engine::{
     ComplexSample, MAX_LEVEL_DB, MIN_LEVEL_DB, Smp, StereoSample,
     buffer::{DC_OFFSET, SPECTRAL_BUFFER_SIZE, SpectralBuffer},
@@ -27,7 +28,7 @@ impl Frame {
         }
     }
 
-    pub fn from_config(config: &HarmonicFrame) -> Self {
+    pub fn from_config(config: &CfgFrame) -> Self {
         let mut frame = Self::empty();
         let gain_limit = db_to_gain(MAX_LEVEL_DB);
 
@@ -53,8 +54,24 @@ impl Frame {
         frame
     }
 
-    pub fn to_config(&self) -> HarmonicFrame {
-        HarmonicFrame {
+    /// Convert stored config frames into playback frames with a full spectrum each.
+    pub fn from_configs(configs: &[CfgFrame]) -> Vec<Self> {
+        let mut frames = Vec::with_capacity(MAX_HARMONIC_FRAMES);
+        if configs.is_empty() {
+            frames.push(Self::from_config(&CfgFrame::default()));
+        } else {
+            frames.extend(
+                configs
+                    .iter()
+                    .take(MAX_HARMONIC_FRAMES)
+                    .map(Self::from_config),
+            );
+        }
+        frames
+    }
+
+    pub fn to_config(&self) -> CfgFrame {
+        CfgFrame {
             amplitudes: array::from_fn(|c| Vec::from_iter(self.amplitudes[c].iter().copied())),
             phases: array::from_fn(|c| Vec::from_iter(self.phases[c].iter().copied())),
         }
@@ -62,11 +79,13 @@ impl Frame {
 
     pub fn bins(&self) -> [Box<SpectralBuffer>; NUM_CHANNELS] {
         let mut bins = empty_bins();
-        self.write_bins(&mut bins);
+        self.read_bins(&mut bins);
         bins
     }
 
-    pub fn write_bins(&self, bins: &mut [Box<SpectralBuffer>; NUM_CHANNELS]) {
+    pub fn read_bins(&self, bins: &mut [Box<SpectralBuffer>; NUM_CHANNELS]) {
+        let gain_limit = db_to_gain(MAX_LEVEL_DB);
+
         for (bins, amplitudes, phases) in
             izip!(bins.iter_mut(), self.amplitudes.iter(), self.phases.iter())
         {
@@ -77,7 +96,7 @@ impl Frame {
                     .enumerate()
                     .skip(DC_OFFSET)
             {
-                *bin = frequency_bin(idx, amp, phase);
+                *bin = frequency_bin(idx, amp.min(gain_limit), phase.clamp_norm());
             }
         }
     }
@@ -100,6 +119,41 @@ impl Frame {
         }
 
         frame
+    }
+
+    pub fn stereo_bin(
+        idx: usize,
+        gain: StereoSample,
+        phase: StereoSample,
+    ) -> [ComplexSample; NUM_CHANNELS] {
+        let gain_limit = db_to_gain(MAX_LEVEL_DB);
+
+        std::array::from_fn(|channel| {
+            frequency_bin(
+                idx,
+                gain[channel].min(gain_limit),
+                phase[channel].clamp_norm(),
+            )
+        })
+    }
+
+    /// Write amplitude and/or phase for one harmonic. `None` leaves that field unchanged.
+    pub fn set_harmonic(
+        &mut self,
+        index: usize,
+        gain: Option<StereoSample>,
+        phase: Option<StereoSample>,
+    ) {
+        let gain_limit = db_to_gain(MAX_LEVEL_DB);
+
+        for channel in 0..self.amplitudes.len() {
+            if let Some(gain) = gain {
+                self.amplitudes[channel][index] = gain[channel].min(gain_limit);
+            }
+            if let Some(phase) = phase {
+                self.phases[channel][index] = phase[channel].clamp_norm();
+            }
+        }
     }
 
     /// Zero every amplitude. Phases stay as they are.

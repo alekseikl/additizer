@@ -13,8 +13,30 @@ const SRC_ID: ModuleId = 1;
 const DST_ID: ModuleId = 2;
 
 #[test]
+fn set_harmonic_updates_gain_and_phase_independently() {
+    let mut frame = Frame::from_config(&CfgFrame::default());
+    let index = 3;
+    let gain = StereoSample::new(0.25, 0.5);
+    let phase = StereoSample::new(0.1, 0.9);
+
+    frame.set_harmonic(index, Some(gain), None);
+    assert_eq!(frame.amplitudes[LEFT_CHANNEL][index], gain[LEFT_CHANNEL]);
+    assert_eq!(frame.amplitudes[RIGHT_CHANNEL][index], gain[RIGHT_CHANNEL]);
+
+    let amplitudes_before = [
+        frame.amplitudes[LEFT_CHANNEL][index],
+        frame.amplitudes[RIGHT_CHANNEL][index],
+    ];
+    frame.set_harmonic(index, None, Some(phase));
+    assert_eq!(frame.amplitudes[LEFT_CHANNEL][index], amplitudes_before[0]);
+    assert_eq!(frame.amplitudes[RIGHT_CHANNEL][index], amplitudes_before[1]);
+    assert_eq!(frame.phases[LEFT_CHANNEL][index], phase[LEFT_CHANNEL]);
+    assert_eq!(frame.phases[RIGHT_CHANNEL][index], phase[RIGHT_CHANNEL]);
+}
+
+#[test]
 fn harmonic_series_sets_unit_gains_and_baseline_phases() {
-    let mut frame = Frame::from_config(&HarmonicFrame::default());
+    let mut frame = Frame::from_config(&CfgFrame::default());
 
     frame.apply_harmonic_series();
 
@@ -36,12 +58,12 @@ fn harmonic_series_sets_unit_gains_and_baseline_phases() {
 
 #[test]
 fn sawtooth_restores_default_partials() {
-    let mut frame = Frame::from_config(&HarmonicFrame::default());
+    let mut frame = Frame::from_config(&CfgFrame::default());
 
     frame.clear_amplitudes();
     frame.apply_sawtooth();
 
-    let expected = HarmonicFrame::default();
+    let expected = CfgFrame::default();
 
     for channel in 0..NUM_CHANNELS {
         assert_eq!(
@@ -54,7 +76,7 @@ fn sawtooth_restores_default_partials() {
 
 #[test]
 fn random_phases_assigns_uniform_phases_and_keeps_amplitudes() {
-    let mut frame = Frame::from_config(&HarmonicFrame::default());
+    let mut frame = Frame::from_config(&CfgFrame::default());
     let before = frame.to_config();
     let mut rng = rand_pcg::Pcg32::new(0x2b992ddfa23249d6, 0x9e3779b97f4a7c15);
 
@@ -84,7 +106,7 @@ fn random_phases_assigns_uniform_phases_and_keeps_amplitudes() {
 
 #[test]
 fn random_phases_stereo_differs_per_channel() {
-    let mut frame = Frame::from_config(&HarmonicFrame::default());
+    let mut frame = Frame::from_config(&CfgFrame::default());
     let before = frame.to_config();
     let mut rng = rand_pcg::Pcg32::new(0x2b992ddfa23249d6, 0x9e3779b97f4a7c15);
 
@@ -228,35 +250,16 @@ fn editor_config(engine: &SynthEngine, id: ModuleId) -> HarmonicEditorConfig {
 }
 
 #[test]
-fn capture_input_copies_spectrum_on_note() {
+fn capture_input_publishes_without_writing_stored_frames() {
     let mut engine = sampling_engine(true);
 
     play(&mut engine);
 
-    let sampled = editor_config(&engine, DST_ID);
-    let source = patterned_source();
+    let stored = editor_config(&engine, DST_ID);
 
-    for channel in 0..NUM_CHANNELS {
-        for idx in [2, 3, 5] {
-            assert!(
-                (sampled.frames[0].amplitudes[channel][idx]
-                    - source.frames[0].amplitudes[channel][idx])
-                    .abs()
-                    < 1e-4,
-                "amp channel {channel} idx {idx}"
-            );
-            assert!(
-                (sampled.frames[0].phases[channel][idx] - source.frames[0].phases[channel][idx])
-                    .abs()
-                    < 1e-4,
-                "phase channel {channel} idx {idx}"
-            );
-        }
-
-        assert_eq!(sampled.frames[0].amplitudes[channel][1], 0.0);
-        assert_eq!(sampled.frames[0].amplitudes[channel][20], 0.0);
-        assert_eq!(sampled.frames[0].phases[channel][20], 0.0);
-    }
+    assert!((stored.frames[0].amplitudes[LEFT_CHANNEL][1] - sawtooth_amplitude(1)).abs() < 1e-6);
+    assert!((stored.frames[0].amplitudes[LEFT_CHANNEL][20] - sawtooth_amplitude(20)).abs() < 1e-6);
+    assert!(stored.capture_input);
 }
 
 #[test]
@@ -339,29 +342,10 @@ fn default_sawtooth_matches_inverted_vital_line() {
 }
 
 #[test]
-fn sampled_spectrum_matches_direct_source_on_note() {
+fn capture_input_keeps_stored_output_until_the_frame_is_submitted() {
     const OSC_ID: ModuleId = 3;
 
-    let mut direct = {
-        let config = EngineConfig {
-            engine: EngineParams::default(),
-            modules: vec![
-                ModuleConfig::HarmonicEditor(Box::new(patterned_source())),
-                ModuleConfig::Oscillator(Box::new(OscillatorConfig {
-                    id: OSC_ID,
-                    ..OscillatorConfig::default()
-                })),
-            ],
-            links: vec![
-                LinkConfig::direct(SRC_ID, OSC_ID, Input::Spectrum(0)),
-                LinkConfig::direct(OSC_ID, OUTPUT_MODULE_ID, Input::Audio(0)),
-            ],
-        };
-
-        SynthEngine::try_new(&config, SAMPLE_RATE, false).expect("valid engine")
-    };
-
-    let mut sampled = {
+    let dest = |capture_input: bool| {
         let config = EngineConfig {
             engine: EngineParams::default(),
             modules: vec![
@@ -369,7 +353,7 @@ fn sampled_spectrum_matches_direct_source_on_note() {
                 ModuleConfig::HarmonicEditor(Box::new(HarmonicEditorConfig {
                     id: DST_ID,
                     bandwidth: 8,
-                    capture_input: true,
+                    capture_input,
                     ..HarmonicEditorConfig::default()
                 })),
                 ModuleConfig::Oscillator(Box::new(OscillatorConfig {
@@ -387,16 +371,18 @@ fn sampled_spectrum_matches_direct_source_on_note() {
         SynthEngine::try_new(&config, SAMPLE_RATE, false).expect("valid engine")
     };
 
-    let (direct_left, direct_right) = play(&mut direct);
+    let mut stored = dest(false);
+    let mut sampled = dest(true);
+    let (stored_left, stored_right) = play(&mut stored);
     let (sampled_left, sampled_right) = play(&mut sampled);
 
     assert!(
-        max_abs_diff(&direct_left, &sampled_left) < 1e-4,
-        "left channel of the triggered note must use the captured spectrum"
+        max_abs_diff(&stored_left, &sampled_left) < 1e-4,
+        "left channel should keep the stored spectrum until the UI submits the capture"
     );
     assert!(
-        max_abs_diff(&direct_right, &sampled_right) < 1e-4,
-        "right channel of the triggered note must use the captured spectrum"
+        max_abs_diff(&stored_right, &sampled_right) < 1e-4,
+        "right channel should keep the stored spectrum until the UI submits the capture"
     );
 }
 
@@ -507,7 +493,7 @@ fn position_lerps_between_adjacent_frames() {
 
 #[test]
 fn write_interpolated_lerps_prebaked_frequency_bins() {
-    let mut second = HarmonicFrame::default();
+    let mut second = CfgFrame::default();
     for channel in 0..NUM_CHANNELS {
         for idx in DC_OFFSET..SPECTRAL_BUFFER_SIZE {
             second.amplitudes[channel][idx] = 1.0;
@@ -517,7 +503,7 @@ fn write_interpolated_lerps_prebaked_frequency_bins() {
 
     let editor = <HarmonicEditor>::from_config(&HarmonicEditorConfig {
         id: SRC_ID,
-        frames: vec![HarmonicFrame::default(), second],
+        frames: vec![CfgFrame::default(), second],
         position: StereoSample::splat(0.5),
         bandwidth: MAX_BANDWIDTH as i32,
         ..HarmonicEditorConfig::default()
@@ -555,7 +541,7 @@ fn sanitize_keeps_between_one_and_sixteen_frames() {
     assert_eq!(empty.frames.len(), 1);
 
     let mut oversized = HarmonicEditorConfig {
-        frames: vec![HarmonicFrame::default(); MAX_HARMONIC_FRAMES + 3],
+        frames: vec![CfgFrame::default(); MAX_HARMONIC_FRAMES + 3],
         position: StereoSample::new(-0.5, 1.5),
         ..HarmonicEditorConfig::default()
     };

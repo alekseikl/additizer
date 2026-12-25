@@ -30,12 +30,15 @@ impl Harmonics {
         &self.bins
     }
 
-    pub fn copy_from_bins(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {
-        self.frame = frame;
-
+    pub fn copy_bins(&mut self, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {
         for channel in 0..NUM_CHANNELS {
             self.bins[channel].copy_from_slice(bins[channel].as_slice());
         }
+    }
+
+    pub fn copy_from_bins(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) {
+        self.frame = frame;
+        self.copy_bins(bins);
     }
 
     pub fn write_bins(&self, bins: &mut [Box<SpectralBuffer>; NUM_CHANNELS]) {
@@ -56,7 +59,6 @@ pub enum UiEvent {
     Stereo(bool),
     CaptureInput(bool),
     Position(StereoSample),
-    SetEditFrame(u8),
     AddFrame {
         copy_from: u8,
     },
@@ -65,22 +67,21 @@ pub enum UiEvent {
 
 pub trait HarmonicEditorAudioEnd: Send {
     fn pop_event(&mut self) -> Option<UiEvent>;
-    fn update_display_spectrum(&mut self, spectrum: &[ComplexSample]);
-    fn publish_audio_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]);
+    fn update_telemetry(&mut self, spectrum: &[ComplexSample]);
+    fn publish_captured_frame(&mut self, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]);
     fn read_frame(&mut self) -> &Harmonics;
 }
 
 pub trait HarmonicEditorUiEnd: Send {
-    fn get_display_spectrum(&mut self) -> &[ComplexSample];
-    fn get_audio_frame_mut(&mut self) -> &mut Harmonics;
-    fn update_audio_frame(&mut self) -> bool;
+    fn get_telemetry(&mut self) -> &[ComplexSample];
+    fn get_captured_frame_mut(&mut self) -> &mut Harmonics;
+    fn update_captured_frame(&mut self) -> bool;
     fn set_bin(&mut self, frame: usize, index: usize, bins: [ComplexSample; NUM_CHANNELS]) -> bool;
     fn send_frame(&mut self, frame: usize, bins: &[Box<SpectralBuffer>; NUM_CHANNELS]) -> bool;
     fn set_bandwidth(&mut self, bandwidth: i32) -> bool;
     fn set_stereo(&mut self, stereo: bool) -> bool;
     fn set_capture_input(&mut self, capture_input: bool) -> bool;
     fn set_position(&mut self, position: StereoSample) -> bool;
-    fn set_edit_frame(&mut self, frame: usize) -> bool;
     fn add_frame(&mut self, copy_from: usize) -> bool;
     fn remove_frame(&mut self, frame: usize) -> bool;
 }
